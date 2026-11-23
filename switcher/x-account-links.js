@@ -23,7 +23,8 @@ window.HIROSHIMA_X_LINKS = [
 {industry:"デリヘル",store:"natural",cast:"もね",url:"https://x.com/natural_mone?s=11"},
 {industry:"デリヘル",store:"natural",cast:"もね",url:"https://x.com/mone_natural?s=11"},
 {industry:"デリヘル",store:"natural",cast:"ななせ",url:"https://x.com/mone_natural?s=11"},
-{industry:"デリヘル",store:"natural",cast:"みお",url:"https://x.com/mio4859?s=11"}
+{industry:"デリヘル",store:"natural",cast:"みお",url:"https://x.com/mio4859?s=11"},
+{industry:"メンズエステ",store:"natural",cast:"まい",url:"https://x.com/ma254258?s=11"}
 ];
 (()=>{
  const records=window.HIROSHIMA_X_LINKS||[];
