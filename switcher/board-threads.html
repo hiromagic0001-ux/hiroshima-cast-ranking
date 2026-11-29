@@ -36,7 +36,7 @@ footer{padding:24px 0;text-align:center;color:var(--muted);font-size:11px;line-h
 <button class="tab" type="button" data-industry="soap">ソープランド<small>33スレッド・118対象</small></button>
 </div>
 <div class="tools"><input id="q" type="search" placeholder="店舗名・キャスト名で検索"><span id="count" class="count"></span><button id="refresh" class="refresh" type="button">投稿内容・最新情報を取得</button></div>
-<section id="list" class="list" aria-live="polite"></section>
+<section id="list" class="list" aria-live="polite"></section><section id="discovery" class="list" aria-live="polite"></section>
 <p id="status" class="status">「投稿内容・最新情報を取得」ボタンを押すと、登録スレッドの公開書き込みだけを取得してこの画面に表示します。元スレッドを開くリンクは表示しません。自動更新もしません。</p>
 <div class="note"><b>999レス到達時の自動切替</b><br>登録スレッドが999レスに達し、同じ店舗・キャストの後継スレッドを確認できた場合は、取得対象を新スレッドへ切り替えます。後継スレッドが特定できない場合やレス数を取得できない場合は「未確認」と表示します。 デリヘル・ソープは、広島市内の店舗・キャストとの対応と直接URLを照合できたスレッドのみ登録します。未検証URLは掲載しません。</div>
 <footer>掲示板の公開範囲で取得できた書き込みのみ表示します。取得不能・削除済みの内容は補完しません。</footer>
@@ -44,6 +44,7 @@ footer{padding:24px 0;text-align:center;color:var(--muted);font-size:11px;line-h
 <script>
 (()=>{
 const API="https://hiroshima-cast-refresh-api.onrender.com/api/bakusai/thread-status";
+const DISCOVERY_API="https://hiroshima-cast-refresh-api.onrender.com/api/bakusai/discover-threads";
 const threads=[
 {industry:"mens",store:"salon.do.ni-na",cast:"双葉",type:"個人スレッド",url:"https://bakusai.com/thr_res/acode=8/ctgid=136/bid=4907/tid=9542965/",detail:"直近365日・公開投稿数を取得時に集計"},
 {industry:"mens",store:"チェリーSPA",cast:"一条 ふうか",type:"個人スレッド",url:"https://bakusai.com/thr_res/acode=8/ctgid=136/bid=4907/tid=9635267/",detail:"直近365日・公開投稿数を取得時に集計"},
@@ -288,9 +289,14 @@ const threads=[
 {industry:"soap",store:"ロイヤル女子寮",cast:"くう",type:"個人スレッド",url:"https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1888/tid=6541679/",detail:"店舗スレッドの関連リンクから確認・直近365日分を個別集計"},
 {industry:"soap",store:"ロイヤル女子寮",cast:"ゆゆ②",type:"個人スレッド",url:"https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1888/tid=10759045/",detail:"店舗スレッドの関連リンクから確認・直近365日分を個別集計"},
 ];
-let active="mens";const STORAGE_KEY="hiroshima-bakusai-board-state-v2";const state=new Map();try{const saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}");for(const [url,data] of Object.entries(saved))if(data&&typeof data==="object")state.set(url,data);}catch{}const list=document.getElementById("list"),q=document.getElementById("q"),count=document.getElementById("count"),status=document.getElementById("status");const refreshButton=document.getElementById("refresh");
+let active="mens";const STORAGE_KEY="hiroshima-bakusai-board-state-v2";const state=new Map();try{const saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}");for(const [url,data] of Object.entries(saved))if(data&&typeof data==="object")state.set(url,data);}catch{}const list=document.getElementById("list"),q=document.getElementById("q"),count=document.getElementById("count"),status=document.getElementById("status"),discovery=document.getElementById("discovery");const refreshButton=document.getElementById("refresh");let pendingDiscovery=[];try{pendingDiscovery=JSON.parse(localStorage.getItem("hiroshima-bakusai-discovery-pending-v1")||"[]");}catch{}
 function render(){
  const key=q.value.trim().toLocaleLowerCase();
+ discovery.replaceChildren();
+ if(pendingDiscovery.length){
+  const heading=document.createElement("div");heading.className="empty";heading.textContent="新規発見・店舗照合待ち："+pendingDiscovery.length+"件（未登録・ランキング対象外）";discovery.append(heading);
+  pendingDiscovery.slice(0,40).forEach(item=>{const row=document.createElement("div");row.className="item";const title=document.createElement("b");title.textContent=item.title||"スレッド名未取得";const meta=document.createElement("div");meta.className="meta";meta.textContent=(item.board||"掲示板一覧")+"｜店舗との対応未確認・自動登録していません";row.append(title,meta);discovery.append(row);});
+ }
  const rows=threads.filter(x=>x.industry===active&&(x.store+" "+x.cast+" "+x.type).toLocaleLowerCase().includes(key));
  // Keep individual-thread post counts and store-thread name mentions as separate ranking groups.
  const score=x=>{
@@ -352,6 +358,36 @@ q.addEventListener("input",render);
 async function refresh(){
  if(refreshButton.disabled)return;
  refreshButton.disabled=true;refreshButton.textContent="確認中…";
+ let discoverySummary="新規スレッド探索：未確認";
+ try{
+  const knownStores=[...new Set(threads.map(x=>x.store).filter(Boolean))];
+  const knownCasts=[...new Set(threads.map(x=>x.cast).filter(x=>x&&x!=="キャスト照合前"&&x!=="店舗スレッド"))];
+  const discoveryQuery=DISCOVERY_API+"?stores="+encodeURIComponent(knownStores.join("|"))+"&casts="+encodeURIComponent(knownCasts.join("|"));
+  const discoveryController=new AbortController();const discoveryTimer=setTimeout(()=>discoveryController.abort(),90000);
+  try{
+   const response=await fetch(discoveryQuery,{cache:"no-store",signal:discoveryController.signal});
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok||!data.ok)throw new Error(data.error||("HTTP "+response.status));
+   const norm=value=>String(value||"").normalize("NFKC").replace(/[\\s　（）()・～〜]/g,"").toLowerCase();
+   const storeLookup=new Map(threads.map(x=>[norm(x.store),x.store]));
+   const storeIndustry=new Map(threads.map(x=>[norm(x.store),x.industry]));
+   const castLookup=new Map(threads.filter(x=>x.cast&&x.cast!=="キャスト照合前").map(x=>[norm(x.cast),x.cast]));
+   const added=new Set(threads.map(x=>x.url));let addedCount=0;
+   pendingDiscovery=(data.candidates||[]).filter(x=>!x.matchedStore);
+   try{localStorage.setItem("hiroshima-bakusai-discovery-pending-v1",JSON.stringify(pendingDiscovery));}catch{}
+   for(const candidate of data.candidates||[]){
+    if(!candidate.matchedStore||!candidate.url||added.has(candidate.url))continue;
+    const storeKey=candidate.matchedStore,store=storeLookup.get(storeKey);if(!store)continue;
+    const industry=storeIndustry.get(storeKey)||candidate.industry;
+    const matchedCast=candidate.matchedCast?castLookup.get(candidate.matchedCast):null;
+    const storeCasts=[...new Set(threads.filter(x=>x.store===store&&x.cast&&x.cast!=="キャスト照合前").map(x=>x.cast))];
+    if(matchedCast)threads.push({industry,store,cast:matchedCast,type:"個人スレッド",url:candidate.url,detail:"掲示板一覧から新規発見・既存店舗/キャスト名一致",discovered:true});
+    else threads.push({industry,store,cast:"店舗スレッド",type:"店舗スレッド内の言及",url:candidate.url,mentionNames:storeCasts,detail:"掲示板一覧から新規発見・既存店舗名一致。キャスト名は投稿本文の一致で別集計",discovered:true});
+    added.add(candidate.url);addedCount++;
+   }
+   discoverySummary="新規探索："+data.scannedCount+"件発見／既知店舗一致 "+data.matchedCount+"件／照合待ち "+data.pendingCount+"件／新規登録 "+addedCount+"件。掲示板取得に失敗した区分は未確認。";
+  }finally{clearTimeout(discoveryTimer);}
+ }catch(error){discoverySummary="新規スレッド探索失敗："+String(error?.message||error)+"。新規分は未確認のまま既存スレッドの更新を続行します。";}
  const urls=[...new Set(threads.map(x=>x.url))];let success=0,failed=0,finished=0;
  const saveState=()=>{try{localStorage.setItem(STORAGE_KEY,JSON.stringify(Object.fromEntries(state)));}catch{}};
  status.textContent="更新準備中："+urls.length+"スレッド";
@@ -389,9 +425,9 @@ async function refresh(){
   }
   render();
   const checkedAt=new Date().toLocaleString("ja-JP");
-  status.textContent="手動更新完了："+success+"/"+urls.length+"スレッドを取得。未取得 "+failed+"件｜確認日時："+checkedAt+"。未取得分は前回データを保持し、古い情報として区別します。";
+  status.textContent="手動更新完了："+success+"/"+urls.length+"スレッドを取得。未取得 "+failed+"件｜"+discoverySummary+"｜確認日時："+checkedAt+"。未取得分は前回データを保持し、古い情報として区別します。";
  }finally{
-  refreshButton.disabled=false;refreshButton.textContent="投稿内容・最新情報を再取得";
+  render();refreshButton.disabled=false;refreshButton.textContent="投稿内容・最新情報を再取得";
  }
 }
 render();
