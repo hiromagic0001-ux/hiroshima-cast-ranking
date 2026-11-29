@@ -93,9 +93,11 @@ const server = http.createServer(async (req, res) => {
             const href = $(el).attr("href") || "";
             let u;
             try { u = new URL(href, "https://bakusai.com"); } catch { return; }
-            if (u.hostname !== "bakusai.com" || !/^\/thr_res\/acode=8\/ctgid=(103|136)\/bid=\d+\/tid=\d+\/?$/.test(u.pathname)) return;
-            const id = Number(u.pathname.match(/\/tid=(\d+)/)?.[1] || 0);
+            const threadPath = u.pathname.match(/^\/thr_res\/acode=8\/ctgid=(103|136)\/bid=(\d+)\/tid=(\d+)(?:\/(?:p=\d+\/)?tp=\d+(?:\/rw=\d+)?)?\/?$/);
+            if (u.hostname !== "bakusai.com" || !threadPath) return;
+            const id = Number(threadPath[3]);
             if (!id) return;
+            u.pathname = \`/thr_res/acode=8/ctgid=\${threadPath[1]}/bid=\${threadPath[2]}/tid=\${id}/\`;
             const label = $(el).text().replace(/\s+/g, " ").trim();
             const context = $(el).closest("li,article,tr,.thread_list,.threadlist,.list_item").first().text().replace(/\s+/g, " ").trim();
             const title = (label.length >= 2 ? label : context).slice(0, 180);
