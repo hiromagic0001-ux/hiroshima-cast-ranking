@@ -51,9 +51,21 @@ const server = http.createServer(async (req, res) => {
     const knownStores = (requestUrl.searchParams.get("stores") || "").split("|")
       .map(value => value.normalize("NFKC").replace(/[\s　（）()・～〜]/g, "").toLowerCase().trim())
       .filter(value => value.length >= 2 && value.length <= 50).slice(0, 100);
-    const knownCasts = (requestUrl.searchParams.get("casts") || "").split("|")
-      .map(value => value.normalize("NFKC").replace(/[\s　（）()・～〜]/g, "").toLowerCase().trim())
-      .filter(value => value.length >= 2 && value.length <= 30).slice(0, 250);
+    let knownPairs = [];
+    try {
+      knownPairs = JSON.parse(requestUrl.searchParams.get("known") || "[]")
+        .filter(item => item && typeof item.store === "string" && typeof item.cast === "string")
+        .map(item => ({
+          store: item.store.normalize("NFKC").replace(/[\s　（）()・～〜]/g, "").toLowerCase().trim(),
+          cast: item.cast.normalize("NFKC").replace(/[\s　（）()・～〜]/g, "").toLowerCase().trim(),
+          industry: ["mens","deli","soap"].includes(item.industry) ? item.industry : null
+        })).filter(item => item.store.length >= 2 && item.cast.length >= 2).slice(0, 250);
+    } catch { knownPairs = []; }
+    const castStores = new Map();
+    for (const item of knownPairs) {
+      if (!castStores.has(item.cast)) castStores.set(item.cast, new Map());
+      castStores.get(item.cast).set(item.store, item);
+    }
     const found = new Map();
     const fetchListing = async url => {
       const response = await fetch(url, { signal: AbortSignal.timeout(12000), headers: {
@@ -70,7 +82,7 @@ const server = http.createServer(async (req, res) => {
     const outcomes = [];
     for (const board of boards) {
       let pagesChecked = 0, boardFound = 0, error = null;
-      for (let page = 1; page <= 4; page++) {
+      for (let page = 1; page <= 2; page++) {
         const listingUrl = page === 1
           ? `https://bakusai.com/thr_tl/acode=8/ctgid=${board.ctgid}/bid=${board.bid}/`
           : `https://bakusai.com/thr_tl/acode=8/ctgid=${board.ctgid}/bid=${board.bid}/p=${page}/`;
@@ -106,13 +118,26 @@ const server = http.createServer(async (req, res) => {
     const all = [...found.values()];
     const mapped = all.map(item => {
       const title = normalize(item.title);
-      const matchedStore = knownStores
+      const directStore = knownStores
         .map(value => ({ value, index: title.indexOf(value) }))
         .filter(x => x.index >= 0).sort((a,b) => b.value.length-a.value.length)[0]?.value || null;
-      const matchedCast = matchedStore ? knownCasts
-        .filter(value => title.includes(value))
-        .sort((a,b) => b.length-a.length)[0] || null : null;
-      return { ...item, matchedStore, matchedCast, verification: matchedStore ? "known_store_match" : "needs_manual_store_verification" };
+      const castCandidates = knownPairs.filter(pair => title.includes(pair.cast))
+        .sort((a,b) => b.cast.length-a.cast.length);
+      let matchedStore = directStore, matchedCast = null;
+      if (directStore) {
+        const pair = castCandidates.find(candidate => candidate.store === directStore);
+        matchedCast = pair?.cast || null;
+      } else if (castCandidates.length) {
+        const longest = castCandidates[0].cast;
+        const sameCast = castCandidates.filter(candidate => candidate.cast === longest);
+        const uniqueStores = [...new Set(sameCast.map(candidate => candidate.store))];
+        if (uniqueStores.length === 1) {
+          matchedStore = uniqueStores[0];
+          matchedCast = longest;
+        }
+      }
+      return { ...item, matchedStore, matchedCast,
+        verification: matchedStore ? "known_store_or_unique_cast_match" : "needs_manual_store_verification" };
     });
     const verified = mapped.filter(item => item.matchedStore);
     const pending = mapped.filter(item => !item.matchedStore);
