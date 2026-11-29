@@ -361,8 +361,8 @@ async function refresh(){
  let discoverySummary="新規スレッド探索：未確認";
  try{
   const knownStores=[...new Set(threads.map(x=>x.store).filter(Boolean))];
-  const knownCasts=[...new Set(threads.map(x=>x.cast).filter(x=>x&&x!=="キャスト照合前"&&x!=="店舗スレッド"))];
-  const discoveryQuery=DISCOVERY_API+"?stores="+encodeURIComponent(knownStores.join("|"))+"&casts="+encodeURIComponent(knownCasts.join("|"));
+  const knownPairs=[...new Map(threads.filter(x=>x.store&&x.cast&&x.cast!=="キャスト照合前"&&x.cast!=="店舗スレッド").map(x=>[x.store+"|"+x.cast,{store:x.store,cast:x.cast,industry:x.industry}])).values()];
+  const discoveryQuery=DISCOVERY_API+"?stores="+encodeURIComponent(knownStores.join("|"))+"&known="+encodeURIComponent(JSON.stringify(knownPairs));
   const discoveryController=new AbortController();const discoveryTimer=setTimeout(()=>discoveryController.abort(),90000);
   try{
    const response=await fetch(discoveryQuery,{cache:"no-store",signal:discoveryController.signal});
