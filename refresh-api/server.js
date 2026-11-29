@@ -38,6 +38,92 @@ const server = http.createServer(async (req, res) => {
   if (pathname === "/health" && req.method === "GET") {
     return send(res, 200, { ok: true, service: "hiroshima-cast-refresh-api", mode: "diagnostic-only" }, origin);
   }
+
+  if (pathname === "/api/bakusai/discover-threads" && req.method === "GET") {
+    if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);
+    const boards = [
+      { industry: "deli", ctgid: 103, bid: 185, label: "広島・風俗掲示板" },
+      { industry: "deli", ctgid: 103, bid: 1886, label: "広島・店舗スレッド" },
+      { industry: "deli", ctgid: 103, bid: 1888, label: "広島・個人スレッド" },
+      { industry: "mens", ctgid: 136, bid: 1037, label: "広島・メンズエステ店舗" },
+      { industry: "mens", ctgid: 136, bid: 4907, label: "広島・メンズエステ個人" }
+    ];
+    const knownStores = (requestUrl.searchParams.get("stores") || "").split("|")
+      .map(value => value.normalize("NFKC").replace(/[\s　（）()・～〜]/g, "").toLowerCase().trim())
+      .filter(value => value.length >= 2 && value.length <= 50).slice(0, 100);
+    const knownCasts = (requestUrl.searchParams.get("casts") || "").split("|")
+      .map(value => value.normalize("NFKC").replace(/[\s　（）()・～〜]/g, "").toLowerCase().trim())
+      .filter(value => value.length >= 2 && value.length <= 30).slice(0, 250);
+    const found = new Map();
+    const fetchListing = async url => {
+      const response = await fetch(url, { signal: AbortSignal.timeout(12000), headers: {
+        "user-agent": "Mozilla/5.0 (compatible; HiroshimaCastRefresh/1.0)",
+        "accept": "text/html,application/xhtml+xml"
+      }});
+      if (!response.ok) throw new Error("source_http_" + response.status);
+      const html = await response.text();
+      if (html.length < 1000 || html.length > 5000000) throw new Error("unexpected_html_size");
+      return html;
+    };
+    const normalize = value => String(value || "").normalize("NFKC")
+      .replace(/爆サイ.*$/i, "").replace(/[\s　（）()・～〜「」『』【】]/g, "").toLowerCase();
+    const outcomes = [];
+    for (const board of boards) {
+      let pagesChecked = 0, boardFound = 0, error = null;
+      for (let page = 1; page <= 4; page++) {
+        const listingUrl = page === 1
+          ? `https://bakusai.com/thr_tl/acode=8/ctgid=${board.ctgid}/bid=${board.bid}/`
+          : `https://bakusai.com/thr_tl/acode=8/ctgid=${board.ctgid}/bid=${board.bid}/p=${page}/`;
+        try {
+          const html = await fetchListing(listingUrl);
+          const $ = cheerio.load(html);
+          pagesChecked++;
+          $('a[href*="/thr_res/"][href*="/tid="]').each((_, el) => {
+            const href = $(el).attr("href") || "";
+            let u;
+            try { u = new URL(href, "https://bakusai.com"); } catch { return; }
+            if (u.hostname !== "bakusai.com" || !/^\/thr_res\/acode=8\/ctgid=(103|136)\/bid=\d+\/tid=\d+\/?$/.test(u.pathname)) return;
+            const id = Number(u.pathname.match(/\/tid=(\d+)/)?.[1] || 0);
+            if (!id) return;
+            const label = $(el).text().replace(/\s+/g, " ").trim();
+            const context = $(el).closest("li,article,tr,.thread_list,.threadlist,.list_item").first().text().replace(/\s+/g, " ").trim();
+            const title = (label.length >= 2 ? label : context).slice(0, 180);
+            if (!title || /最新レス|次のページ|前のページ|次へ|戻る/.test(title)) return;
+            const key = u.pathname.match(/\/tid=\d+/)?.[0];
+            const item = found.get(key) || { url: "https://bakusai.com" + u.pathname, title, industry: board.industry, board: board.label, sourceBoards: [] };
+            item.sourceBoards.push(board.label);
+            if (title.length > item.title.length) item.title = title;
+            found.set(key, item);
+          });
+          boardFound = [...found.values()].filter(item => item.sourceBoards.includes(board.label)).length;
+        } catch (e) {
+          error = String(e?.message || e).slice(0, 160);
+          if (page === 1) break;
+        }
+      }
+      outcomes.push({ board: board.label, pagesChecked, candidates: boardFound, ok: pagesChecked > 0, error });
+    }
+    const all = [...found.values()];
+    const mapped = all.map(item => {
+      const title = normalize(item.title);
+      const matchedStore = knownStores
+        .map(value => ({ value, index: title.indexOf(value) }))
+        .filter(x => x.index >= 0).sort((a,b) => b.value.length-a.value.length)[0]?.value || null;
+      const matchedCast = matchedStore ? knownCasts
+        .filter(value => title.includes(value))
+        .sort((a,b) => b.length-a.length)[0] || null : null;
+      return { ...item, matchedStore, matchedCast, verification: matchedStore ? "known_store_match" : "needs_manual_store_verification" };
+    });
+    const verified = mapped.filter(item => item.matchedStore);
+    const pending = mapped.filter(item => !item.matchedStore);
+    return send(res, 200, {
+      ok: outcomes.some(item => item.ok), checkedAt: new Date().toISOString(),
+      boardResults: outcomes, scannedCount: all.length, matchedCount: verified.length,
+      pendingCount: pending.length, candidates: mapped.slice(0, 250),
+      note: "掲示板一覧で発見した候補です。既知の店舗名と一致したものだけ自動登録候補にし、未知店舗・市外混入の可能性があるものは保留します。掲示板一覧の取得に失敗したカテゴリは未確認として扱います。"
+    }, origin);
+  }
+
   if (pathname === "/api/bakusai/thread-status" && req.method === "GET") {
     if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);
     const rawUrl = requestUrl.searchParams.get("url") || "";
