@@ -288,7 +288,7 @@ const threads=[
 {industry:"soap",store:"ロイヤル女子寮",cast:"くう",type:"個人スレッド",url:"https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1888/tid=6541679/",detail:"店舗スレッドの関連リンクから確認・直近365日分を個別集計"},
 {industry:"soap",store:"ロイヤル女子寮",cast:"ゆゆ②",type:"個人スレッド",url:"https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1888/tid=10759045/",detail:"店舗スレッドの関連リンクから確認・直近365日分を個別集計"},
 ];
-let active="mens";const state=new Map();const list=document.getElementById("list"),q=document.getElementById("q"),count=document.getElementById("count"),status=document.getElementById("status");const refreshButton=document.getElementById("refresh");
+let active="mens";const STORAGE_KEY="hiroshima-bakusai-board-state-v2";const state=new Map();try{const saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}");for(const [url,data] of Object.entries(saved))if(data&&typeof data==="object")state.set(url,data);}catch{}const list=document.getElementById("list"),q=document.getElementById("q"),count=document.getElementById("count"),status=document.getElementById("status");const refreshButton=document.getElementById("refresh");
 function render(){
  const key=q.value.trim().toLocaleLowerCase();
  const rows=threads.filter(x=>x.industry===active&&(x.store+" "+x.cast+" "+x.type).toLocaleLowerCase().includes(key));
@@ -352,29 +352,47 @@ q.addEventListener("input",render);
 async function refresh(){
  if(refreshButton.disabled)return;
  refreshButton.disabled=true;refreshButton.textContent="確認中…";
- const urls=[...new Set(threads.map(x=>x.url))];let success=0,unknown=0;
- for(let i=0;i<urls.length;i+=3){
-  await Promise.all(urls.slice(i,i+3).map(async url=>{
+ const urls=[...new Set(threads.map(x=>x.url))];let success=0,failed=0,finished=0;
+ const saveState=()=>{try{localStorage.setItem(STORAGE_KEY,JSON.stringify(Object.fromEntries(state)));}catch{}};
+ status.textContent="更新準備中："+urls.length+"スレッド";
+ const fetchOne=async(url)=>{
+  const names=[...new Set(threads.filter(x=>x.url===url).flatMap(x=>x.mentionNames||[]))];
+  const getStatus=async targetUrl=>{
+   const query=API+"?url="+encodeURIComponent(targetUrl)+(names.length?"&names="+encodeURIComponent(names.join("|")):"")+"&window=30d";
+   const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),45000);
    try{
-    const names=[...new Set(threads.filter(x=>x.url===url).flatMap(x=>x.mentionNames||[]))];
-    const getStatus=async targetUrl=>{
-     const query=API+"?url="+encodeURIComponent(targetUrl)+(names.length?"&names="+encodeURIComponent(names.join("|")):"");
-     const response=await fetch(query,{cache:"no-store"});
-     const data=await response.json().catch(()=>({}));if(!response.ok||!data.ok)throw new Error(data.error||("HTTP "+response.status));return data;
-    };
+    const response=await fetch(query,{cache:"no-store",signal:controller.signal});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok||!data.ok)throw new Error(data.detail||data.error||("HTTP "+response.status));
+    return data;
+   }finally{clearTimeout(timer);}
+  };
+  let lastError=null;
+  for(let attempt=1;attempt<=3;attempt++){
+   try{
     let currentUrl=url,data=await getStatus(currentUrl),didSwitch=false;
     const visited=new Set([currentUrl]);
-    // Follow confirmed successor threads so counts and excerpts come from the active thread,
-    // not the full/archived predecessor. Limit hops to avoid a malformed endless chain.
     for(let hop=0;hop<5&&data.switched&&data.activeUrl&&!visited.has(data.activeUrl);hop++){
      currentUrl=data.activeUrl;visited.add(currentUrl);data=await getStatus(currentUrl);didSwitch=true;
     }
-    state.set(url,{...data,activeUrl:currentUrl,switched:didSwitch||Boolean(data.switched),successorUnconfirmed:Boolean(data.switched)});success++;
-   }catch(error){state.set(url,{replyCount:null,activeUrl:url,switched:false,recent365Complete:false,error:String(error?.message||error)});unknown++;}
-  }));
+    state.set(url,{...data,activeUrl:currentUrl,switched:didSwitch||Boolean(data.switched),successorUnconfirmed:Boolean(data.switched),checkedAt:data.checkedAt||new Date().toISOString()});
+    success++;saveState();return;
+   }catch(error){lastError=error;if(attempt<3)await new Promise(resolve=>setTimeout(resolve,1200*attempt));}
+  }
+  const previous=state.get(url)||{};
+  state.set(url,{...previous,error:String(lastError?.message||lastError||"取得失敗"),lastAttemptAt:new Date().toISOString(),stale:true});
+  failed++;saveState();
+ };
+ try{
+  for(let i=0;i<urls.length;i+=2){
+   await Promise.all(urls.slice(i,i+2).map(async url=>{await fetchOne(url);finished++;status.textContent="更新中："+finished+"/"+urls.length+"件｜成功 "+success+"件｜未取得 "+failed+"件";}));
+  }
+  render();
+  const checkedAt=new Date().toLocaleString("ja-JP");
+  status.textContent="手動更新完了："+success+"/"+urls.length+"スレッドを取得。未取得 "+failed+"件｜確認日時："+checkedAt+"。未取得分は前回データを保持し、古い情報として区別します。";
+ }finally{
+  refreshButton.disabled=false;refreshButton.textContent="投稿内容・最新情報を再取得";
  }
- render();status.textContent="手動取得完了："+success+"件取得成功／"+unknown+"件未確認。日時未確認のスレッドは下位に表示します。";
- refreshButton.disabled=false;refreshButton.textContent="投稿内容・最新情報を取得";
 }
 render();
 refreshButton.addEventListener("click",refresh);
