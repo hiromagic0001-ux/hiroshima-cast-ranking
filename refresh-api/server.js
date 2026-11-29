@@ -79,8 +79,7 @@ const server = http.createServer(async (req, res) => {
     };
     const normalize = value => String(value || "").normalize("NFKC")
       .replace(/爆サイ.*$/i, "").replace(/[\s　（）()・～〜「」『』【】]/g, "").toLowerCase();
-    const outcomes = [];
-    for (const board of boards) {
+    const outcomes = await Promise.all(boards.map(async board => {
       let pagesChecked = 0, boardFound = 0, error = null;
       for (let page = 1; page <= 2; page++) {
         const listingUrl = page === 1
@@ -113,8 +112,8 @@ const server = http.createServer(async (req, res) => {
           if (page === 1) break;
         }
       }
-      outcomes.push({ board: board.label, pagesChecked, candidates: boardFound, ok: pagesChecked > 0, error });
-    }
+      return { board: board.label, pagesChecked, candidates: boardFound, ok: pagesChecked > 0, error };
+    }));
     const all = [...found.values()];
     const mapped = all.map(item => {
       const title = normalize(item.title);
