@@ -289,6 +289,8 @@ const threads=[
 {industry:"soap",store:"ロイヤル女子寮",cast:"くう",type:"個人スレッド",url:"https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1888/tid=6541679/",detail:"店舗スレッドの関連リンクから確認・直近365日分を個別集計"},
 {industry:"soap",store:"ロイヤル女子寮",cast:"ゆゆ②",type:"個人スレッド",url:"https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1888/tid=10759045/",detail:"店舗スレッドの関連リンクから確認・直近365日分を個別集計"},
 ];
+const DISCOVERED_KEY="hiroshima-bakusai-discovered-threads-v1";
+try{const savedDiscovered=JSON.parse(localStorage.getItem(DISCOVERED_KEY)||"[]");if(Array.isArray(savedDiscovered)){const existing=new Set(threads.map(x=>x.url));for(const item of savedDiscovered){if(item&&["mens","deli","soap"].includes(item.industry)&&typeof item.store==="string"&&typeof item.url==="string"&&/^https:\/\/bakusai\.com\/thr_res\/acode=8\/ctgid=(103|136)\/bid=\d+\/tid=\d+\/$/.test(item.url)&&!existing.has(item.url)){threads.push({...item,discovered:true});existing.add(item.url);}}}}catch{}
 let active="mens";const STORAGE_KEY="hiroshima-bakusai-board-state-v2";const state=new Map();try{const saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}");for(const [url,data] of Object.entries(saved))if(data&&typeof data==="object")state.set(url,data);}catch{}const list=document.getElementById("list"),q=document.getElementById("q"),count=document.getElementById("count"),status=document.getElementById("status"),discovery=document.getElementById("discovery");const refreshButton=document.getElementById("refresh");let pendingDiscovery=[];try{pendingDiscovery=JSON.parse(localStorage.getItem("hiroshima-bakusai-discovery-pending-v1")||"[]");}catch{}
 function render(){
  const key=q.value.trim().toLocaleLowerCase();
@@ -385,6 +387,7 @@ async function refresh(){
     else threads.push({industry,store,cast:"店舗スレッド",type:"店舗スレッド内の言及",url:candidate.url,mentionNames:storeCasts,detail:"掲示板一覧から新規発見・既存店舗名一致。キャスト名は投稿本文の一致で別集計",discovered:true});
     added.add(candidate.url);addedCount++;
    }
+   try{localStorage.setItem(DISCOVERED_KEY,JSON.stringify(threads.filter(x=>x.discovered)));}catch{}
    discoverySummary="新規探索："+data.scannedCount+"件発見／既知店舗一致 "+data.matchedCount+"件／照合待ち "+data.pendingCount+"件／新規登録 "+addedCount+"件。掲示板取得に失敗した区分は未確認。";
   }finally{clearTimeout(discoveryTimer);}
  }catch(error){discoverySummary="新規スレッド探索失敗："+String(error?.message||error)+"。新規分は未確認のまま既存スレッドの更新を続行します。";}
