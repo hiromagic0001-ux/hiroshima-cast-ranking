@@ -8,10 +8,10 @@
 <p>店舗名・キャスト名・XアカウントURLを登録できます。今後の追加登録にも使えます。</p>
 <div class="note">保存先はサーバー共通データです。登録したアカウントは後から店舗名・キャスト名・URLを修正または削除できます。現在は仮登録を優先し、後日確認して誤りがあれば修正してください。</div>
 <div id="forms"></div>
-<div class="actions"><button class="secondary" id="add">＋ 入力欄を追加</button><button id="save">入力内容を保存</button></div>
+<div class="actions"><button type="button" class="secondary" id="add">＋ 入力欄を追加</button><button type="button" id="save">入力内容を保存</button></div>
 <div id="status" role="status"></div>
 <h2 style="font-size:17px;margin-top:26px">保存済みアカウント</h2><div id="saved"></div>
-<div class="actions"><button class="secondary" id="export">登録データをコピー</button><button class="danger" id="clear">全データを消去</button></div>
+<div class="actions"><button type="button" class="secondary" id="export">登録データをコピー</button><button type="button" class="danger" id="clear">全データを消去</button></div>
 </main><script>
 (()=> {
  const API="https://hiroshima-cast-refresh-api.onrender.com/api/storage/data/x_account_links";
@@ -70,7 +70,7 @@
  }catch(e){serverReady=false;if(!rows.length)rows=initialEntries.slice();status.textContent="サーバーへの保存は未確認です。入力内容はこの画面に表示しています。接続復旧後に再読み込みして保存状況を確認してください。\\n"+(e.message||e)}
  forms.innerHTML="";if(rows.length)rows.forEach(addRow);else addRow();render();
  }
- document.getElementById("add").onclick=()=>addRow();
+ document.getElementById("add").addEventListener("click",event=>{event.preventDefault();addRow();status.textContent="入力欄を追加しました。";});
  document.getElementById("save").onclick=async()=>{if(!serverReady){status.textContent="サーバーに接続できていないため保存できません。ページを再読み込みしてください。";return}
  const inputRows=[...forms.querySelectorAll(".entry")].map(el=>Object.fromEntries([...el.querySelectorAll("input,select")].map(i=>[i.dataset.k,i.value.trim()]))).filter(r=>r.store||r.cast||r.url);
  const invalid=inputRows.find(r=>!r.store||!r.cast||!/^https:\/\/(www\.)?x\.com\//i.test(r.url));
