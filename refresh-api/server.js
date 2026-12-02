@@ -1804,6 +1804,7 @@ const server = http.createServer(async (req, res) => {
       ambiguousCount: cityheavenStoreCastMatches.filter(x => x.matchStatus === "ambiguous").length,
       matches: cityheavenStoreCastMatches
     };
+    console.info(JSON.stringify({ event: "cityheaven_store_cast_audit", ...cityheavenStoreCastAudit }));
     const payload = { ok: results.some(x => x.ok), mode: "live-multi-source",
       checkedAt: new Date().toISOString(), sourceStats: results.map(x => ({ id: x.id, label: x.label, ok: x.ok, fresh: x.fresh ?? null, sourceUpdatedAt: x.sourceUpdatedAt || null, recordCount: x.recordCount, advertisedTotal: x.advertisedTotal ?? null, pagesChecked: x.pagesChecked ?? null, error: x.error || null, url: x.url })),
       rankingCount, candidateCount: output.length, ambiguousNameGroups: ambiguousNames,
