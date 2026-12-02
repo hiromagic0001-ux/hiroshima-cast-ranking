@@ -2450,6 +2450,10 @@ server.listen(PORT, "0.0.0.0", () => {
         "https://r.jina.ai/https://fuzoku.jp/hiroshimacoco/girllist/ranking/",
         "https://r.jina.ai/https://panecheck.com/ranking?area=hiroshima%2Fhiroshima&type=reviews",
         "https://r.jina.ai/https://panecheck.com/hiroshima/hiroshima/girls",
+        "https://panecheck.com/hiroshima/hiroshima/deriheru",
+        "https://www.panecheck.com/hiroshima/hiroshima/deriheru",
+        "https://r.jina.ai/https://panecheck.com/hiroshima/hiroshima/deriheru",
+        "https://r.jina.ai/https://panecheck.com/hiroshima/hiroshima",
         "https://r.jina.ai/https://nsnn.jp/hiroshima-shi-cup-d/",
         "https://r.jina.ai/https://nsnn.jp/hiroshima/",
         "https://r.jina.ai/https://nsnn.jp/hiroshima-shi-deriheru/"
