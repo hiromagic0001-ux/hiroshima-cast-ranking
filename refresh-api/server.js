@@ -1600,7 +1600,7 @@ const server = http.createServer(async (req, res) => {
               const a = $page(el);
               const href = a.attr("href") || "";
               const idMatch = href.match(/\/girl\/(\d+)\/girlreview\//);
-              const countMatch = a.text().replace(/\\s+/g, " ").match(/([0-9,]+)\s*件/);
+              const countMatch = a.text().replace(/\s+/g, " ").match(/([0-9,]+)\s*件/);
               if (!idMatch || !countMatch) return;
               const record = records.find(item => {
                 try { return new URL(item.href).pathname.match(/\/girl\/(\d+)\/?$/)?.[1] === idMatch[1]; }
