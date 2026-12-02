@@ -1523,6 +1523,8 @@ const server = http.createServer(async (req, res) => {
           }
           pagesChecked = rosterPages.length;
           const pageRecordCounts = [];
+          // Keep Markdown lines in the page scope: both the profile-link parser
+          // and the nested-image fallback below need to inspect the same page.
           for (const rosterPage of rosterPages) {
             const $page = rosterPage.$;
             const beforePageCount = records.length;
@@ -1555,8 +1557,7 @@ const server = http.createServer(async (req, res) => {
                 active: !/受付終了/.test(context), metric: "在籍確認・口コミ件数", context: context.slice(0, 220) });
             });
             // Jina Reader keeps each profile link and its review badge on separate
-            // Markdown lines. Re-read those lines to recover the six profile cards
-            // whose labels are split outside the anchor's immediate DOM container.
+            // Markdown lines are also used by the nested-image fallback below.
             const mdLines = String(rosterPage.markdown || "").split("\n");
             if (rosterPage.markdown) {
               for (let lineIndex = 0; lineIndex < mdLines.length; lineIndex++) {
@@ -1592,8 +1593,7 @@ const server = http.createServer(async (req, res) => {
                   }
                 }
               }
-            }
-            // Some first-page profiles are exposed only as nested Markdown image links.
+              // Some first-page profiles are exposed only as nested Markdown image links.
             // The plain-text profile anchor is absent, so recover the outer profile URL
             // and the cast name from the image alt text.
             for (const line of mdLines) {
