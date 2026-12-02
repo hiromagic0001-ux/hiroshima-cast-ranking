@@ -1536,8 +1536,11 @@ const server = http.createServer(async (req, res) => {
     // Record source health in logs so live retrieval failures are distinguishable
     // from genuine zero-result sources during production verification.
     console.info(JSON.stringify({ event: "multi_source_ranking_sources",
-      sources: results.map(x => ({ id: x.id, ok: x.ok, fresh: x.fresh ?? null,
+      sources: [...results.map(x => ({ id: x.id, ok: x.ok, fresh: x.fresh ?? null,
         recordCount: x.recordCount, pagesChecked: x.pagesChecked ?? null, error: x.error || null })),
+        { id: "fuzoku_reviews", derivedFrom: "fuzoku_roster", ok: sourceById.fuzoku_reviews.ok,
+          recordCount: sourceById.fuzoku_reviews.recordCount,
+          sample: sourceById.fuzoku_reviews.records.slice(0, 12).map(r => ({ name: r.name, count: r.reviewCount, context: r.context })) }],
       cvnkMatchAudit: cvnkMatchSummary, sourceOverlapAudit,
       sourceNameSamples: Object.fromEntries(["delicon", "fuzoku_repeat", "fuzoku_roster", "fucolle_casts", "miss_heaven_2026"].map(id =>
         [id, (sourceById[id]?.records || []).slice(0, 15).map(record => ({ name: record.name, rank: record.rank ?? null }))])),
