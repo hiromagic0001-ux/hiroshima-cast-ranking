@@ -1060,6 +1060,180 @@ const server = http.createServer(async (req, res) => {
       sources: results,
       note: "診断専用。既存ランキングの公開・上書きは行いません。" }, origin);
   }
+
+  // Live multi-source cast ranking. Metrics stay source-specific and are normalized
+  // only for a composite score when a cast is confirmed by at least two ranking sources.
+  if (pathname === "/api/casts/multi-source-ranking" && req.method === "GET") {
+    if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);
+    const sources = [
+      { id: "delicon", label: "デリヘルリスト・直近7日人気", url: "https://delicon.jp/hiroshima-city/ranking/" },
+      { id: "fuzoku_repeat", label: "風俗じゃぱん・リピート順位", url: "https://fuzoku.jp/hiroshimacoco/girllist/ranking/" },
+      { id: "bestcast", label: "BEST CAST DATA・最高キャスト選出人数", url: "https://bestcastdata.jp/hiroshima/hiroshima-city/" },
+      { id: "fuzoku_roster", label: "風俗じゃぱん・現行在籍一覧", url: "https://fuzoku.jp/hiroshimacoco/girllist/" }
+    ];
+    const normalizeName = value => String(value || "").normalize("NFKC")
+      .replace(/[☆★♡♥✦✨「」『』【】［］()（）]/g, "")
+      .replace(/(?:\s|　)*(?:\d{1,2}歳|T\d{2,3}.*|B\d{2}.*)$/i, "")
+      .replace(/[\s　・～〜ー_]/g, "").toLowerCase();
+    const fetchPage = async source => {
+      const response = await fetch(source.url, { signal: AbortSignal.timeout(15000), headers: {
+        "user-agent": "Mozilla/5.0 (compatible; HiroshimaCastRefresh/1.0)",
+        "accept": "text/html,application/xhtml+xml"
+      }});
+      if (!response.ok) throw new Error("source_http_" + response.status);
+      const html = await response.text();
+      if (html.length < 5000 || html.length > 5000000) throw new Error("unexpected_html_size");
+      return { html, $: cheerio.load(html), title: cheerio.load(html)("title").first().text().replace(/\s+/g, " ").trim() };
+    };
+    const results = await Promise.all(sources.map(async source => {
+      try {
+        const page = await fetchPage(source);
+        const $ = page.$;
+        const bodyText = $("body").text().replace(/\s+/g, " ").trim();
+        const records = [];
+        if (source.id === "delicon") {
+          $("a[href]").each((_, el) => {
+            const a = $(el), raw = a.text().replace(/\s+/g, " ").trim();
+            const m = raw.match(/^(\d{1,2})位\s*(.+)$/);
+            if (!m) return;
+            const rest = m[2];
+            const nameMatch = rest.match(/^(.+?)\s+(?:\d{1,2}歳|\d{3}cm|広島痴女性感フェチ倶楽部|とろける時間)/);
+            const name = (nameMatch ? nameMatch[1] : rest.split(/\s+/)[0]).trim();
+            if (!name || name.length > 40) return;
+            const href = a.attr("href") || "";
+            let absolute = null; try { absolute = new URL(href, source.url).href; } catch {}
+            const ctx = a.parent().text().replace(/\s+/g, " ").trim();
+            records.push({ name, rank: Number(m[1]), metric: "電話・お気に入り・口コミ・直近7日閲覧（掲載プラン加味）", href: absolute, context: ctx.slice(0, 220) });
+          });
+          const valid = /人気女性ランキング/.test(bodyText) && records.length >= 10;
+          if (!valid) throw new Error("delicon_parser_validation_failed");
+        } else if (source.id === "fuzoku_repeat") {
+          const valid = /リピートランキング/.test(page.title + " " + bodyText);
+          if (!valid) throw new Error("fuzoku_repeat_title_validation_failed");
+          $("a[href*='/hiroshimacoco/girl/']").each((_, el) => {
+            const a = $(el), href = new URL(a.attr("href"), source.url).href;
+            const name = a.text().replace(/\s+/g, " ").trim();
+            if (!name || name.length > 40 || /口コミ|プロフィール|詳細/.test(name)) return;
+            let node = a, context = "";
+            for (let depth = 0; depth < 6 && node.length; depth++, node = node.parent()) {
+              const t = node.text().replace(/\s+/g, " ").trim();
+              if (t.length >= name.length && t.length < 500) { context = t; if (/位/.test(t)) break; }
+            }
+            const rankMatch = context.match(/(?:^|\s)(\d{1,2})\s*位/);
+            records.push({ name, rank: rankMatch ? Number(rankMatch[1]) : records.length + 1,
+              metric: "店舗公式掲載のリピートランキング", href, context: context.slice(0, 220) });
+          });
+          const unique = [...new Map(records.map(x => [x.href, x])).values()];
+          records.length = 0; records.push(...unique.slice(0, 30));
+          if (records.length < 5) throw new Error("fuzoku_repeat_parser_validation_failed");
+        } else if (source.id === "bestcast") {
+          const valid = /最高キャスト/.test(page.title + " " + bodyText) && /広島市/.test(bodyText);
+          if (!valid) throw new Error("bestcast_title_validation_failed");
+          $("a[href*='cityheaven.net']").each((_, el) => {
+            const a = $(el), href = a.attr("href") || "";
+            if (!/girlid-\d+/.test(href)) return;
+            let node = a, context = "";
+            for (let depth = 0; depth < 7 && node.length; depth++, node = node.parent()) {
+              const t = node.text().replace(/\s+/g, " ").trim();
+              if (t.length > 20 && t.length < 700 && /最高キャスト/.test(t)) { context = t; break; }
+            }
+            if (!context) return;
+            const rankPrefix = context.match(/(?:^|\s)\d+\.\s*(\d+)位\s*/);
+            let rest = rankPrefix ? context.slice(context.indexOf(rankPrefix[0]) + rankPrefix[0].length) : context;
+            rest = rest.replace(/♡\s*最高キャスト.*$/,"").replace(/\s*広島市.*$/,"").trim();
+            const parts = rest.split(/\s+/).filter(Boolean);
+            const name = parts.length > 1 ? parts.slice(0, -1).join(" ") : parts[0];
+            const countMatch = context.match(/最高キャスト\s*([0-9,]+)\s*人/);
+            if (!name || name.length > 40) return;
+            let absolute = null; try { absolute = new URL(href, source.url).href; } catch {}
+            records.push({ name, rank: rankPrefix ? Number(rankPrefix[1]) : records.length + 1,
+              metric: "最高キャスト選出人数", count: countMatch ? Number(countMatch[1].replace(/,/g, "")) : null,
+              href: absolute, context: context.slice(0, 260) });
+          });
+          const unique = [...new Map(records.map(x => [x.href, x])).values()];
+          records.length = 0; records.push(...unique.slice(0, 100));
+          if (records.length < 5) throw new Error("bestcast_parser_validation_failed");
+        } else if (source.id === "fuzoku_roster") {
+          const valid = /在籍一覧/.test(page.title + " " + bodyText);
+          if (!valid) throw new Error("fuzoku_roster_title_validation_failed");
+          $("a[href*='/hiroshimacoco/girl/']").each((_, el) => {
+            const a = $(el), href = new URL(a.attr("href"), source.url).href;
+            const name = a.text().replace(/\s+/g, " ").trim();
+            if (!name || name.length > 40 || /口コミ|プロフィール|詳細/.test(name)) return;
+            let node = a, context = "";
+            for (let depth = 0; depth < 6 && node.length; depth++, node = node.parent()) {
+              const t = node.text().replace(/\s+/g, " ").trim();
+              if (t.length >= name.length && t.length < 500) { context = t; if (/口コミ/.test(t)) break; }
+            }
+            const ageMatch = context.match(/\((\d{1,2})\)/);
+            const sizeMatch = context.match(/T\d{2,3}\s*\/\s*B\d{2,3}\([A-Z]\)\s*\/\s*W\d{2,3}\s*\/\s*H\d{2,3}/i);
+            const reviewMatch = context.match(/口コミ\s*[:：]?\s*([0-9,]+)\s*件/);
+            records.push({ name, href, age: ageMatch ? Number(ageMatch[1]) : null,
+              profile: sizeMatch ? sizeMatch[0] : null,
+              reviewCount: reviewMatch ? Number(reviewMatch[1].replace(/,/g, "")) : null,
+              active: !/受付終了/.test(context), metric: "在籍確認・口コミ件数", context: context.slice(0, 220) });
+          });
+          const unique = [...new Map(records.map(x => [x.href, x])).values()];
+          records.length = 0; records.push(...unique.slice(0, 60));
+          if (records.length < 20) throw new Error("fuzoku_roster_parser_validation_failed");
+        }
+        return { id: source.id, label: source.label, url: source.url, ok: true, title: page.title,
+          retrievedAt: new Date().toISOString(), recordCount: records.length, records };
+      } catch (error) {
+        return { id: source.id, label: source.label, url: source.url, ok: false,
+          error: String(error?.message || error), recordCount: 0, records: [] };
+      }
+    }));
+    const sourceById = Object.fromEntries(results.map(x => [x.id, x]));
+    const candidates = new Map();
+    const add = (record, sourceId) => {
+      const key = normalizeName(record.name);
+      if (!key || key.length < 2) return;
+      let item = candidates.get(key);
+      if (!item) { item = { name: record.name, sources: {}, roster: false, profile: null, age: null, body: null, reviewCount: null }; candidates.set(key, item); }
+      if (!item.sources[sourceId]) item.sources[sourceId] = record;
+      if (sourceId === "fuzuku_roster") {
+        item.roster = true; item.profile = record.href; item.age = record.age; item.body = record.profile; item.reviewCount = record.reviewCount;
+      }
+      if (!item.profile && record.href) item.profile = record.href;
+    };
+    for (const id of ["delicon", "fuzoku_repeat", "bestcast", "fuzuku_roster"]) {
+      for (const record of sourceById[id]?.records || []) add(record, id);
+    }
+    const rankingSources = [
+      { id: "delicon", weight: 0.4 },
+      { id: "fuzoku_repeat", weight: 0.3 },
+      { id: "bestcast", weight: 0.3 }
+    ];
+    const lengths = Object.fromEntries(rankingSources.map(x => [x.id, sourceById[x.id]?.records?.length || 0]));
+    const output = [];
+    for (const item of candidates.values()) {
+      const scores = [];
+      for (const source of rankingSources) {
+        const record = item.sources[source.id];
+        const total = lengths[source.id];
+        if (!sourceById[source.id]?.ok || !record || !Number.isFinite(record.rank) || total < 2) continue;
+        const points = 100 * (total - Math.max(1, record.rank) + 1) / total;
+        scores.push({ sourceId: source.id, label: sourceById[source.id].label, rank: record.rank, points: Math.max(0, Math.min(100, points)), metric: record.metric, count: record.count ?? null });
+      }
+      const totalWeight = scores.reduce((sum, x) => sum + (rankingSources.find(s => s.id === x.sourceId)?.weight || 0), 0);
+      const score = scores.length >= 2 && totalWeight > 0
+        ? Math.round(scores.reduce((sum, x) => sum + x.points * (rankingSources.find(s => s.id === x.sourceId).weight), 0) / totalWeight)
+        : null;
+      output.push({ ...item, score, sourceCount: scores.length, sourceScores: scores,
+        status: score === null ? (item.roster ? "在籍確認・評価中" : "複数サイト照合待ち") : "複数サイト確認済み" });
+    }
+    output.sort((a,b) => (b.score ?? -1) - (a.score ?? -1) || b.sourceCount - a.sourceCount || a.name.localeCompare(b.name, "ja"));
+    const rankingCount = output.filter(x => x.score !== null).length;
+    return send(res, 200, { ok: results.some(x => x.ok), mode: "live-multi-source",
+      checkedAt: new Date().toISOString(), sourceStats: results.map(x => ({ id: x.id, label: x.label, ok: x.ok, recordCount: x.recordCount, error: x.error || null, url: x.url })),
+      rankingCount, candidateCount: output.length, records: output,
+      scoring: { minimumSources: 2, weights: { delicon: 40, fuzoku_repeat: 30, bestcast: 30 },
+        policy: "各サイトの順位を各サイト内の掲載人数で百分位換算。2媒体以上で同一人物を照合できた場合だけ総合点を算出。在籍一覧は候補発見と在籍確認に使い、人気点には加算しない。媒体ごとの指標は個別表示。掲載プランの影響がある媒体はその旨を明示。" },
+      note: "取得できなかった媒体は欠測扱い。0件・未掲載と同一視せず、既存データへの書き込みは行わない。"
+    }, origin);
+  }
+
   if (pathname === "/api/fuzoku/list-inspect" && req.method === "GET") {
     if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);
     const source = "https://fuzoku.jp/hiroshimacoco/girllist/";
