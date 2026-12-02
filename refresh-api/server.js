@@ -1110,8 +1110,13 @@ const server = http.createServer(async (req, res) => {
             if (!name || name.length > 40) return;
             const href = a.attr("href") || "";
             let absolute = null; try { absolute = new URL(href, source.url).href; } catch {}
-            const ctx = a.parent().text().replace(/\s+/g, " ").trim();
-            records.push({ name, rank: Number(m[1]), metric: "電話・お気に入り・口コミ・直近7日閲覧（掲載プラン加味）", href: absolute, context: ctx.slice(0, 220) });
+            // Include the anchor text itself: Delicon puts age/body details inside
+            // the ranking link, while the parent often contains only layout text.
+            const anchorText = a.text().replace(/\s+/g, " ").trim();
+            const parentText = a.parent().text().replace(/\s+/g, " ").trim();
+            const ctx = [anchorText, parentText].filter(Boolean).join(" ");
+            const detailMatch = anchorText.match(/(\d{1,2}歳.*|(?:\d{3}cm\s*)?B\d{2,3}\([A-Z]\)\s*W\d{2,3}\s*H\d{2,3})/i);
+            records.push({ name, rank: Number(m[1]), metric: "電話・お気に入り・口コミ・直近7日閲覧（掲載プラン加味）", href: absolute, context: (detailMatch ? detailMatch[0] + " " : "") + ctx.slice(0, 220) });
           });
           const updateMatch = bodyText.match(/(20\d{2})年(\d{1,2})月(\d{1,2})日更新/);
           if (updateMatch) {
