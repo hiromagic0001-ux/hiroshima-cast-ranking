@@ -1096,6 +1096,7 @@ const server = http.createServer(async (req, res) => {
         const $ = page.$;
         const bodyText = $("body").text().replace(/\s+/g, " ").trim();
         const records = [];
+        let sourceFresh = true, sourceUpdatedAt = null;
         if (source.id === "delicon") {
           $("a[href]").each((_, el) => {
             const a = $(el), raw = a.text().replace(/\s+/g, " ").trim();
@@ -1110,6 +1111,11 @@ const server = http.createServer(async (req, res) => {
             const ctx = a.parent().text().replace(/\s+/g, " ").trim();
             records.push({ name, rank: Number(m[1]), metric: "電話・お気に入り・口コミ・直近7日閲覧（掲載プラン加味）", href: absolute, context: ctx.slice(0, 220) });
           });
+          const updateMatch = bodyText.match(/(20\d{2})年(\d{1,2})月(\d{1,2})日更新/);
+          if (updateMatch) {
+            sourceUpdatedAt = new Date(Number(updateMatch[1]), Number(updateMatch[2]) - 1, Number(updateMatch[3])).toISOString();
+            sourceFresh = Date.now() - Date.parse(sourceUpdatedAt) <= 14 * 24 * 60 * 60 * 1000;
+          } else sourceFresh = false;
           const valid = /人気女性ランキング/.test(bodyText) && records.length >= 10;
           if (!valid) throw new Error("delicon_parser_validation_failed");
         } else if (source.id === "fuzoku_repeat") {
@@ -1132,6 +1138,14 @@ const server = http.createServer(async (req, res) => {
           records.length = 0; records.push(...unique.slice(0, 30));
           if (records.length < 5) throw new Error("fuzoku_repeat_parser_validation_failed");
         } else if (source.id === "bestcast") {
+          const dateMatch = bodyText.match(/ランキング取得日\s*(\d{1,2})\/(\d{1,2})/);
+          if (dateMatch) {
+            let year = new Date().getFullYear();
+            let parsedDate = new Date(year, Number(dateMatch[1]) - 1, Number(dateMatch[2]));
+            if (parsedDate.getTime() > Date.now() + 24 * 60 * 60 * 1000) parsedDate = new Date(year - 1, Number(dateMatch[1]) - 1, Number(dateMatch[2]));
+            sourceUpdatedAt = parsedDate.toISOString();
+            sourceFresh = Date.now() - parsedDate.getTime() <= 30 * 24 * 60 * 60 * 1000;
+          } else sourceFresh = false;
           const valid = /最高キャスト/.test(page.title + " " + bodyText) && /広島市/.test(bodyText);
           if (!valid) throw new Error("bestcast_title_validation_failed");
           $("a[href*='cityheaven.net']").each((_, el) => {
@@ -1182,8 +1196,8 @@ const server = http.createServer(async (req, res) => {
           records.length = 0; records.push(...unique.slice(0, 60));
           if (records.length < 20) throw new Error("fuzoku_roster_parser_validation_failed");
         }
-        return { id: source.id, label: source.label, url: source.url, ok: true, title: page.title,
-          retrievedAt: new Date().toISOString(), recordCount: records.length, records };
+        return { id: source.id, label: source.label, url: source.url, ok: true, fresh: sourceFresh,
+          sourceUpdatedAt, title: page.title, retrievedAt: new Date().toISOString(), recordCount: records.length, records };
       } catch (error) {
         return { id: source.id, label: source.label, url: source.url, ok: false,
           error: String(error?.message || error), recordCount: 0, records: [] };
@@ -1217,7 +1231,7 @@ const server = http.createServer(async (req, res) => {
       for (const source of rankingSources) {
         const record = item.sources[source.id];
         const total = lengths[source.id];
-        if (!sourceById[source.id]?.ok || !record || !Number.isFinite(record.rank) || total < 2) continue;
+        if (!sourceById[source.id]?.ok || sourceById[source.id]?.fresh === false || !record || !Number.isFinite(record.rank) || total < 2) continue;
         const points = 100 * (total - Math.max(1, record.rank) + 1) / total;
         scores.push({ sourceId: source.id, label: sourceById[source.id].label, rank: record.rank, points: Math.max(0, Math.min(100, points)), metric: record.metric, count: record.count ?? null });
       }
@@ -1231,10 +1245,10 @@ const server = http.createServer(async (req, res) => {
     output.sort((a,b) => (b.score ?? -1) - (a.score ?? -1) || b.sourceCount - a.sourceCount || a.name.localeCompare(b.name, "ja"));
     const rankingCount = output.filter(x => x.score !== null).length;
     const payload = { ok: results.some(x => x.ok), mode: "live-multi-source",
-      checkedAt: new Date().toISOString(), sourceStats: results.map(x => ({ id: x.id, label: x.label, ok: x.ok, recordCount: x.recordCount, error: x.error || null, url: x.url })),
+      checkedAt: new Date().toISOString(), sourceStats: results.map(x => ({ id: x.id, label: x.label, ok: x.ok, fresh: x.fresh ?? null, sourceUpdatedAt: x.sourceUpdatedAt || null, recordCount: x.recordCount, error: x.error || null, url: x.url })),
       rankingCount, candidateCount: output.length, records: output,
       scoring: { minimumSources: 2, weights: { delicon: 40, fuzoku_repeat: 30, bestcast: 30 },
-        policy: "各サイトの順位を各サイト内の掲載人数で百分位換算。2媒体以上で同一人物を照合できた場合だけ総合点を算出。在籍一覧は候補発見と在籍確認に使い、人気点には加算しない。媒体ごとの指標は個別表示。掲載プランの影響がある媒体はその旨を明示。" },
+        policy: "各サイトの順位を各サイト内の掲載人数で百分位換算。2媒体以上で同一人物を照合できた場合だけ総合点を算出。更新日が古い媒体は総合点から除外。在籍一覧は候補発見と在籍確認に使い、人気点には加算しない。媒体ごとの指標は個別表示。掲載プランの影響がある媒体はその旨を明示。" },
       note: "取得できなかった媒体は欠測扱い。0件・未掲載と同一視せず、既存データへの書き込みは行わない。"
     };
     if (payload.ok) cachedMultiSourceRanking = { cachedAtMs: Date.now(), payload };
