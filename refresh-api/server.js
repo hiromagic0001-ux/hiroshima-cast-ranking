@@ -1489,7 +1489,10 @@ const server = http.createServer(async (req, res) => {
         recordCount: x.recordCount, pagesChecked: x.pagesChecked ?? null, error: x.error || null })),
       cvnkMatchAudit: cvnkMatchSummary, sourceOverlapAudit,
       sourceNameSamples: Object.fromEntries(["delicon", "fuzoku_repeat", "fuzoku_roster", "fucolle_casts"].map(id =>
-        [id, (sourceById[id]?.records || []).slice(0, 15).map(record => ({ name: record.name, rank: record.rank ?? null }))])) }));
+        [id, (sourceById[id]?.records || []).slice(0, 15).map(record => ({ name: record.name, rank: record.rank ?? null }))])),
+      sourceProfileSamples: Object.fromEntries(["delicon", "cvnk_casts", "fucolle_casts"].map(id =>
+        [id, (sourceById[id]?.records || []).slice(0, 12).map(record => ({ name: record.name, href: record.href || null,
+          girlId: cityHeavenGirlId(record.href), context: String(record.context || "").slice(0, 160) }))])) }));
     const candidates = new Map();
     const cleanDisplayName = value => String(value || "").normalize("NFKC")
       .replace(/^[☆★♡♥✦✨\s]*(?:新人|新着|NEW)\s*/i, "")
