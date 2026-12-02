@@ -1619,7 +1619,7 @@ const server = http.createServer(async (req, res) => {
             } catch { return null; }
           }).filter(Boolean);
           const parsedProfilePaths = new Set(records.map(x => { try { return new URL(x.href).pathname; } catch { return ""; } }));
-          const markdownProfileLinks = [...String(page.markdown || "").matchAll(/\\]\\((https?:\\/\\/(?:www\\.)?fuzoku\\.jp\\/(?:hiroshimacoco\\/)?girl\\/\\d+\\/?(?:[?#][^)]*)?)\\)/g)]
+          const markdownProfileLinks = [...String(page.markdown || "").matchAll(/\]\((https?:\/\/(?:www\.)?fuzoku\.jp\/(?:hiroshimacoco\/)?girl\/\d+\/?(?:[?#][^)]*)?)\)/g)]
             .map(match => ({ href: match[1], path: (() => { try { return new URL(match[1]).pathname; } catch { return ""; } })() }));
           console.info(JSON.stringify({ event: "fuzoku_roster_page_audit", advertisedTotal, pagesChecked, pageRecordCounts,
             firstPageProfileHrefCount: new Set(firstPageProfileLinks.map(x => x.path)).size,
