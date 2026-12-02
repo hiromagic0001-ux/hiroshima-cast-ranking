@@ -1637,7 +1637,7 @@ const server = http.createServer(async (req, res) => {
         { id: "fuzoku_reviews", derivedFrom: "fuzoku_roster", ok: sourceById.fuzoku_reviews.ok,
           recordCount: sourceById.fuzoku_reviews.recordCount,
           sample: sourceById.fuzoku_reviews.records.slice(0, 12).map(r => ({ name: r.name, count: r.reviewCount, context: r.context })) }],
-      cvnkMatchAudit: cvnkMatchSummary, sourceOverlapAudit,
+      cvnkMatchAudit: cvnkMatchSummary, cityheavenStoreCastAudit, sourceOverlapAudit,
       sourceNameSamples: Object.fromEntries(["delicon", "fuzoku_repeat", "fuzoku_roster", "fucolle_casts", "miss_heaven_2026", "nsnn_deli_discovery"].map(id =>
         [id, (sourceById[id]?.records || []).slice(0, 15).map(record => ({ name: record.name, rank: record.rank ?? null }))])),
       cityheavenShopLinkAudit: sourceById.cityheaven_shop_ranking?.diagnostics || null,
