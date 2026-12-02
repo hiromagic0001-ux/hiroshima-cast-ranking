@@ -1603,7 +1603,9 @@ const server = http.createServer(async (req, res) => {
               if (hrefEnd < 0) continue;
               let profileUrl;
               try { profileUrl = new URL(line.slice(hrefStart, hrefEnd)); } catch { continue; }
-              if (!/\/girl\/\d+\/?$/.test(profileUrl.pathname) || records.some(record => record.href === profileUrl.href)) continue;
+              const profilePathParts = profileUrl.pathname.split("/").filter(Boolean);
+              const profileId = profilePathParts[profilePathParts.length - 1] || "";
+              if (profilePathParts[profilePathParts.length - 2] !== "girl" || !profileId || [...profileId].some(ch => ch < "0" || ch > "9") || records.some(record => record.href === profileUrl.href)) continue;
               const imageStart = line.indexOf("![Image ");
               const colon = imageStart >= 0 ? line.indexOf(": ", imageStart) : -1;
               const altEnd = colon >= 0 ? line.indexOf("]", colon) : -1;
