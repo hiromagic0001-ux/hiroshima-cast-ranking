@@ -1210,43 +1210,58 @@ const server = http.createServer(async (req, res) => {
           if (records.length < 3) throw new Error("panecheck_reviews_parser_validation_failed_" + records.length);
           sourceFresh = null;
         } else if (source.id === "fucolle_casts") {
-          const valid = /広島のデリヘル/.test(page.title + " " + bodyText) &&
-            /人気ランキング/.test(page.title + " " + bodyText);
-          if (!valid) throw new Error("fucolle_deli_ranking_validation_failed");
-          $("a[href*='/girl']").each((_, el) => {
-            const a = $(el);
-            const hrefRaw = a.attr("href") || "";
-            if (!/\/shop\/shop\d+\/girl\d+\//.test(hrefRaw)) return;
-            let href = null;
-            try { href = new URL(hrefRaw, page.url).href; } catch {}
-            if (!href) return;
-            const anchorText = a.text().replace(/\s+/g, " ").trim();
-            let context = anchorText;
-            let node = a;
-            for (let depth = 0; depth < 7 && node.length; depth++, node = node.parent()) {
-              const candidate = node.text().replace(/\s+/g, " ").trim();
-              if (/第\d{1,2}位/.test(candidate) && /(?:\d{1,2}歳|T\.)/.test(candidate) && candidate.length < 500) {
-                context = candidate; break;
+          const fucollePages = [page];
+          for (let pageNo = 2; pageNo <= 5; pageNo++) {
+            const url = source.url + "?page=" + pageNo;
+            const nextPage = await fetchPage({ ...source, url });
+            const nextText = nextPage.$("body").text().replace(/\s+/g, " ").trim();
+            if (!/広島のデリヘル/.test(nextPage.title + " " + nextText) ||
+                !/人気ランキング/.test(nextPage.title + " " + nextText)) {
+              throw new Error("fucolle_page_validation_failed_" + pageNo);
+            }
+            fucollePages.push(nextPage);
+          }
+          pagesChecked = fucollePages.length;
+          for (const rankingPage of fucollePages) {
+            const rankingText = rankingPage.$("body").text().replace(/\s+/g, " ").trim();
+            const valid = /広島のデリヘル/.test(rankingPage.title + " " + rankingText) &&
+              /人気ランキング/.test(rankingPage.title + " " + rankingText);
+            if (!valid) throw new Error("fucolle_deli_ranking_validation_failed");
+            rankingPage.$("a[href*='/girl']").each((_, el) => {
+              const a = rankingPage.$(el);
+              const hrefRaw = a.attr("href") || "";
+              if (!/\/shop\/shop\d+\/girl\d+\//.test(hrefRaw)) return;
+              let href = null;
+              try { href = new URL(hrefRaw, rankingPage.url).href; } catch {}
+              if (!href) return;
+              const anchorText = a.text().replace(/\s+/g, " ").trim();
+              let context = anchorText;
+              let node = a;
+              for (let depth = 0; depth < 7 && node.length; depth++, node = node.parent()) {
+                const candidate = node.text().replace(/\s+/g, " ").trim();
+                if (/第\d{1,2}位/.test(candidate) && /(?:\d{1,2}歳|T\.)/.test(candidate) && candidate.length < 500) {
+                  context = candidate; break;
+                }
               }
-            }
-            const rankMatch = context.match(/第(\d{1,2})位/);
-            const ageMatch = context.match(/(?:^|\s)(\d{1,2})歳/);
-            const bodyMatch = context.match(/T\.\d{2,3}\s*B\.\d{2,3}\([A-Z]\)\s*W\.\d{2,3}\s*H\.\d{2,3}/i);
-            let name = anchorText.replace(/^第\d{1,2}位\s*/, "").replace(/\s+(?:\d{1,2}歳|T\.).*$/i, "").trim();
-            if (!name) {
-              const nameMatch = context.match(/第\d{1,2}位\s*(.+?)\s+(?:\d{1,2}歳|T\.)/);
-              name = nameMatch ? nameMatch[1].trim() : "";
-            }
-            name = name.split(/[〜～~]/)[0].replace(/[☆★♡♥✦✨「」『』【】]/g, "").trim();
-            if (!rankMatch || !name || name.length > 40) return;
-            records.push({ name, rank: Number(rankMatch[1]),
-              metric: "フーコレ広島デリヘル人気ランキング", href,
-              age: ageMatch ? Number(ageMatch[1]) : null,
-              profile: bodyMatch ? bodyMatch[0] : null, context: context.slice(0, 280) });
-          });
+              const rankMatch = context.match(/第(\d{1,2})位/);
+              const ageMatch = context.match(/(?:^|\s)(\d{1,2})歳/);
+              const bodyMatch = context.match(/T\.\d{2,3}\s*B\.\d{2,3}\([A-Z]\)\s*W\.\d{2,3}\s*H\.\d{2,3}/i);
+              let name = anchorText.replace(/^第\d{1,2}位\s*/, "").replace(/\s+(?:\d{1,2}歳|T\.).*$/i, "").trim();
+              if (!name) {
+                const nameMatch = context.match(/第\d{1,2}位\s*(.+?)\s+(?:\d{1,2}歳|T\.)/);
+                name = nameMatch ? nameMatch[1].trim() : "";
+              }
+              name = name.split(/[〜～~]/)[0].replace(/[☆★♡♥✦✨「」『』【】]/g, "").trim();
+              if (!rankMatch || !name || name.length > 40) return;
+              records.push({ name, rank: Number(rankMatch[1]),
+                metric: "フーコレ広島デリヘル人気ランキング", href,
+                age: ageMatch ? Number(ageMatch[1]) : null,
+                profile: bodyMatch ? bodyMatch[0] : null, context: context.slice(0, 280) });
+            });
+          }
           const unique = [...new Map(records.map(record => [record.href, record])).values()];
-          records.length = 0; records.push(...unique.slice(0, 50));
-          if (records.length < 10) throw new Error("fucolle_cast_parser_validation_failed_" + records.length);
+          records.length = 0; records.push(...unique.slice(0, 150));
+          if (records.length < 100) throw new Error("fucolle_cast_parser_validation_failed_" + records.length);
           sourceFresh = null;
         } else if (source.id === "cvnk_casts") {
           // CVNK's area page is Deli-only. Discovery and identity clues only;
@@ -1351,7 +1366,7 @@ const server = http.createServer(async (req, res) => {
         return { id: source.id, label: source.label, url: source.url, ok: true, fresh: sourceFresh,
           sourceUpdatedAt, title: page.title, retrievedAt: new Date().toISOString(), recordCount: records.length,
           advertisedTotal: source.id === "fuzoku_roster" ? advertisedTotal : null,
-          pagesChecked: source.id === "fuzoku_roster" ? pagesChecked : 1, records };
+          pagesChecked: ["fuzoku_roster", "fucolle_casts"].includes(source.id) ? pagesChecked : 1, records };
       } catch (error) {
         return { id: source.id, label: source.label, url: source.url, ok: false,
           error: String(error?.message || error), recordCount: 0, records: [] };
