@@ -1176,7 +1176,7 @@ const server = http.createServer(async (req, res) => {
           const valid = /在籍一覧/.test(page.title + " " + bodyText);
           if (!valid) throw new Error("fuzoku_roster_title_validation_failed");
           // Follow the directory's own pagination links; the source advertises 193 active members, 50 per page.
-          const advertisedTotalMatch = bodyText.match(/在籍中の女の子\\s*([0-9,]+)人/);
+          const advertisedTotalMatch = bodyText.match(/在籍中の女の子\s*([0-9,]+)人/);
           advertisedTotal = advertisedTotalMatch ? Number(advertisedTotalMatch[1].replace(/,/g, "")) : null;
           const requiredPages = advertisedTotal ? Math.min(10, Math.ceil(advertisedTotal / 50)) : 4;
           const pageUrls = new Set([source.url]);
