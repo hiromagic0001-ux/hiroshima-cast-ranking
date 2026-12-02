@@ -1619,8 +1619,8 @@ const server = http.createServer(async (req, res) => {
             } catch { return null; }
           }).filter(Boolean);
           const parsedProfilePaths = new Set(records.map(x => { try { return new URL(x.href).pathname; } catch { return ""; } }));
-          const markdownProfileLinks = [...String(page.markdown || "").matchAll(/\]\((https?:\/\/(?:www\.)?fuzoku\.jp\/(?:hiroshimacoco\/)?girl\/\d+\/?(?:[?#][^)]*)?)\)/g)]
-            .map(match => ({ href: match[1], path: (() => { try { return new URL(match[1]).pathname; } catch { return ""; } })() }));
+          const markdownProfileLines = String(page.markdown || "").split("\n").filter(line => line.includes("girl/"));
+          const markdownProfileLinks = markdownProfileLines.map(line => line.slice(0, 300));
           console.info(JSON.stringify({ event: "fuzoku_roster_page_audit", advertisedTotal, pagesChecked, pageRecordCounts,
             firstPageProfileHrefCount: new Set(firstPageProfileLinks.map(x => x.path)).size,
             firstPageUnparsedProfileSamples: firstPageProfileLinks.filter(x => !parsedProfilePaths.has(x.path)).slice(0, 10),
