@@ -497,8 +497,7 @@ const server = http.createServer(async (req, res) => {
     const results = [];
     for (let i = 0; i < targets.length; i += 6) {
       const batch = targets.slice(i, i + 6);
-      results.push(...(await Promise.all(batch.map(async target => {        const profile = await checkPage(target.profile);        const review = target.review ? await checkPage(target.review) : null;
-        return [{ group: target.group, name: target.name, type: "profile", ...profile },
+      results.push(...(await Promise.all(batch.map(async target => {        const profile = await checkPage(target.profile);        const review = target.review ? await checkPage(target.review) : null;        return [{ group: target.group, name: target.name, type: "profile", ...profile },
           ...(review ? [{ group: target.group, name: target.name, type: "review", ...review }] : [])];
       }))).flat());
     }
@@ -997,7 +996,6 @@ const server = http.createServer(async (req, res) => {
       return send(res, 502, { ok: false, error: "store_ranking_refresh_failed",
         detail: String(error?.message || error),        note: "保存前の取得・検証に失敗した場合、既存のランキングデータは変更しません。" }, origin);
     }  }
-
   if (pathname === "/api/casts/alternative-inspect" && req.method === "GET") {
     if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);
     const sources = [
@@ -1226,8 +1224,9 @@ const server = http.createServer(async (req, res) => {
             }
             if (!context) return;
             const rawName = a.text().replace(/\s+/g, " ").trim();
-            const name = rawName.replace(/^[☆★♡♥✦✨\s]+/, "")
-              .replace(/(?:\s|　)*(?:\d{1,2}歳|T\d{2,3}.*)$/i, "").trim();
+            const undecorated = rawName.replace(/^[ー―—–-]+|[ー―—–-]+$/g, "").trim();
+            const name = undecorated.split(/[〜～~]/)[0].trim()
+              .replace(/(?:Platinum|Master)$/i, "").trim();
             if (!name || name.length > 40 || /口コミ|プロフィール|詳細/.test(name)) return;
             const ageMatch = context.match(/(?:^|\s)(\d{1,2})歳/);
             const bodyMatch = context.match(/T\d{2,3}\s*[･・/]\s*\d{2,3}\([A-Z]\)[･・/]\s*\d{2,3}[･・/]\s*\d{2,3}/i);
@@ -1311,9 +1310,11 @@ const server = http.createServer(async (req, res) => {
     // Audit CVNK identity overlap against the live Delicon ranking without
     // fuzzy-merging people or allowing CVNK editorial signals into scoring.
     const identityNameKey = value => String(value || "").normalize("NFKC")
-      .replace(/^[☆★♡♥✦✨\\s]*(?:新人|新着|NEW)\\s*/i, "")
-      .replace(/^[☆★♡♥✦✨\\s]+/, "").replace(/[\\s　・･]/g, "").toLowerCase();
-    const cityHeavenGirlId = value => String(value || "").match(/girlid[-=](\\d+)/i)?.[1] || null;
+      .replace(/^[☆★♡♥✦✨\s]*(?:新人|新着|NEW)\s*/i, "")
+      .replace(/^[☆★♡♥✦✨\sー―—–-]+|[ー―—–-]+$/g, "")
+      .split(/[〜～~]/)[0].replace(/(?:Platinum|Master)$/i, "")
+      .replace(/[\s　・･]/g, "").toLowerCase();
+    const cityHeavenGirlId = value => String(value || "").match(/girlid[-=](\d+)/i)?.[1] || null;
     const deliconRecords = sourceById.delicon?.records || [];
     const cvnkRecords = sourceById.cvnk_casts?.records || [];
     const deliconById = new Map(deliconRecords.map(record => [cityHeavenGirlId(record.href), record]).filter(([id]) => id));
@@ -1497,8 +1498,7 @@ const server = http.createServer(async (req, res) => {
   if (pathname === "/api/storage/sync-duplicate-audit" && req.method === "POST") {
     if (!ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "allowed_app_origin_required" }, origin);
     const storageUrl = process.env.CAST_STORAGE_URL;
-    const storageToken = process.env.CAST_STORAGE_API_TOKEN;
-    if (!storageUrl || !storageToken) return send(res, 503, { ok: false, error: "storage_not_configured" }, origin);
+    const storageToken = process.env.CAST_STORAGE_API_TOKEN;    if (!storageUrl || !storageToken) return send(res, 503, { ok: false, error: "storage_not_configured" }, origin);
     try {
       const headers = { authorization: `Bearer ${storageToken}` };
       const existingResponse = await fetch(new URL("/v1/data/stores", storageUrl), { headers, signal: AbortSignal.timeout(15000) });
