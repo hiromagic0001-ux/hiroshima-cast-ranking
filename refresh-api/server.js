@@ -497,8 +497,7 @@ const server = http.createServer(async (req, res) => {
     const results = [];
     for (let i = 0; i < targets.length; i += 6) {
       const batch = targets.slice(i, i + 6);
-      results.push(...(await Promise.all(batch.map(async target => {        const profile = await checkPage(target.profile);        const review = target.review ? await checkPage(target.review) : null;        return [{ group: target.group, name: target.name, type: "profile", ...profile },          ...(review ? [{ group: target.group, name: target.name, type: "review", ...review }] : [])];      }))).flat());    }
-    const groups = ["delihel", "soapland"].map(group => {
+      results.push(...(await Promise.all(batch.map(async target => {        const profile = await checkPage(target.profile);        const review = target.review ? await checkPage(target.review) : null;        return [{ group: target.group, name: target.name, type: "profile", ...profile },          ...(review ? [{ group: target.group, name: target.name, type: "review", ...review }] : [])];      }))).flat());    }    const groups = ["delihel", "soapland"].map(group => {
       const rows = results.filter(x => x.group === group);
       const profiles = rows.filter(x => x.type === "profile");
       const reviews = rows.filter(x => x.type === "review");
@@ -997,8 +996,7 @@ const server = http.createServer(async (req, res) => {
     if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);    const sources = [
       { id: "bestcastdata", label: "BEST CAST DATA・最高キャスト選出人数", url: "https://bestcastdata.jp/hiroshima/hiroshima-city/" },      { id: "fuzoku_repeat", label: "風俗じゃぱん・リピートランキング", url: "https://fuzoku.jp/hiroshimacoco/girllist/ranking/" }
     ];    const results = await Promise.all(sources.map(async source => {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 15000);
+      const controller = new AbortController();      const timer = setTimeout(() => controller.abort(), 15000);
       try {
         const response = await fetch(source.url, { signal: controller.signal, headers: {
           "user-agent": "Mozilla/5.0 (compatible; HiroshimaCastRefresh/1.0)",
@@ -1066,6 +1064,7 @@ const server = http.createServer(async (req, res) => {
         fallbackUrls: ["https://www.fuzoku.jp/hiroshimacoco/girllist/"] },
       { id: "panecheck_reviews", label: "パネマジチェッカー・デリヘル口コミ数", url: "https://panecheck.com/ranking?area=hiroshima%2Fhiroshima&type=reviews",
         fallbackUrls: ["https://panecheck.com/hiroshima/hiroshima/girls", "https://www.panecheck.com/ranking?area=hiroshima%2Fhiroshima&type=reviews"] },
+      { id: "fucolle_casts", label: "フーコレ・広島デリヘル人気キャスト順位", url: "https://www.fucolle.com/32/hiroshima/type1/cpv.php" },
       { id: "cvnk_casts", label: "CVNK・広島市デリヘルキャスト比較（発見・照合専用）", url: "https://cvnk.jp/hiroshima/hiroshima-city/delivery-health" }
     ];
     const normalizeName = value => String(value || "").normalize("NFKC")
@@ -1215,6 +1214,32 @@ const server = http.createServer(async (req, res) => {
           records.push(...[...byHref.values()].sort((a,b) => b.count - a.count).slice(0, 50));
           records.forEach((record, index) => { record.rank = index + 1; });
           if (records.length < 3) throw new Error("panecheck_reviews_parser_validation_failed_" + records.length);
+          sourceFresh = null;
+        } else if (source.id === "fucolle_casts") {
+          const valid = /広島のデリヘル/.test(page.title + " " + bodyText) &&
+            /人気ランキング/.test(page.title + " " + bodyText);
+          if (!valid) throw new Error("fucolle_deli_ranking_validation_failed");
+          $("a[href]").each((_, el) => {
+            const a = $(el);
+            const raw = a.text().replace(/\\s+/g, " ").trim();
+            const match = raw.match(/^第(\\d{1,2})位\\s*(.+?)\\s+(?:\\d{1,2}歳|T\\.)/i);
+            if (!match) return;
+            const fullName = match[2].trim();
+            const name = fullName.split(/[〜～~]/)[0].replace(/[☆★♡♥✦✨「」『』【】]/g, "").trim();
+            if (!name || name.length > 40) return;
+            let href = null;
+            try { href = new URL(a.attr("href") || "", page.url).href; } catch {}
+            if (!href) return;
+            const ageMatch = raw.match(/(?:^|\\s)(\\d{1,2})歳/);
+            const bodyMatch = raw.match(/T\\.\\d{2,3}\\s*B\\.\\d{2,3}\\([A-Z]\\)\\s*W\\.\\d{2,3}\\s*H\\.\\d{2,3}/i);
+            records.push({ name, displayName: fullName, rank: Number(match[1]),
+              metric: "フーコレ広島デリヘル人気ランキング", href,
+              age: ageMatch ? Number(ageMatch[1]) : null,
+              profile: bodyMatch ? bodyMatch[0] : null, context: raw.slice(0, 280) });
+          });
+          const unique = [...new Map(records.map(record => [record.href, record])).values()];
+          records.length = 0; records.push(...unique.slice(0, 50));
+          if (records.length < 10) throw new Error("fucolle_cast_parser_validation_failed_" + records.length);
           sourceFresh = null;
         } else if (source.id === "cvnk_casts") {
           // CVNK's area page is Deli-only. Discovery and identity clues only;
@@ -1407,7 +1432,7 @@ const server = http.createServer(async (req, res) => {
       if (sourceId === "fuzoku_roster" && record.href) item.profile = record.href;
       if (!item.profile && record.href) item.profile = record.href;
     };
-    const rankingSourceIds = ["delicon", "fuzoku_repeat", "panecheck_reviews"];
+    const rankingSourceIds = ["delicon", "fuzoku_repeat", "panecheck_reviews", "fucolle_casts"];
     const ambiguousNames = {};
     for (const id of rankingSourceIds) {
       const counts = new Map();
@@ -1430,9 +1455,10 @@ const server = http.createServer(async (req, res) => {
     // does not reliably expose an industry classification, so it must not add
     // esthe/soap casts to this list or influence the Deli score.
     const rankingSources = [
-      { id: "delicon", weight: 0.4 },
-      { id: "fuzoku_repeat", weight: 0.3 },
-      { id: "panecheck_reviews", weight: 0.3 }
+      { id: "delicon", weight: 0.3 },
+      { id: "fuzoku_repeat", weight: 0.25 },
+      { id: "panecheck_reviews", weight: 0.25 },
+      { id: "fucolle_casts", weight: 0.2 }
     ];
     const lengths = Object.fromEntries(rankingSources.map(x => [x.id, sourceById[x.id]?.records?.length || 0]));
     const output = [];
@@ -1460,8 +1486,8 @@ const server = http.createServer(async (req, res) => {
       checkedAt: new Date().toISOString(), sourceStats: results.map(x => ({ id: x.id, label: x.label, ok: x.ok, fresh: x.fresh ?? null, sourceUpdatedAt: x.sourceUpdatedAt || null, recordCount: x.recordCount, advertisedTotal: x.advertisedTotal ?? null, pagesChecked: x.pagesChecked ?? null, error: x.error || null, url: x.url })),
       rankingCount, candidateCount: output.length, ambiguousNameGroups: ambiguousNames,
       cvnkMatchAudit: cvnkMatchSummary, records: output,
-      scoring: { industry: "deli", minimumSources: 2, weights: { delicon: 40, fuzoku_repeat: 30, panecheck_reviews: 30 }, excludedSources: { bestcast: "業種区分を確実に判定できないためデリヘルランキングから除外", cvnk_casts: "おすすめ・口コミ情報は人気順位と比較不能のため発見・照合専用" },
-        policy: "デリヘルリストの直近7日人気、風俗じゃぱんの店舗内リピート順位、パネマジチェッカーのデリヘル口コミ件数を別々の指標として照合。パネマジチェッカーは業種表示がデリヘルのキャストだけを採用し、ソープ・エステ等を除外。各媒体内で百分位換算し、2媒体以上で同一人物を確認できた場合のみ総合点を算出。公開更新日が不明な媒体は不明と表示し、取得失敗や欠測を0件扱いしない。在籍一覧は候補発見・在籍確認専用。" },
+      scoring: { industry: "deli", minimumSources: 2, weights: { delicon: 30, fuzoku_repeat: 25, panecheck_reviews: 25, fucolle_casts: 20 }, excludedSources: { bestcast: "業種区分を確実に判定できないためデリヘルランキングから除外", cvnk_casts: "おすすめ・口コミ情報は人気順位と比較不能のため発見・照合専用" },
+        policy: "デリヘルリストの直近7日人気、風俗じゃぱんの店舗内リピート順位、パネマジチェッカーのデリヘル口コミ件数、フーコレの広島デリヘル人気順位を別々の指標として照合。パネマジチェッカーは業種表示がデリヘルのキャストだけを採用し、ソープ・エステ等を除外。各媒体内で百分位換算し、2媒体以上で同一人物を確認できた場合のみ総合点を算出。公開更新日が不明な媒体は不明と表示し、取得失敗や欠測を0件扱いしない。在籍一覧は候補発見・在籍確認専用。" },
       note: "取得できなかった媒体は欠測扱い。0件・未掲載と同一視せず、既存データへの書き込みは行わない。"
     };
     if (payload.ok) cachedMultiSourceRanking = { cachedAtMs: Date.now(), payload };
@@ -1497,8 +1523,7 @@ const server = http.createServer(async (req, res) => {
           if (candidate.length >= name.length && candidate.length <= 500) { context = candidate; if (/口コミ/.test(candidate)) break; }
         }
         const countMatch = context.match(/口コミ\s*[:：]?\s*([0-9,]+)\s*件/);
-        records.push({ name, href, reviewCount: countMatch ? Number(countMatch[1].replace(/,/g, "")) : null,
-          reviewCountExplicit: Boolean(countMatch), context: context.slice(0, 240) });
+        records.push({ name, href, reviewCount: countMatch ? Number(countMatch[1].replace(/,/g, "")) : null,          reviewCountExplicit: Boolean(countMatch), context: context.slice(0, 240) });
       });
       const unique = [...new Map(records.map(item => [item.href, item])).values()];
       const activeCount = bodyText.match(/([0-9,]+)人/);
