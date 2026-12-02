@@ -1078,6 +1078,7 @@ const server = http.createServer(async (req, res) => {
     const normalizeName = value => String(value || "").normalize("NFKC")
       .replace(/\s*\(\d{1,2}\)\s*$/, "")
       .replace(/[☆★♡♥✦✨「」『』【】［］()（）]/g, "")
+      .replace(/^(?:新人|新着|NEW)\s*/i, "")
       .replace(/(?:\s|　)*(?:\d{1,2}歳|T\d{2,3}.*|B\d{2}.*)$/i, "")
       .replace(/[\s　・～〜ー_]/g, "").toLowerCase();
     const fetchPage = async source => {
