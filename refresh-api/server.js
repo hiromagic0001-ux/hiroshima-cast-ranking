@@ -1637,7 +1637,7 @@ const server = http.createServer(async (req, res) => {
         { id: "fuzoku_reviews", derivedFrom: "fuzoku_roster", ok: sourceById.fuzoku_reviews.ok,
           recordCount: sourceById.fuzoku_reviews.recordCount,
           sample: sourceById.fuzoku_reviews.records.slice(0, 12).map(r => ({ name: r.name, count: r.reviewCount, context: r.context })) }],
-      cvnkMatchAudit: cvnkMatchSummary, cityheavenStoreCastAudit, sourceOverlapAudit,
+      cvnkMatchAudit: cvnkMatchSummary, sourceOverlapAudit,
       sourceNameSamples: Object.fromEntries(["delicon", "fuzoku_repeat", "fuzoku_roster", "fucolle_casts", "miss_heaven_2026", "nsnn_deli_discovery"].map(id =>
         [id, (sourceById[id]?.records || []).slice(0, 15).map(record => ({ name: record.name, rank: record.rank ?? null }))])),
       cityheavenShopLinkAudit: sourceById.cityheaven_shop_ranking?.diagnostics || null,
@@ -2319,7 +2319,7 @@ server.listen(PORT, "0.0.0.0", () => {
       console.info(JSON.stringify({ event: "multi_source_ranking_warmup",
         httpStatus: response.status, ok: payload.ok, candidateCount: payload.candidateCount,
         rankingCount: payload.rankingCount, ambiguousNameGroups: payload.ambiguousNameGroups,
-        sourceStats: payload.sourceStats,
+        sourceStats: payload.sourceStats, cityheavenStoreCastAudit: payload.cityheavenStoreCastAudit || null,
         cityheavenShopLinkAudit: payload.storeRankingSources?.find(x => x.id === "cityheaven_shop_ranking")?.diagnostics || null,
         cityheavenShopSamples: payload.storeRankingSources?.find(x => x.id === "cityheaven_shop_ranking")?.records || [],
         sample: (payload.records || []).slice(0, 5).map(x => ({
