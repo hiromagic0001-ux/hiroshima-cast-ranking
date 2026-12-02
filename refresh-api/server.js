@@ -1863,4 +1863,24 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, "0.0.0.0", () => {
   console.log("Hiroshima cast refresh API listening on " + PORT);
+  // Run one real production retrieval after startup so source access and
+  // cast matching are verified in Render logs, not inferred from deployment.
+  const warmup = setTimeout(async () => {
+    try {
+      const response = await fetch("http://127.0.0.1:" + PORT + "/api/casts/multi-source-ranking");
+      const payload = await response.json();
+      console.info(JSON.stringify({ event: "multi_source_ranking_warmup",
+        httpStatus: response.status, ok: payload.ok, candidateCount: payload.candidateCount,
+        rankingCount: payload.rankingCount, ambiguousNameGroups: payload.ambiguousNameGroups,
+        sourceStats: payload.sourceStats,
+        sample: (payload.records || []).slice(0, 5).map(x => ({
+          name: x.name, score: x.score, sourceCount: x.sourceCount,
+          age: x.age, body: x.body, status: x.status
+        })) }));
+    } catch (error) {
+      console.error(JSON.stringify({ event: "multi_source_ranking_warmup_failed",
+        error: String(error?.message || error) }));
+    }
+  }, 1500);
+  warmup.unref?.();
 });
