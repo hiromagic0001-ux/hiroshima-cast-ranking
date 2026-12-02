@@ -1176,6 +1176,9 @@ const server = http.createServer(async (req, res) => {
           const valid = /在籍一覧/.test(page.title + " " + bodyText);
           if (!valid) throw new Error("fuzoku_roster_title_validation_failed");
           // Follow the directory's own pagination links; the source advertises 193 active members, 50 per page.
+          const advertisedTotalMatch = bodyText.match(/在籍中の女の子\\s*([0-9,]+)人/);
+          const advertisedTotal = advertisedTotalMatch ? Number(advertisedTotalMatch[1].replace(/,/g, "")) : null;
+          const requiredPages = advertisedTotal ? Math.min(10, Math.ceil(advertisedTotal / 50)) : 4;
           const pageUrls = new Set([source.url]);
           $("a[href]").each((_, el) => {
             const a = $(el), label = a.text().replace(/\s+/g, " ").trim();
@@ -1185,7 +1188,12 @@ const server = http.createServer(async (req, res) => {
               if (url.hostname === new URL(source.url).hostname && url.pathname.includes("/hiroshimacoco/girllist")) pageUrls.add(url.href);
             } catch {}
           });
-          const extraPages = [...pageUrls].slice(1, 4);
+          // Some pagination controls are rendered as buttons without hrefs; use the site's observed /pageN/ route as fallback.
+          for (let pageNo = 2; pageNo <= requiredPages; pageNo++) {
+            if (pageUrls.size >= requiredPages) break;
+            try { pageUrls.add(new URL("page" + pageNo + "/", source.url).href); } catch {}
+          }
+          const extraPages = [...pageUrls].slice(1, requiredPages);
           const rosterPages = [page, ...(await Promise.all(extraPages.map(async url => {
             const p = await fetchPage({ ...source, url });
             const text = p.$("body").text().replace(/\s+/g, " ").trim();
@@ -1214,10 +1222,15 @@ const server = http.createServer(async (req, res) => {
           }
           const unique = [...new Map(records.map(x => [x.href, x])).values()];
           records.length = 0; records.push(...unique);
-          if (records.length < 100) throw new Error("fuzoku_roster_pagination_validation_failed_" + records.length);
+          if (records.length < Math.max(100, advertisedTotal ? Math.ceil(advertisedTotal * 0.85) : 100))
+            throw new Error("fuzoku_roster_pagination_validation_failed_" + records.length + "_of_" + (advertisedTotal ?? "unknown"));
+          sourceUpdatedAt = null;
+          sourceFresh = true;
         }
         return { id: source.id, label: source.label, url: source.url, ok: true, fresh: sourceFresh,
-          sourceUpdatedAt, title: page.title, retrievedAt: new Date().toISOString(), recordCount: records.length, records };
+          sourceUpdatedAt, title: page.title, retrievedAt: new Date().toISOString(), recordCount: records.length,
+          advertisedTotal: source.id === "fuzoku_roster" ? advertisedTotal : null,
+          pagesChecked: source.id === "fuzoku_roster" ? rosterPages.length : 1, records };
       } catch (error) {
         return { id: source.id, label: source.label, url: source.url, ok: false,
           error: String(error?.message || error), recordCount: 0, records: [] };
@@ -1265,7 +1278,7 @@ const server = http.createServer(async (req, res) => {
     output.sort((a,b) => (b.score ?? -1) - (a.score ?? -1) || b.sourceCount - a.sourceCount || a.name.localeCompare(b.name, "ja"));
     const rankingCount = output.filter(x => x.score !== null).length;
     const payload = { ok: results.some(x => x.ok), mode: "live-multi-source",
-      checkedAt: new Date().toISOString(), sourceStats: results.map(x => ({ id: x.id, label: x.label, ok: x.ok, fresh: x.fresh ?? null, sourceUpdatedAt: x.sourceUpdatedAt || null, recordCount: x.recordCount, error: x.error || null, url: x.url })),
+      checkedAt: new Date().toISOString(), sourceStats: results.map(x => ({ id: x.id, label: x.label, ok: x.ok, fresh: x.fresh ?? null, sourceUpdatedAt: x.sourceUpdatedAt || null, recordCount: x.recordCount, advertisedTotal: x.advertisedTotal ?? null, pagesChecked: x.pagesChecked ?? null, error: x.error || null, url: x.url })),
       rankingCount, candidateCount: output.length, records: output,
       scoring: { minimumSources: 2, weights: { delicon: 40, fuzoku_repeat: 30, bestcast: 30 },
         policy: "各サイトの順位を各サイト内の掲載人数で百分位換算。2媒体以上で同一人物を照合できた場合だけ総合点を算出。更新日が古い媒体は総合点から除外。在籍一覧は全ページ巡回で候補発見と在籍確認に使い、人気点には加算しない。媒体ごとの指標は個別表示。掲載プランの影響がある媒体はその旨を明示。" },
