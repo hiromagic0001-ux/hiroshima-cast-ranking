@@ -1624,6 +1624,9 @@ const server = http.createServer(async (req, res) => {
       cvnkMatchAudit: cvnkMatchSummary, sourceOverlapAudit,
       sourceNameSamples: Object.fromEntries(["delicon", "fuzoku_repeat", "fuzoku_roster", "fucolle_casts", "miss_heaven_2026", "nsnn_deli_discovery"].map(id =>
         [id, (sourceById[id]?.records || []).slice(0, 15).map(record => ({ name: record.name, rank: record.rank ?? null }))])),
+      cityheavenShopSamples: (sourceById.cityheaven_shop_ranking?.records || []).map(record => ({
+        name: record.name, rank: record.rank, reviewCount: record.reviewCount ?? null, href: record.href
+      })),
       sourceProfileSamples: Object.fromEntries(["delicon", "cvnk_casts", "fucolle_casts"].map(id =>
         [id, (sourceById[id]?.records || []).slice(0, 12).map(record => ({ name: record.name, href: record.href || null,
           girlId: cityHeavenGirlId(record.href), context: String(record.context || "").slice(0, 160) }))])) }));
@@ -1754,6 +1757,12 @@ const server = http.createServer(async (req, res) => {
     const payload = { ok: results.some(x => x.ok), mode: "live-multi-source",
       checkedAt: new Date().toISOString(), sourceStats: results.map(x => ({ id: x.id, label: x.label, ok: x.ok, fresh: x.fresh ?? null, sourceUpdatedAt: x.sourceUpdatedAt || null, recordCount: x.recordCount, advertisedTotal: x.advertisedTotal ?? null, pagesChecked: x.pagesChecked ?? null, error: x.error || null, url: x.url })),
       rankingCount, candidateCount: output.length, ambiguousNameGroups: ambiguousNames,
+      // Store-level rankings are exposed independently; never merged into cast scores.
+      storeRankingSources: results.filter(x => x.id === "cityheaven_shop_ranking").map(x => ({
+        id: x.id, label: x.label, url: x.url, ok: x.ok, recordCount: x.recordCount,
+        records: (x.records || []).map(r => ({ name: r.name, rank: r.rank, href: r.href,
+          reviewCount: r.reviewCount ?? null, metric: r.metric }))
+      })),
       cvnkMatchAudit: cvnkMatchSummary, sourceOverlapAudit, records: output,
       scoring: { industry: "deli", minimumSources: 2, weights: { delicon: 22.816, fuzoku_repeat: 19.504, fuzoku_reviews: 8, panecheck_reviews: 18.584, fucolle_casts: 15.272, cvnk_casts: 8.464, miss_heaven_2026: 7.36 }, excludedSources: { bestcast: "業種区分を確実に判定できないためデリヘルランキングから除外" },        policy: "デリヘルリストの直近7日人気、風俗じゃぱんの店舗内リピート順位とキャスト別口コミ件数（同一媒体のため独立媒体数は1として扱う）、パネマジチェッカーのデリヘル口コミ件数、フーコレの広島デリヘル人気順位、CVNKのデリヘル口コミ件数、ミスヘブン総選挙2026広島予選のデリヘル所属キャスト順位を独立指標として照合。CVNKは口コミ件数だけを媒体内順位に換算して9.2%の参考ウェイトで使用し、編集部おすすめ等の評価は使用しない。ミスヘブン総選挙は2026年11月22日公表の単発結果として8%に限定し、デリヘル所属が確認できた店舗のみ採用。パネマジチェッカーは業種表示がデリヘルのキャストだけを採用し、ソープ・エステ等を除外。各媒体内で百分位換算し、2媒体以上で同一人物を確認できた場合のみ総合点を算出。公開更新日が不明な媒体は不明と表示し、取得失敗や欠測を0件扱いしない。在籍一覧の明示的なキャスト別口コミ件数は参考順位として使用し、リピート順位と同一媒体にまとめて独立媒体数を二重計上しない。口コミ件数のない在籍情報は候補発見・在籍確認専用。" },
       note: "取得できなかった媒体は欠測扱い。0件・未掲載と同一視せず、既存データへの書き込みは行わない。"
