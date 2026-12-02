@@ -497,8 +497,7 @@ const server = http.createServer(async (req, res) => {
     const results = [];
     for (let i = 0; i < targets.length; i += 6) {
       const batch = targets.slice(i, i + 6);
-      results.push(...(await Promise.all(batch.map(async target => {        const profile = await checkPage(target.profile);        const review = target.review ? await checkPage(target.review) : null;        return [{ group: target.group, name: target.name, type: "profile", ...profile },          ...(review ? [{ group: target.group, name: target.name, type: "review", ...review }] : [])];      }))).flat());
-    }
+      results.push(...(await Promise.all(batch.map(async target => {        const profile = await checkPage(target.profile);        const review = target.review ? await checkPage(target.review) : null;        return [{ group: target.group, name: target.name, type: "profile", ...profile },          ...(review ? [{ group: target.group, name: target.name, type: "review", ...review }] : [])];      }))).flat());    }
     const groups = ["delihel", "soapland"].map(group => {
       const rows = results.filter(x => x.group === group);
       const profiles = rows.filter(x => x.type === "profile");
@@ -997,8 +996,7 @@ const server = http.createServer(async (req, res) => {
   if (pathname === "/api/casts/alternative-inspect" && req.method === "GET") {
     if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);    const sources = [
       { id: "bestcastdata", label: "BEST CAST DATA・最高キャスト選出人数", url: "https://bestcastdata.jp/hiroshima/hiroshima-city/" },      { id: "fuzoku_repeat", label: "風俗じゃぱん・リピートランキング", url: "https://fuzoku.jp/hiroshimacoco/girllist/ranking/" }
-    ];
-    const results = await Promise.all(sources.map(async source => {
+    ];    const results = await Promise.all(sources.map(async source => {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 15000);
       try {
@@ -1061,10 +1059,13 @@ const server = http.createServer(async (req, res) => {
     }
     const sources = [
       { id: "delicon", label: "デリヘルリスト・直近7日人気", url: "https://delicon.jp/hiroshima-city/ranking/" },
-      { id: "fuzoku_repeat", label: "風俗じゃぱん・リピート順位", url: "https://fuzoku.jp/hiroshimacoco/girllist/ranking/" },
+      { id: "fuzoku_repeat", label: "風俗じゃぱん・リピート順位", url: "https://fuzoku.jp/hiroshimacoco/girllist/ranking/",
+        fallbackUrls: ["https://www.fuzoku.jp/hiroshimacoco/girllist/ranking/"] },
       { id: "bestcast", label: "BEST CAST DATA・最高キャスト選出人数", url: "https://bestcastdata.jp/hiroshima/hiroshima-city/" },
-      { id: "fuzoku_roster", label: "風俗じゃぱん・現行在籍一覧", url: "https://fuzoku.jp/hiroshimacoco/girllist/" },
-      { id: "panecheck_reviews", label: "パネマジチェッカー・デリヘル口コミ数", url: "https://panecheck.com/ranking?area=hiroshima%2Fhiroshima&type=reviews" },
+      { id: "fuzoku_roster", label: "風俗じゃぱん・現行在籍一覧", url: "https://fuzoku.jp/hiroshimacoco/girllist/",
+        fallbackUrls: ["https://www.fuzoku.jp/hiroshimacoco/girllist/"] },
+      { id: "panecheck_reviews", label: "パネマジチェッカー・デリヘル口コミ数", url: "https://panecheck.com/ranking?area=hiroshima%2Fhiroshima&type=reviews",
+        fallbackUrls: ["https://panecheck.com/hiroshima/hiroshima/girls", "https://www.panecheck.com/ranking?area=hiroshima%2Fhiroshima&type=reviews"] },
       { id: "cvnk_casts", label: "CVNK・広島市デリヘルキャスト比較（発見・照合専用）", url: "https://cvnk.jp/hiroshima/hiroshima-city/delivery-health" }
     ];
     const normalizeName = value => String(value || "").normalize("NFKC")
@@ -1074,14 +1075,27 @@ const server = http.createServer(async (req, res) => {
       .replace(/(?:\s|　)*(?:\d{1,2}歳|T\d{2,3}.*|B\d{2}.*)$/i, "")
       .replace(/[\s　・～〜ー_]/g, "").toLowerCase();
     const fetchPage = async source => {
-      const response = await fetch(source.url, { signal: AbortSignal.timeout(15000), headers: {
-        "user-agent": "Mozilla/5.0 (compatible; HiroshimaCastRefresh/1.0)",
-        "accept": "text/html,application/xhtml+xml"
-      }});
-      if (!response.ok) throw new Error("source_http_" + response.status);
-      const html = await response.text();
-      if (html.length < 5000 || html.length > 5000000) throw new Error("unexpected_html_size");
-      return { html, $: cheerio.load(html), title: cheerio.load(html)("title").first().text().replace(/\s+/g, " ").trim() };
+      const urls = [source.url, ...(source.fallbackUrls || [])];
+      const errors = [];
+      for (const url of urls) {
+        try {
+          const response = await fetch(url, { signal: AbortSignal.timeout(15000), redirect: "follow", headers: {
+            "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+            "accept-language": "ja-JP,ja;q=0.9,en-US;q=0.7,en;q=0.6",
+            "cache-control": "no-cache",
+            "referer": new URL(url).origin + "/"
+          }});
+          if (!response.ok) throw new Error("source_http_" + response.status);
+          const html = await response.text();
+          if (html.length < 5000 || html.length > 5000000) throw new Error("unexpected_html_size");
+          const $ = cheerio.load(html);
+          return { html, $, url: response.url || url, title: $("title").first().text().replace(/\s+/g, " ").trim() };
+        } catch (error) {
+          errors.push(String(error?.message || error));
+        }
+      }
+      throw new Error(errors.join("|") || "source_fetch_failed");
     };
     const results = await Promise.all(sources.map(async source => {
       try {
@@ -1171,7 +1185,8 @@ const server = http.createServer(async (req, res) => {
           records.length = 0; records.push(...unique.slice(0, 100));
           if (records.length < 5) throw new Error("bestcast_parser_validation_failed");
         } else if (source.id === "panecheck_reviews") {
-          const valid = /ランキング/.test(page.title + " " + bodyText) && /口コミ数/.test(bodyText);
+          const valid = (/ランキング/.test(page.title + " " + bodyText) && /口コミ数/.test(bodyText)) ||
+            (/\/(?:hiroshima\/hiroshima)\/girls\/?$/.test(page.url) && /広島市/.test(bodyText));
           if (!valid) throw new Error("panecheck_reviews_title_validation_failed");
           const byHref = new Map();
           $("a[href]").each((_, el) => {
@@ -1185,10 +1200,11 @@ const server = http.createServer(async (req, res) => {
               }
             }
             if (!context) return;
+            if (/\/girls\/?$/.test(page.url) && !/デリヘル/.test(context)) return;
             const reviewMatch = context.match(/口コミ\s*([0-9,]+)\s*件/);
             if (!reviewMatch) return;
             const href = a.attr("href") || "";
-            let absolute = null; try { absolute = new URL(href, source.url).href; } catch {}
+            let absolute = null; try { absolute = new URL(href, page.url).href; } catch {}
             if (!absolute || byHref.has(absolute)) return;
             const ageMatch = context.match(/\((\d{1,2})歳\)/);
             const bodyMatch = context.match(/B\d{2,3}\([A-Z]\)(?:\s*W\d{2,3})?(?:\s*H\d{2,3})?/i);
@@ -1497,8 +1513,7 @@ const server = http.createServer(async (req, res) => {
         explicitReviewCountCount: unique.filter(item => item.reviewCountExplicit).length,
         records: unique.slice(0, 60),
         note: "一覧ページの明示された口コミ件数のみ抽出。プロフィールや一覧の未表示件数を0件と扱わず、既存データも変更しません。"
-      }, origin);
-    } catch (error) {
+      }, origin);    } catch (error) {
       return send(res, 502, { ok: false, status: "更新未確認", source,
         error: String(error?.message || error),
         note: "取得または構造検証に失敗したため、既存データには触れていません。" }, origin);
