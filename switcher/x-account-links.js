@@ -47,6 +47,16 @@ window.HIROSHIMA_X_LINKS = [
    host==="hiroshima-soapland.onrender.com"?"ソープランド":null;
  const visibleRecords=pageIndustry?records.filter(r=>r.industry===pageIndustry):records;
  const norm=s=>String(s||"").replace(/[\s　]/g,"").toLowerCase();
+ // デリヘルの新規登録をキャスト一覧へ反映し、検索・絞り込み・並べ替えにも含める
+ if(pageIndustry==="デリヘル"&&typeof entries!=="undefined"&&typeof render==="function"){
+  let added=0;
+  visibleRecords.forEach(r=>{
+   if(!r.cast||!r.store)return;
+   const duplicate=entries.some(x=>norm(x[0])===norm(r.cast)&&(norm(x[8])===norm(r.store)||norm(storeLabel(x)).includes(norm(r.store))));
+   if(!duplicate){entries.push([r.cast,0,"未確認","未確認",null,null,null,"Xアカウント登録",r.store,r.industry]);added++;}
+  });
+  if(added)render();
+ }
  const cards=[...document.querySelectorAll("article.item")].map(card=>({
   card,cast:card.querySelector(".name")?.textContent?.trim()||"",
   store:card.querySelector(".sub")?.textContent||""
