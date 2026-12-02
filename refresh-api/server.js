@@ -1546,7 +1546,7 @@ const server = http.createServer(async (req, res) => {
         { id: "fuzoku_reviews", derivedFrom: "fuzoku_roster", ok: sourceById.fuzoku_reviews.ok,
           recordCount: sourceById.fuzoku_reviews.recordCount,
           sample: sourceById.fuzoku_reviews.records.slice(0, 12).map(r => ({ name: r.name, count: r.reviewCount, context: r.context })) }],
-      cvnkMatchAudit: cvnkMatchSummary, sourceOverlapAudit,
+      cvnkMatchAudit: cvnkMatchSummary, sourceOverlapAudit, identitySignatureAudit,
       sourceNameSamples: Object.fromEntries(["delicon", "fuzoku_repeat", "fuzoku_roster", "fucolle_casts", "miss_heaven_2026"].map(id =>
         [id, (sourceById[id]?.records || []).slice(0, 15).map(record => ({ name: record.name, rank: record.rank ?? null }))])),
       sourceProfileSamples: Object.fromEntries(["delicon", "cvnk_casts", "fucolle_casts"].map(id =>
@@ -1573,7 +1573,7 @@ const server = http.createServer(async (req, res) => {
     // Height is intentionally excluded because some sources omit or round it.
     const identitySignature = context => {
       const value = String(context || "").replace(/\s+/g, " ");
-      const age = value.match(/(?:^|\s)(\d{1,2})歳(?:\s|$)/)?.[1];
+      const age = value.match(/(?:^|\s)(\d{1,2})歳(?:\s|$)/)?.[1] || value.match(/[（(](\d{1,2})[）)]/)?.[1];
       let measurements = value.match(/B\.?\s*(\d{2,3})\s*\(([A-Z])\)\s*W\.?\s*(\d{2,3})\s*H\.?\s*(\d{2,3})/i);
       if (!measurements) {
         const compact = value.match(/T\.?\s*\d{2,3}\s*[･·./]\s*(\d{2,3})\(([A-Z])\)\s*[･·./]\s*(\d{2,3})\s*[･·./]\s*(\d{2,3})/i);
@@ -1620,6 +1620,21 @@ const server = http.createServer(async (req, res) => {
       if (sourceId === "fuzoku_roster" && record.href) item.profile = record.href;
       if (!item.profile && record.href) item.profile = record.href;
     };
+    const identitySignatureAudit = {};
+    for (const [leftId, rightId] of [["delicon", "fuzoku_repeat"], ["delicon", "fucolle_casts"],
+      ["fuzoku_repeat", "fucolle_casts"], ["fucolle_casts", "fuzoku_roster"], ["cvnk_casts", "fucolle_casts"]]) {
+      const left = new Map((sourceById[leftId]?.records || []).map(record => [identitySignature(record.context), record])
+        .filter(([signature]) => signature && signatureCountsBySource[leftId]?.get(signature) === 1));
+      const right = new Map((sourceById[rightId]?.records || []).map(record => [identitySignature(record.context), record])
+        .filter(([signature]) => signature && signatureCountsBySource[rightId]?.get(signature) === 1));
+      const matches = [...left.keys()].filter(signature => right.has(signature));
+      identitySignatureAudit[leftId + "_x_" + rightId] = {
+        matchCount: matches.length,
+        matches: matches.slice(0, 25).map(signature => ({
+          leftName: left.get(signature)?.name, rightName: right.get(signature)?.name, signature
+        }))
+      };
+    }
     const ambiguousNames = {};
     for (const id of rankingSourceIds) {
       const counts = new Map();
