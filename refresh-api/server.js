@@ -1771,6 +1771,39 @@ const server = http.createServer(async (req, res) => {
     }
     output.sort((a,b) => (b.score ?? -1) - (a.score ?? -1) || b.sourceCount - a.sourceCount || a.name.localeCompare(b.name, "ja"));
     const rankingCount = output.filter(x => x.score !== null).length;
+    // Cross-check only explicit cast-to-store affiliations against the CityHeaven
+    // shop directory. This is an audit/discovery aid, never a cast ranking signal.
+    const normalizeStoreForMatch = value => String(value || "").normalize("NFKC")
+      .replace(/(?:広島|広島市|広島店|本店|支店|\s|　|[（）()「」『』【】［］・～〜☆★])/g, "")
+      .replace(/(?:グループ|GROUP)$/i, "").toLowerCase();
+    const cityShops = (sourceById.cityheaven_shop_ranking?.records || []).map(shop => ({
+      ...shop, normalized: normalizeStoreForMatch(shop.name)
+    })).filter(shop => shop.normalized.length >= 3);
+    const explicitStoreCastRecords = results.flatMap(source => (source.records || [])
+      .filter(record => typeof record.store === "string" && record.store.trim())
+      .map(record => ({ sourceId: source.id, name: record.name, store: record.store, href: record.href || null })));
+    const cityheavenStoreCastMatches = explicitStoreCastRecords.map(cast => {
+      const key = normalizeStoreForMatch(cast.store);
+      if (key.length < 3) return null;
+      const exact = cityShops.filter(shop => shop.normalized === key);
+      const contains = exact.length ? exact : cityShops.filter(shop =>
+        Math.min(shop.normalized.length, key.length) >= 5 &&
+        (shop.normalized.includes(key) || key.includes(shop.normalized)));
+      if (contains.length !== 1) return { sourceId: cast.sourceId, castName: cast.name,
+        reportedStore: cast.store, matchStatus: contains.length ? "ambiguous" : "unmatched",
+        candidateShops: contains.slice(0, 5).map(shop => ({ name: shop.name, rank: shop.rank })) };
+      const shop = contains[0];
+      return { sourceId: cast.sourceId, castName: cast.name, castHref: cast.href,
+        reportedStore: cast.store, matchStatus: exact.length ? "exact_store_name" : "unique_name_containment",
+        cityheavenShop: shop.name, cityheavenShopRank: shop.rank, cityheavenShopHref: shop.href };
+    }).filter(Boolean);
+    const cityheavenStoreCastAudit = {
+      explicitStoreCastRecordCount: explicitStoreCastRecords.length,
+      matchedCount: cityheavenStoreCastMatches.filter(x => x.matchStatus === "exact_store_name" || x.matchStatus === "unique_name_containment").length,
+      unmatchedCount: cityheavenStoreCastMatches.filter(x => x.matchStatus === "unmatched").length,
+      ambiguousCount: cityheavenStoreCastMatches.filter(x => x.matchStatus === "ambiguous").length,
+      matches: cityheavenStoreCastMatches
+    };
     const payload = { ok: results.some(x => x.ok), mode: "live-multi-source",
       checkedAt: new Date().toISOString(), sourceStats: results.map(x => ({ id: x.id, label: x.label, ok: x.ok, fresh: x.fresh ?? null, sourceUpdatedAt: x.sourceUpdatedAt || null, recordCount: x.recordCount, advertisedTotal: x.advertisedTotal ?? null, pagesChecked: x.pagesChecked ?? null, error: x.error || null, url: x.url })),
       rankingCount, candidateCount: output.length, ambiguousNameGroups: ambiguousNames,
@@ -1781,7 +1814,7 @@ const server = http.createServer(async (req, res) => {
         records: (x.records || []).map(r => ({ name: r.name, rank: r.rank, href: r.href,
           reviewCount: r.reviewCount ?? null, metric: r.metric }))
       })),
-      cvnkMatchAudit: cvnkMatchSummary, sourceOverlapAudit, records: output,
+      cvnkMatchAudit: cvnkMatchSummary, cityheavenStoreCastAudit, sourceOverlapAudit, records: output,
       scoring: { industry: "deli", minimumSources: 2, weights: { delicon: 22.816, fuzoku_repeat: 19.504, fuzoku_reviews: 8, panecheck_reviews: 18.584, fucolle_casts: 15.272, cvnk_casts: 8.464, miss_heaven_2026: 7.36 }, excludedSources: { bestcast: "業種区分を確実に判定できないためデリヘルランキングから除外" },        policy: "デリヘルリストの直近7日人気、風俗じゃぱんの店舗内リピート順位とキャスト別口コミ件数（同一媒体のため独立媒体数は1として扱う）、パネマジチェッカーのデリヘル口コミ件数、フーコレの広島デリヘル人気順位、CVNKのデリヘル口コミ件数、ミスヘブン総選挙2026広島予選のデリヘル所属キャスト順位を独立指標として照合。CVNKは口コミ件数だけを媒体内順位に換算して9.2%の参考ウェイトで使用し、編集部おすすめ等の評価は使用しない。ミスヘブン総選挙は2026年11月22日公表の単発結果として8%に限定し、デリヘル所属が確認できた店舗のみ採用。パネマジチェッカーは業種表示がデリヘルのキャストだけを採用し、ソープ・エステ等を除外。各媒体内で百分位換算し、2媒体以上で同一人物を確認できた場合のみ総合点を算出。公開更新日が不明な媒体は不明と表示し、取得失敗や欠測を0件扱いしない。在籍一覧の明示的なキャスト別口コミ件数は参考順位として使用し、リピート順位と同一媒体にまとめて独立媒体数を二重計上しない。口コミ件数のない在籍情報は候補発見・在籍確認専用。" },
       note: "取得できなかった媒体は欠測扱い。0件・未掲載と同一視せず、既存データへの書き込みは行わない。"
     };    if (payload.ok) cachedMultiSourceRanking = { cachedAtMs: Date.now(), payload };
