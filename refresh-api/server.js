@@ -1404,6 +1404,7 @@ const server = http.createServer(async (req, res) => {
               }
             }
           }
+          console.info(JSON.stringify({ event: "miss_heaven_official_parse_probe", title: page.title, bodyPreview: bodyText.slice(0, 10000), tableRowSamples: $("tr").slice(0, 30).map((_, tr) => $(tr).text().replace(/\\s+/g, " ").trim()).get(), linkTextSamples: $("a").map((_, a) => $(a).text().replace(/\\s+/g, " ").trim()).get().filter(Boolean).slice(0, 80) }));
           const uniqueRows = [...new Map(parsedRows
             .filter(row => row.rank >= 1 && row.rank <= 500 && row.name &&
               !/ランキング|店舗一覧|投票方法|結果発表/.test(row.name))
