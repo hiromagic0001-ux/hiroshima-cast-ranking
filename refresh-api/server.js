@@ -1795,10 +1795,10 @@ const server = http.createServer(async (req, res) => {
       return [age, measurements[1], measurements[2].toUpperCase(), measurements[3], measurements[4]].join("|");
     };
     const bodySignature = context => {
-      const value = String(context || "").replace(/\\s+/g, " ");
-      let match = value.match(/T\\.?\\s*(\\d{3})\\s*B\\.?\\s*(\\d{2,3})\\s*\\(([A-Z])\\)\\s*W\\.?\\s*(\\d{2,3})\\s*H\\.?\\s*(\\d{2,3})/i);
+      const value = String(context || "").normalize("NFKC").replace(/\s+/g, " ");
+      let match = value.match(/T\.?\s*(\d{3})\s*B\.?\s*(\d{2,3})\s*\(([A-Z])\)\s*W\.?\s*(\d{2,3})\s*H\.?\s*(\d{2,3})/i);
       if (match) return [match[1], match[2], match[3].toUpperCase(), match[4], match[5]].join("|");
-      match = value.match(/T\\.?\\s*(\\d{3})\\s*[･·./]\\s*(\\d{2,3})\\(([A-Z])\\)\\s*[･·./]\\s*(\\d{2,3})\\s*[･·./]\\s*(\\d{2,3})/i);
+      match = value.match(/T\.?\s*(\d{3})\s*[･·./]\s*(\d{2,3})\(([A-Z])\)\s*[･·./]\s*(\d{2,3})\s*[･·./]\s*(\d{2,3})/i);
       return match ? [match[1], match[2], match[3].toUpperCase(), match[4], match[5]].join("|") : null;
     };
     const signatureCountsBySource = {};
