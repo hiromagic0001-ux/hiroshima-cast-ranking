@@ -1409,17 +1409,17 @@ const server = http.createServer(async (req, res) => {
             if (absolute.hostname !== "www.cityheaven.net" && absolute.hostname !== "cityheaven.net") return;
             if (!/^\/hiroshima\/A\d+\/A\d+\//i.test(absolute.pathname) ||
                 /girlid-|reviews|shop-ranking/i.test(absolute.pathname)) return;
-            const label = a.text().replace(/\\s+/g, " ").trim();
+            const label = a.text().replace(/\s+/g, " ").trim();
             let node = a;
             let context = label;
             for (let depth = 0; depth < 4 && node.length; depth++, node = node.parent()) {
-              const candidate = node.text().replace(/\\s+/g, " ").trim();
+              const candidate = node.text().replace(/\s+/g, " ").trim();
               if (candidate.length > context.length && candidate.length < 900) context = candidate;
             }
-            const rankMatch = context.match(/(?:^|\\s)(\\d{1,3})位/);
-            const name = label.replace(/^\\s*\\d{1,3}位\\s*/, "").trim();
+            const rankMatch = context.match(/(?:^|\s)(\d{1,3})位/);
+            const name = label.replace(/^\s*\d{1,3}位\s*/, "").trim();
             if (!rankMatch || !name || name.length > 100) return;
-            const key = absolute.origin + absolute.pathname.replace(/\\/+$/, "");
+            const key = absolute.origin + absolute.pathname.replace(/\/+$/, "");
             if (seenShops.has(key)) return;
             seenShops.add(key);
             records.push({ name, rank: Number(rankMatch[1]), href: absolute.href,
