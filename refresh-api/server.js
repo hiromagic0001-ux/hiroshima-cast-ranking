@@ -1367,6 +1367,7 @@ const server = http.createServer(async (req, res) => {
           // Official Hiroshima-area Miss Heaven 2026 user-vote results.
           // The page is region-specific; the category 1 section is Deli.
           const officialText = page.title + " " + bodyText;
+          console.info(JSON.stringify({ event: "miss_heaven_hiroshima_page_probe", title: page.title, url: page.url, bodyPreview: bodyText.slice(0, 14000), rankingSections: $(".area_ranking_box").map((_, el) => ({ className: $(el).attr("class"), title: $(el).find(".area_title").text().trim(), html: $(el).html()?.slice(0, 1800) })).get(), classSamples: $("[class*=rank]").slice(0, 40).map((_, el) => ({ tag: el.tagName, className: $(el).attr("class"), text: $(el).text().replace(/\\s+/g, " ").trim().slice(0, 160) })).get() }));
           if (!/ミスヘブン/.test(officialText) || !/広島/.test(officialText)) {
             throw new Error("miss_heaven_official_hiroshima_page_validation_failed");
           }
