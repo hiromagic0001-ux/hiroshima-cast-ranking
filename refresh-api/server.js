@@ -1794,35 +1794,53 @@ const server = http.createServer(async (req, res) => {
       if (!age || !measurements) return null;
       return [age, measurements[1], measurements[2].toUpperCase(), measurements[3], measurements[4]].join("|");
     };
+    const bodySignature = context => {
+      const value = String(context || "").replace(/\\s+/g, " ");
+      let match = value.match(/T\\.?\\s*(\\d{3})\\s*B\\.?\\s*(\\d{2,3})\\s*\\(([A-Z])\\)\\s*W\\.?\\s*(\\d{2,3})\\s*H\\.?\\s*(\\d{2,3})/i);
+      if (match) return [match[1], match[2], match[3].toUpperCase(), match[4], match[5]].join("|");
+      match = value.match(/T\\.?\\s*(\\d{3})\\s*[･·./]\\s*(\\d{2,3})\\(([A-Z])\\)\\s*[･·./]\\s*(\\d{2,3})\\s*[･·./]\\s*(\\d{2,3})/i);
+      return match ? [match[1], match[2], match[3].toUpperCase(), match[4], match[5]].join("|") : null;
+    };
     const signatureCountsBySource = {};
+    const bodySignatureCountsBySource = {};
     for (const id of rankingSourceIds) {
       const counts = new Map();
+      const bodyCounts = new Map();
       for (const record of sourceById[id]?.records || []) {
         const signature = identitySignature(record.context);
         if (signature) counts.set(signature, (counts.get(signature) || 0) + 1);
+        const bodyKey = bodySignature(record.context);
+        if (bodyKey) bodyCounts.set(bodyKey, (bodyCounts.get(bodyKey) || 0) + 1);
       }
       signatureCountsBySource[id] = counts;
+      bodySignatureCountsBySource[id] = bodyCounts;
     }
     const add = (record, sourceId) => {
       const nameKey = normalizeName(record.name);
       if (!nameKey || nameKey.length < 2) return;
       const signature = identitySignature(record.context);
+      const bodyKey = bodySignature(record.context);
       const signatureIsUnique = signature && signatureCountsBySource[sourceId]?.get(signature) === 1;
+      const bodyKeyIsUnique = bodyKey && bodySignatureCountsBySource[sourceId]?.get(bodyKey) === 1;
       const signatureMatches = signatureIsUnique
         ? [...candidates.entries()].filter(([_, candidate]) => candidate.identitySignature === signature && !candidate.sources[sourceId])
         : [];
+      const bodyMatches = !signatureMatches.length && bodyKeyIsUnique
+        ? [...candidates.entries()].filter(([_, candidate]) => candidate.identityBodySignature === bodyKey && !candidate.sources[sourceId])
+        : [];
       const matchedBySignature = signatureMatches.length === 1;
-      const key = matchedBySignature ? signatureMatches[0][0] : nameKey;
+      const matchedByBody = !matchedBySignature && bodyMatches.length === 1;
+      const key = matchedBySignature ? signatureMatches[0][0] : matchedByBody ? bodyMatches[0][0] : nameKey;
       let item = candidates.get(key);
       if (!item) {
         item = { name: cleanDisplayName(record.name), sources: {}, roster: false, profile: null, age: null, body: null, reviewCount: null,
-          identitySignature: signature || null, identityMatchMethods: [] };
+          identitySignature: signature || null, identityBodySignature: bodyKey || null, identityMatchMethods: [] };
         candidates.set(key, item);
       }
-      if (!item.identityMatchMethods.includes(matchedBySignature ? "exact_age_body_signature" : "normalized_name")) {
-        item.identityMatchMethods.push(matchedBySignature ? "exact_age_body_signature" : "normalized_name");
-      }
+      const matchMethod = matchedBySignature ? "exact_age_body_signature" : matchedByBody ? "unique_full_measurement_signature" : "normalized_name";
+      if (!item.identityMatchMethods.includes(matchMethod)) item.identityMatchMethods.push(matchMethod);
       if (!item.identitySignature && signature) item.identitySignature = signature;
+      if (!item.identityBodySignature && bodyKey) item.identityBodySignature = bodyKey;
       if (!item.sources[sourceId]) item.sources[sourceId] = record;
       const extracted = extractDetails(record.context);
       if (sourceId === "fuzoku_roster") item.roster = true;
