@@ -2196,7 +2196,8 @@ server.listen(PORT, "0.0.0.0", () => {
         "https://r.jina.ai/https://panecheck.com/ranking?area=hiroshima%2Fhiroshima&type=reviews",
         "https://r.jina.ai/https://panecheck.com/hiroshima/hiroshima/girls",
         "https://r.jina.ai/https://nsnn.jp/hiroshima-shi-cup-d/",
-        "https://r.jina.ai/https://nsnn.jp/hiroshima/"
+        "https://r.jina.ai/https://nsnn.jp/hiroshima/",
+        "https://r.jina.ai/https://nsnn.jp/hiroshima-shi-deriheru/"
       ].map(async url => {
         try {
           const r = await fetch(url, { signal: AbortSignal.timeout(15000),
