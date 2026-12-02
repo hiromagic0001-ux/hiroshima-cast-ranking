@@ -84,7 +84,7 @@
  const rowKey=r=>[r.store||"",r.cast||"",String(r.url||"").replace(/[?#].*$/,"").replace(/\/$/,"").toLowerCase()].join("|").toLowerCase();
  const duplicate=rows.some((r,i)=>i!==editingIndex&&rowKey(r)===rowKey(entry));
  if(duplicate){status.textContent="同じ店舗・キャスト・Xアカウントが既に登録されています。";return}
- const next=rows.slice();if(editingIndex===null)next.push(entry);else next[editingIndex]={...next[editingIndex],...entry};
+ const wasEditing=editingIndex!==null;const next=rows.slice();if(!wasEditing)next.push(entry);else next[editingIndex]={...next[editingIndex],...entry};
  status.textContent="サーバーへ保存中…";
  try{const res=await fetch(API,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(next)});const data=await res.json();if(!res.ok)throw new Error(data.error||("HTTP "+res.status));rows=next;render();resetForm();status.textContent=editingIndex===null?"新しいアカウントを登録しました（合計"+rows.length+"件）。":"登録内容を更新しました。"}
  catch(e){status.textContent="サーバー保存に失敗しました。データは確定保存されていません。\\n"+(e.message||e)}
