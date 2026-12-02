@@ -1127,12 +1127,18 @@ const server = http.createServer(async (req, res) => {
             const a = $(el), raw = a.text().replace(/\s+/g, " ").trim();
             const m = raw.match(/^(\d{1,2})位\s*(.+)$/);
             if (!m) return;
-            const rest = m[2];
-            const nameMatch = rest.match(/^(.+?)\s+(?:\d{1,2}歳|\d{3}cm|広島痴女性感フェチ倶楽部|とろける時間)/);
-            const name = (nameMatch ? nameMatch[1] : rest.split(/\s+/)[0]).trim();
-            if (!name || name.length > 40) return;
             const href = a.attr("href") || "";
+            // The page contains both store rankings and cast rankings. Only
+            // individual cast profile URLs (/cast/NNNN/) with age and body data
+            // are valid; store cards must never enter the cast candidate set.
+            if (!/\/cast\/\d+\/?(?:[?#].*)?$/.test(href) ||
+                !/\d{1,2}歳/.test(raw) || !/\d{3}\s*cm|B\d{2,3}\([A-Z]\)/i.test(raw)) return;
+            const rest = m[2];
+            const nameMatch = rest.match(/^(.+?)\s+(?:\d{1,2}歳|\d{3}cm|B\d{2,3}\()/i);
+            const name = (nameMatch ? nameMatch[1] : "").trim();
+            if (!name || name.length > 40) return;
             let absolute = null; try { absolute = new URL(href, source.url).href; } catch {}
+            if (!absolute) return;
             // Include the anchor text itself: Delicon puts age/body details inside
             // the ranking link, while the parent often contains only layout text.
             const anchorText = a.text().replace(/\s+/g, " ").trim();
@@ -1147,7 +1153,7 @@ const server = http.createServer(async (req, res) => {
             sourceFresh = Date.now() - Date.parse(sourceUpdatedAt) <= 14 * 24 * 60 * 60 * 1000;
           } else sourceFresh = false;
           const valid = /人気女性ランキング/.test(bodyText) && records.length >= 10;
-          if (!valid) throw new Error("delicon_parser_validation_failed");
+          if (!valid || records.length < 20) throw new Error("delicon_cast_parser_validation_failed_" + records.length);
         } else if (source.id === "fuzoku_repeat") {
           const valid = /リピートランキング/.test(page.title + " " + bodyText);
           if (!valid) throw new Error("fuzoku_repeat_title_validation_failed");
@@ -1437,7 +1443,7 @@ const server = http.createServer(async (req, res) => {
         bestcastCount: bestcastMatch?.count ?? null };
     });
     const sourceOverlapAudit = {};
-    for (const [leftId, rightId] of [["delicon", "fuzoku_repeat"], ["delicon", "fucolle_casts"], ["fuzoku_repeat", "fucolle_casts"], ["fuzoku_repeat", "fuzoku_roster"], ["fucolle_casts", "fuzoku_roster"]]) {
+    for (const [leftId, rightId] of [["delicon", "fuzoku_repeat"], ["delicon", "fucolle_casts"], ["fuzoku_repeat", "fucolle_casts"], ["fuzoku_repeat", "fuzoku_roster"], ["fucolle_casts", "fuzoku_roster"], ["delicon", "cvnk_casts"], ["fucolle_casts", "cvnk_casts"]]) {
       const left = new Map((sourceById[leftId]?.records || []).map(record => [normalizeName(record.name), record]).filter(([key]) => key));
       const right = new Map((sourceById[rightId]?.records || []).map(record => [normalizeName(record.name), record]).filter(([key]) => key));
       const matches = [...left.keys()].filter(key => right.has(key));
