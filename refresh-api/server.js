@@ -1886,8 +1886,7 @@ server.listen(PORT, "0.0.0.0", () => {
           const r = await fetch(url, { signal: AbortSignal.timeout(12000),
             headers: { "user-agent": "Mozilla/5.0", "accept": "text/html" } });
           const html = await r.text();
-          return { url, status: r.status, htmlBytes: html.length,
-            title: (html.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i)?.[1] || "").replace(/<[^>]+>/g, "").slice(0, 120) };
+          return { url, status: r.status, htmlBytes: html.length };
         } catch (error) { return { url, error: String(error?.message || error) }; }
       }));
       console.info(JSON.stringify({ event: "alternate_public_source_probe", checks: alternateChecks }));
