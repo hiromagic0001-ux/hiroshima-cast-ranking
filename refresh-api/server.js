@@ -1090,7 +1090,9 @@ const server = http.createServer(async (req, res) => {
           // its absolute Markdown links to anchors so the existing source-specific
           // parsers can validate the same profile URLs and rank text.
           const html = isJina
-            ? body.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)(?:\s+[^)]*)?\)/g, '<a href="$2">$1</a>')
+            ? body.split(/\r?\n/).map(line =>
+                "<p>" + line.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)(?:\s+[^)]*)?\)/g, '<a href="$2">$1</a>') + "</p>"
+              ).join("\n")
             : body;
           const $ = cheerio.load(html);
           return { html, $, url: isJina ? originalUrl : (response.url || url),
