@@ -1787,7 +1787,7 @@ const server = http.createServer(async (req, res) => {
       if (key.length < 3) return null;
       const exact = cityShops.filter(shop => shop.normalized === key);
       const contains = exact.length ? exact : cityShops.filter(shop =>
-        Math.min(shop.normalized.length, key.length) >= 5 &&
+        Math.min(shop.normalized.length, key.length) >= 3 &&
         (shop.normalized.includes(key) || key.includes(shop.normalized)));
       if (contains.length !== 1) return { sourceId: cast.sourceId, castName: cast.name,
         reportedStore: cast.store, matchStatus: contains.length ? "ambiguous" : "unmatched",
