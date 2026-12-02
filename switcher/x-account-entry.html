@@ -11,7 +11,6 @@
 <h2 style="font-size:17px;margin-top:22px">新しいXアカウントを登録</h2><div class="actions"><button type="button" id="save">新規登録</button><button type="button" class="secondary" id="cancelEdit" hidden>編集をキャンセル</button></div>
 <div id="status" role="status"></div>
 <h2 style="font-size:17px;margin-top:26px">保存済みアカウント</h2><p class="meta">登録済みアカウントは一覧から個別に編集・削除できます。</p><div id="saved"></div>
-<div class="actions"><button type="button" class="secondary" id="export">登録データをコピー</button><button type="button" class="danger" id="clear">全データを消去</button></div>
 </main><script>
 (()=> {
  const API="https://hiroshima-cast-refresh-api.onrender.com/api/storage/data/x_account_links";
@@ -97,8 +96,6 @@
  if(!confirm("「"+(rows[i].cast||"このアカウント")+"」を削除しますか？"))return;
  const next=rows.filter((_,n)=>n!==i);try{const res=await fetch(API,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(next)});const data=await res.json();if(!res.ok)throw new Error(data.error||("HTTP "+res.status));rows=next;if(editingIndex===i)resetForm();else if(editingIndex!==null&&editingIndex>i)editingIndex--;render();status.textContent="選択したアカウントを削除しました。"}catch(e){status.textContent="削除に失敗しました。\\n"+(e.message||e)}
  });
- document.getElementById("export").onclick=async()=>{const data=JSON.stringify(rows,null,2);try{await navigator.clipboard.writeText(data);status.textContent="サーバー登録データをコピーしました。"}catch{const box=document.createElement("textarea");box.value=data;box.style.position="fixed";box.style.opacity="0";document.body.append(box);box.select();const ok=document.execCommand("copy");box.remove();status.textContent=ok?"サーバー登録データをコピーしました。":"コピーできませんでした。もう一度お試しください。"}};
- document.getElementById("clear").onclick=async()=>{if(!confirm("サーバー上のX紐付けデータをすべて消去しますか？"))return;try{const res=await fetch(API,{method:"PUT",headers:{"Content-Type":"application/json"},body:"[]"});const data=await res.json();if(!res.ok)throw new Error(data.error||("HTTP "+res.status));rows=[];render();status.textContent="サーバー上のデータを消去しました。"}catch(e){status.textContent="消去に失敗しました。\n"+(e.message||e)}};
  load();
 })();
 </script></body></html>
