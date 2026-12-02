@@ -1275,6 +1275,11 @@ const server = http.createServer(async (req, res) => {
       }
     }));
     const sourceById = Object.fromEntries(results.map(x => [x.id, x]));
+    // Record source health in logs so live retrieval failures are distinguishable
+    // from genuine zero-result sources during production verification.
+    console.info(JSON.stringify({ event: "multi_source_ranking_sources",
+      sources: results.map(x => ({ id: x.id, ok: x.ok, fresh: x.fresh ?? null,
+        recordCount: x.recordCount, pagesChecked: x.pagesChecked ?? null, error: x.error || null })) }));
     const candidates = new Map();
     const cleanDisplayName = value => String(value || "").normalize("NFKC")
       .replace(/^[☆★♡♥✦✨\s]*(?:新人|新着|NEW)\s*/i, "")
@@ -1305,9 +1310,23 @@ const server = http.createServer(async (req, res) => {
       if (sourceId === "fuzoku_roster" && record.href) item.profile = record.href;
       if (!item.profile && record.href) item.profile = record.href;
     };
-    for (const id of ["delicon", "fuzoku_repeat", "panecheck_reviews", "fuzoku_roster"]) {
-      for (const record of sourceById[id]?.records || []) add(record, id);
+    const rankingSourceIds = ["delicon", "fuzoku_repeat", "panecheck_reviews"];
+    const ambiguousNames = {};
+    for (const id of rankingSourceIds) {
+      const counts = new Map();
+      for (const record of sourceById[id]?.records || []) {
+        const key = normalizeName(record.name);
+        if (key) counts.set(key, (counts.get(key) || 0) + 1);
+      }
+      ambiguousNames[id] = [...counts.values()].filter(count => count > 1).length;
+      for (const record of sourceById[id]?.records || []) {
+        const key = normalizeName(record.name);
+        // A name appearing more than once within one source is not a safe
+        // identity key. Do not merge it with another shop's same-name cast.
+        if (key && counts.get(key) === 1) add(record, id);
+      }
     }
+    for (const record of sourceById.fuzoku_roster?.records || []) add(record, "fuzoku_roster");
     // This endpoint serves the Deli-only page. BEST CAST DATA is city-wide and
     // does not reliably expose an industry classification, so it must not add
     // esthe/soap casts to this list or influence the Deli score.
@@ -1338,7 +1357,7 @@ const server = http.createServer(async (req, res) => {
     const rankingCount = output.filter(x => x.score !== null).length;
     const payload = { ok: results.some(x => x.ok), mode: "live-multi-source",
       checkedAt: new Date().toISOString(), sourceStats: results.map(x => ({ id: x.id, label: x.label, ok: x.ok, fresh: x.fresh ?? null, sourceUpdatedAt: x.sourceUpdatedAt || null, recordCount: x.recordCount, advertisedTotal: x.advertisedTotal ?? null, pagesChecked: x.pagesChecked ?? null, error: x.error || null, url: x.url })),
-      rankingCount, candidateCount: output.length, records: output,
+      rankingCount, candidateCount: output.length, ambiguousNameGroups: ambiguousNames, records: output,
       scoring: { industry: "deli", minimumSources: 2, weights: { delicon: 40, fuzoku_repeat: 30, panecheck_reviews: 30 }, excludedSources: { bestcast: "業種区分を確実に判定できないためデリヘルランキングから除外" },
         policy: "デリヘルリストの直近7日人気、風俗じゃぱんの店舗内リピート順位、パネマジチェッカーのデリヘル口コミ件数を別々の指標として照合。パネマジチェッカーは業種表示がデリヘルのキャストだけを採用し、ソープ・エステ等を除外。各媒体内で百分位換算し、2媒体以上で同一人物を確認できた場合のみ総合点を算出。公開更新日が不明な媒体は不明と表示し、取得失敗や欠測を0件扱いしない。在籍一覧は候補発見・在籍確認専用。" },
       note: "取得できなかった媒体は欠測扱い。0件・未掲載と同一視せず、既存データへの書き込みは行わない。"
