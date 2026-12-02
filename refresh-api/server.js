@@ -1401,7 +1401,7 @@ const server = http.createServer(async (req, res) => {
           const validPage = /【広島】デリヘルTOP20|デリヘルTOP20|シティヘブン/.test(page.title + " " + bodyText);
           if (!validPage) throw new Error("cityheaven_shop_ranking_page_validation_failed");
           const seenShops = new Set();
-          const cityheavenLinkAudit = { hiroshimaPathLinks: 0, acceptedShopLinks: 0, rejectedPathSamples: [] };
+          const cityheavenLinkAudit = { hiroshimaPathLinks: 0, acceptedShopLinks: 0, uniqueShopLinks: [], missingNameSamples: [], rejectedPathSamples: [] };
           $("a[href]").each((_, el) => {
             const a = $(el);
             const raw = a.attr("href") || "";
@@ -1421,6 +1421,8 @@ const server = http.createServer(async (req, res) => {
             const key = absolute.origin + absolute.pathname.replace(/\/+$/, "");
             if (seenShops.has(key)) return;
             seenShops.add(key);
+            const linkLabel = a.text().replace(/\s+/g, " ").trim();
+            cityheavenLinkAudit.uniqueShopLinks.push({ path: absolute.pathname, label: linkLabel.slice(0, 120) });
             let node = a;
             let cardText = a.text().replace(/\s+/g, " ").trim();
             let cardName = a.attr("title") || a.find("img").first().attr("alt") || "";
@@ -1433,7 +1435,10 @@ const server = http.createServer(async (req, res) => {
               }
             }
             const name = String(cardName || a.text().replace(/\s+/g, " ").trim() || match[3]).trim();
-            if (!name || name.length > 120) return;
+            if (!name || name.length > 120) {
+              if (cityheavenLinkAudit.missingNameSamples.length < 30) cityheavenLinkAudit.missingNameSamples.push({ path: absolute.pathname, label: linkLabel.slice(0, 120), cardText: cardText.slice(0, 240) });
+              return;
+            }
             const reviewMatch = cardText.match(/口コミ\s*[:：]?\s*([\d,]+)\s*件/);
             records.push({ name, rank: records.length + 1, href: absolute.href,
               reviewCount: reviewMatch ? Number(reviewMatch[1].replace(/,/g, "")) : null,
