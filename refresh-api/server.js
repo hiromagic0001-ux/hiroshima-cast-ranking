@@ -1614,6 +1614,7 @@ const server = http.createServer(async (req, res) => {
               records.push({ name, href: profileUrl.href, age: null, profile: null, reviewCount: null,
                 active: !line.includes("受付終了"), metric: "在籍確認・口コミ件数", context: line.slice(0, 220) });
             }
+            }
             // Review badges are separate links (/girl/{id}/girlreview/),
             // not descendants of the cast profile card. Join them by the site's
             // stable girl ID rather than relying on nearby DOM text.
