@@ -1375,7 +1375,7 @@ const server = http.createServer(async (req, res) => {
           const deliStores = new Set([
             "フルフル", "人妻デリヘル広島で評判のお店はココです",
             "ラブマシーン広島", "広島デリバリーヘルス人妻ご近所物語",
-            "PANTHER", "Ares", "RUSH"
+            "Ares", "RUSH"
           ].map(normalizeStore));
           const parsedRows = [...bodyText.matchAll(/(\d{1,2})位\s*[｜|]\s*([^｜|]+?)\s*[｜|]\s*([^｜|]+?)\s*[｜|]\s*(?:([0-9,]+人以上)|(調査対象外))/g)]
             .map(match => ({ rank: Number(match[1]),
