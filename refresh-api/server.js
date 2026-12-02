@@ -1486,8 +1486,9 @@ const server = http.createServer(async (req, res) => {
         } else if (source.id === "fuzoku_roster") {
           const valid = /在籍一覧/.test(page.title + " " + bodyText);
           if (!valid) throw new Error("fuzoku_roster_title_validation_failed");
-          // Follow the directory's own pagination links; the source advertises 193 active members, 50 per page.
-          const advertisedTotalMatch = bodyText.match(/在籍中の女の子\s*([0-9,]+)人/);
+          // Follow the directory's own pagination links; the live advertised total is parsed below.
+          const rosterText = String(page.markdown || "") + " " + bodyText;
+          const advertisedTotalMatch = rosterText.match(/在籍中の女の子[^0-9]{0,20}([0-9,]+)\s*人/);
           advertisedTotal = advertisedTotalMatch ? Number(advertisedTotalMatch[1].replace(/,/g, "")) : null;
           const requiredPages = advertisedTotal ? Math.min(10, Math.ceil(advertisedTotal / 50)) : 4;
           const pageUrls = new Set([source.url]);
@@ -1553,6 +1554,42 @@ const server = http.createServer(async (req, res) => {
                 reviewCount: reviewMatch ? Number(reviewMatch[1].replace(/,/g, "")) : null,
                 active: !/受付終了/.test(context), metric: "在籍確認・口コミ件数", context: context.slice(0, 220) });
             });
+            // Jina Reader keeps each profile link and its review badge on separate
+            // Markdown lines. Re-read those lines to recover the six profile cards
+            // whose labels are split outside the anchor's immediate DOM container.
+            if (rosterPage.markdown) {
+              const mdLines = rosterPage.markdown.split(/\r?\n/);
+              for (let lineIndex = 0; lineIndex < mdLines.length; lineIndex++) {
+                const line = mdLines[lineIndex];
+                const linkPattern = /\[([^\]]+)\]\((https?:\/\/fuzoku\.jp\/hiroshimacoco\/girl\/\d+\/?(?:[?#][^)]*)?)\)/g;
+                let match;
+                while ((match = linkPattern.exec(line))) {
+                  const href = new URL(match[2]).href;
+                  const label = match[1].replace(/\s+/g, " ").trim();
+                  const block = [line, ...mdLines.slice(lineIndex + 1, lineIndex + 4)
+                    .filter(next => !/\[.*?\]\(https?:\/\/fuzoku\.jp\/hiroshimacoco\/girl\//.test(next))]
+                    .join(" ").slice(0, 900);
+                  const name = label.replace(/\s+\(\d{1,2}\)\s*.*$/, "")
+                    .replace(/\s+T\d{2,3}.*$/, "").trim();
+                  if (!name || name.length > 40) continue;
+                  const ageMatch = label.match(/\((\d{1,2})\)/);
+                  const sizeMatch = block.match(/T\d{2,3}\s*\/\s*B\d{2,3}\([A-Z]\)\s*\/\s*W\d{2,3}\s*\/\s*H\d{2,3}/i);
+                  const reviewMatch = block.match(/口コミ\s*[:：]?\s*([0-9,]+)\s*件/);
+                  const existing = records.find(record => record.href === href);
+                  const reviewCount = reviewMatch ? Number(reviewMatch[1].replace(/,/g, "")) : null;
+                  if (existing) {
+                    if (existing.reviewCount === null && reviewCount !== null) existing.reviewCount = reviewCount;
+                    if (!existing.profile && sizeMatch) existing.profile = sizeMatch[0];
+                    if (!existing.age && ageMatch) existing.age = Number(ageMatch[1]);
+                    if (reviewCount !== null) existing.context = block.slice(0, 220);
+                  } else {
+                    records.push({ name, href, age: ageMatch ? Number(ageMatch[1]) : null,
+                      profile: sizeMatch ? sizeMatch[0] : null, reviewCount,
+                      active: !/受付終了/.test(block), metric: "在籍確認・口コミ件数", context: block.slice(0, 220) });
+                  }
+                }
+              }
+            }
             pageRecordCounts.push({ url: rosterPage.url || source.url, records: records.length - beforePageCount });
           }
           console.info(JSON.stringify({ event: "fuzoku_roster_page_audit", advertisedTotal, pagesChecked, pageRecordCounts }));
