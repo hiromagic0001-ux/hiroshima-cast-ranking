@@ -1245,12 +1245,12 @@ const server = http.createServer(async (req, res) => {
       let item = candidates.get(key);
       if (!item) { item = { name: record.name, sources: {}, roster: false, profile: null, age: null, body: null, reviewCount: null }; candidates.set(key, item); }
       if (!item.sources[sourceId]) item.sources[sourceId] = record;
-      if (sourceId === "fuzuku_roster") {
+      if (sourceId === "fuzoku_roster") {
         item.roster = true; item.profile = record.href; item.age = record.age; item.body = record.profile; item.reviewCount = record.reviewCount;
       }
       if (!item.profile && record.href) item.profile = record.href;
     };
-    for (const id of ["delicon", "fuzoku_repeat", "fuzuku_roster"]) {
+    for (const id of ["delicon", "fuzoku_repeat", "fuzoku_roster"]) {
       for (const record of sourceById[id]?.records || []) add(record, id);
     }
     // This endpoint serves the Deli-only page. BEST CAST DATA is city-wide and
