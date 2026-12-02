@@ -1186,7 +1186,22 @@ const server = http.createServer(async (req, res) => {
           });
           const unique = [...new Map(records.map(record => [record.rank, record])).values()];
           records.length = 0; records.push(...unique.sort((a,b) => a.rank - b.rank).slice(0, 30));
-          if (records.length < 5) throw new Error("fuzoku_repeat_parser_validation_failed_" + records.length);
+          if (records.length < 5) {
+            const profileSamples = [];
+            $("a[href*='/hiroshimacoco/girl/']").each((_, el) => {
+              if (profileSamples.length >= 12) return;
+              const a = $(el), label = a.text().replace(/\s+/g, " ").trim().replace(/^\d+†/, "");
+              const age = label.match(/\((\d{1,2})\)/);
+              const name = label.replace(/\s*\(\d{1,2}\).*$/, "").trim();
+              const at = markdown.indexOf(name);
+              const before = at >= 0 ? markdown.slice(Math.max(0, at - 180), at) : "";
+              const after = at >= 0 ? markdown.slice(at, at + 360) : "";
+              profileSamples.push({ label, name, at, rank: [...before.matchAll(/(\d{1,2})\s*位/g)].map(m => m[1]).slice(-1)[0] || null,
+                profile: /T\d{2,3}\s*\/\s*B\d{2,3}\([A-Z]\)\s*\/\s*W\d{2,3}\s*\/\s*H\d{2,3}/i.test(after), age: age?.[1] || null });
+            });
+            throw new Error("fuzoku_repeat_parser_validation_failed_" + records.length +
+              "_profileSamples_" + JSON.stringify(profileSamples).slice(0, 1800));
+          }
           sourceFresh = null;
         } else if (source.id === "bestcast") {
           const dateMatch = bodyText.match(/ランキング取得日\s*(\d{1,2})\/(\d{1,2})/);
