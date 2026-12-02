@@ -1373,7 +1373,7 @@ const server = http.createServer(async (req, res) => {
             "ラブマシーン広島", "広島デリバリーヘルス人妻ご近所物語",
             "PANTHER", "Ares", "RUSH"
           ].map(normalizeStore));
-          const blocks = $("article p, article li").map((_, el) => $(el).text().replace(/\s+/g, " ").trim()).get();
+          const blocks = $("p, li").map((_, el) => $(el).text().replace(/\s+/g, " ").trim()).get();
           const parsedRows = [];
           for (const line of blocks) {
             const match = line.match(/^(\d{1,2})位\s*[｜|]\s*([^｜|]+?)\s*[｜|]\s*([^｜|]+?)\s*[｜|]\s*(.+)$/);
@@ -1385,8 +1385,8 @@ const server = http.createServer(async (req, res) => {
             parsedRows.push({ rank, name, store });
           }
           const uniqueRows = [...new Map(parsedRows.map(row => [row.rank, row])).values()];
-          if (uniqueRows.length < 25) throw new Error("miss_heaven_rows_validation_failed_" + uniqueRows.length);
-          const deliRows = uniqueRows.filter(row => deliStores.has(normalizeStore(row.store)));
+          if (uniqueRows.length < 25) throw new Error("miss_heaven_rows_validation_failed_" + uniqueRows.length + "_blocks_" + blocks.length + "_samples_" + blocks.filter(line => /位\s*[｜|]/.test(line)).slice(0, 3).join("~"));
+          const deliRows = uniqueRows.filter(row => [...deliStores].some(key => normalizeStore(row.store).includes(key)));
           if (deliRows.length < 5) throw new Error("miss_heaven_deli_filter_validation_failed_" + deliRows.length);
           for (const row of deliRows) {
             records.push({ name: row.name, rank: row.rank, scorePopulation: 30,
