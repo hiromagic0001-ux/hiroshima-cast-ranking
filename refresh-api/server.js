@@ -1593,6 +1593,25 @@ const server = http.createServer(async (req, res) => {
                 }
               }
             }
+            // Some first-page profiles are exposed only as nested Markdown image links.
+            // The plain-text profile anchor is absent, so recover the outer profile URL
+            // and the cast name from the image alt text.
+            for (const line of mdLines) {
+              const hrefStart = line.lastIndexOf("https://fuzoku.jp/");
+              if (hrefStart < 0) continue;
+              const hrefEnd = line.indexOf(")", hrefStart);
+              if (hrefEnd < 0) continue;
+              let profileUrl;
+              try { profileUrl = new URL(line.slice(hrefStart, hrefEnd)); } catch { continue; }
+              if (!/\\/girl\\/\\d+\\/?$/.test(profileUrl.pathname) || records.some(record => record.href === profileUrl.href)) continue;
+              const imageStart = line.indexOf("![Image ");
+              const colon = imageStart >= 0 ? line.indexOf(": ", imageStart) : -1;
+              const altEnd = colon >= 0 ? line.indexOf("]", colon) : -1;
+              const name = colon >= 0 && altEnd > colon ? line.slice(colon + 2, altEnd).trim() : "";
+              if (!name || name.length > 40 || /^(動画|写メ日記|プロフィール|詳細)$/.test(name)) continue;
+              records.push({ name, href: profileUrl.href, age: null, profile: null, reviewCount: null,
+                active: !line.includes("受付終了"), metric: "在籍確認・口コミ件数", context: line.slice(0, 220) });
+            }
             // Review badges are separate links (/girl/{id}/girlreview/),
             // not descendants of the cast profile card. Join them by the site's
             // stable girl ID rather than relying on nearby DOM text.
