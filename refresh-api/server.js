@@ -1240,15 +1240,33 @@ const server = http.createServer(async (req, res) => {
     }));
     const sourceById = Object.fromEntries(results.map(x => [x.id, x]));
     const candidates = new Map();
+    const cleanDisplayName = value => String(value || "").normalize("NFKC")
+      .replace(/^[☆★♡♥✦✨\s]*(?:新人|新着|NEW)\s*/i, "")
+      .replace(/^[☆★♡♥✦✨\s]+/, "").trim();
+    const extractDetails = context => {
+      const value = String(context || "").replace(/\s+/g, " ").trim();
+      const ageMatch = value.match(/(?:^|\s)(\d{1,2})歳(?:\s|$)/) || value.match(/\((\d{1,2})\)/);
+      const rosterSize = value.match(/T\d{2,3}\s*\/\s*B\d{2,3}\([A-Z]\)\s*\/\s*W\d{2,3}\s*\/\s*H\d{2,3}/i);
+      const deliconSize = value.match(/(?:\d{3}\s*cm\s*)?B\d{2,3}\([A-Z]\)\s*W\d{2,3}\s*H\d{2,3}/i);
+      const reviewMatch = value.match(/口コミ\s*[:：]?\s*([0-9,]+)\s*件/);
+      return {
+        age: ageMatch ? Number(ageMatch[1]) : null,
+        body: rosterSize ? rosterSize[0] : deliconSize ? deliconSize[0] : null,
+        reviewCount: reviewMatch ? Number(reviewMatch[1].replace(/,/g, "")) : null
+      };
+    };
     const add = (record, sourceId) => {
       const key = normalizeName(record.name);
       if (!key || key.length < 2) return;
       let item = candidates.get(key);
-      if (!item) { item = { name: record.name, sources: {}, roster: false, profile: null, age: null, body: null, reviewCount: null }; candidates.set(key, item); }
+      if (!item) { item = { name: cleanDisplayName(record.name), sources: {}, roster: false, profile: null, age: null, body: null, reviewCount: null }; candidates.set(key, item); }
       if (!item.sources[sourceId]) item.sources[sourceId] = record;
-      if (sourceId === "fuzoku_roster") {
-        item.roster = true; item.profile = record.href; item.age = record.age; item.body = record.profile; item.reviewCount = record.reviewCount;
-      }
+      const extracted = extractDetails(record.context);
+      if (sourceId === "fuzoku_roster") item.roster = true;
+      if (record.age != null || extracted.age != null) item.age = record.age ?? extracted.age;
+      if (record.profile || extracted.body) item.body = record.profile || extracted.body;
+      if (record.reviewCount != null || extracted.reviewCount != null) item.reviewCount = record.reviewCount ?? extracted.reviewCount;
+      if (sourceId === "fuzoku_roster" && record.href) item.profile = record.href;
       if (!item.profile && record.href) item.profile = record.href;
     };
     for (const id of ["delicon", "fuzoku_repeat", "fuzoku_roster"]) {
