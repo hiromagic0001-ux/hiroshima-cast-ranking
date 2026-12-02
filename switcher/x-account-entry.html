@@ -89,7 +89,7 @@
  if(duplicate){status.textContent="同じ店舗・キャスト・Xアカウントが既に登録されています。";return}
  const wasEditing=editingIndex!==null;const savedIndustry=entry.industry;const next=rows.slice();if(!wasEditing)next.push(entry);else next[editingIndex]={...next[editingIndex],...entry};
  status.textContent="サーバーへ保存中…";
- try{const res=await fetch(API,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(next)});const data=await res.json();if(!res.ok)throw new Error(data.error||("HTTP "+res.status));rows=next;render();resetForm();status.textContent=editingIndex===null?"新しいアカウントを登録しました（合計"+rows.length+"件）。":"登録内容を更新しました。"}
+ try{const res=await fetch(API,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(next)});const data=await res.json();if(!res.ok)throw new Error(data.error||("HTTP "+res.status));rows=next;render();resetForm();status.textContent=wasEditing?"登録内容を更新しました（業種："+savedIndustry+"）。":"新しいアカウントを「"+savedIndustry+"」として登録しました（合計"+rows.length+"件）。"}
  catch(e){status.textContent="サーバー保存に失敗しました。データは確定保存されていません。\\n"+(e.message||e)}
  };
  saved.addEventListener("click",async event=>{const edit=event.target.closest(".edit"),del=event.target.closest(".delete");if(!edit&&!del)return;const i=Number((edit||del).dataset.i);if(!Number.isInteger(i)||!rows[i])return;
