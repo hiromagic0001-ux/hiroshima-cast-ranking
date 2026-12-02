@@ -497,8 +497,7 @@ const server = http.createServer(async (req, res) => {
     const results = [];
     for (let i = 0; i < targets.length; i += 6) {
       const batch = targets.slice(i, i + 6);
-      results.push(...(await Promise.all(batch.map(async target => {        const profile = await checkPage(target.profile);        const review = target.review ? await checkPage(target.review) : null;        return [{ group: target.group, name: target.name, type: "profile", ...profile },          ...(review ? [{ group: target.group, name: target.name, type: "review", ...review }] : [])];      }))).flat());    }    const groups = ["delihel", "soapland"].map(group => {      const rows = results.filter(x => x.group === group);
-      const profiles = rows.filter(x => x.type === "profile");
+      results.push(...(await Promise.all(batch.map(async target => {        const profile = await checkPage(target.profile);        const review = target.review ? await checkPage(target.review) : null;        return [{ group: target.group, name: target.name, type: "profile", ...profile },          ...(review ? [{ group: target.group, name: target.name, type: "review", ...review }] : [])];      }))).flat());    }    const groups = ["delihel", "soapland"].map(group => {      const rows = results.filter(x => x.group === group);      const profiles = rows.filter(x => x.type === "profile");
       const reviews = rows.filter(x => x.type === "review");
       return { group, expectedProfiles: group === "delihel" ? 16 : 8,
         checkedProfiles: profiles.length, successfulProfiles: profiles.filter(x => x.ok).length,
@@ -997,8 +996,7 @@ const server = http.createServer(async (req, res) => {
     ];    const results = await Promise.all(sources.map(async source => {
       const controller = new AbortController();      const timer = setTimeout(() => controller.abort(), 15000);
       try {        const response = await fetch(source.url, { signal: controller.signal, headers: {
-          "user-agent": "Mozilla/5.0 (compatible; HiroshimaCastRefresh/1.0)",
-          "accept": "text/html,application/xhtml+xml"
+          "user-agent": "Mozilla/5.0 (compatible; HiroshimaCastRefresh/1.0)",          "accept": "text/html,application/xhtml+xml"
         }});
         if (!response.ok) throw new Error("source_http_" + response.status);
         const html = await response.text();
@@ -1224,21 +1222,21 @@ const server = http.createServer(async (req, res) => {
             let href = null;
             try { href = new URL(hrefRaw, page.url).href; } catch {}
             if (!href) return;
-            const anchorText = a.text().replace(/\\s+/g, " ").trim();
+            const anchorText = a.text().replace(/\s+/g, " ").trim();
             let context = anchorText;
             let node = a;
             for (let depth = 0; depth < 7 && node.length; depth++, node = node.parent()) {
-              const candidate = node.text().replace(/\\s+/g, " ").trim();
-              if (/第\\d{1,2}位/.test(candidate) && /(?:\\d{1,2}歳|T\\.)/.test(candidate) && candidate.length < 500) {
+              const candidate = node.text().replace(/\s+/g, " ").trim();
+              if (/第\d{1,2}位/.test(candidate) && /(?:\d{1,2}歳|T\.)/.test(candidate) && candidate.length < 500) {
                 context = candidate; break;
               }
             }
-            const rankMatch = context.match(/第(\\d{1,2})位/);
-            const ageMatch = context.match(/(?:^|\\s)(\\d{1,2})歳/);
-            const bodyMatch = context.match(/T\\.\\d{2,3}\\s*B\\.\\d{2,3}\\([A-Z]\\)\\s*W\\.\\d{2,3}\\s*H\\.\\d{2,3}/i);
-            let name = anchorText.replace(/^第\\d{1,2}位\\s*/, "").replace(/\\s+(?:\\d{1,2}歳|T\\.).*$/i, "").trim();
+            const rankMatch = context.match(/第(\d{1,2})位/);
+            const ageMatch = context.match(/(?:^|\s)(\d{1,2})歳/);
+            const bodyMatch = context.match(/T\.\d{2,3}\s*B\.\d{2,3}\([A-Z]\)\s*W\.\d{2,3}\s*H\.\d{2,3}/i);
+            let name = anchorText.replace(/^第\d{1,2}位\s*/, "").replace(/\s+(?:\d{1,2}歳|T\.).*$/i, "").trim();
             if (!name) {
-              const nameMatch = context.match(/第\\d{1,2}位\\s*(.+?)\\s+(?:\\d{1,2}歳|T\\.)/);
+              const nameMatch = context.match(/第\d{1,2}位\s*(.+?)\s+(?:\d{1,2}歳|T\.)/);
               name = nameMatch ? nameMatch[1].trim() : "";
             }
             name = name.split(/[〜～~]/)[0].replace(/[☆★♡♥✦✨「」『』【】]/g, "").trim();
@@ -1252,7 +1250,7 @@ const server = http.createServer(async (req, res) => {
           records.length = 0; records.push(...unique.slice(0, 50));
           if (records.length < 10) throw new Error("fucolle_cast_parser_validation_failed_" + records.length);
           sourceFresh = null;
-        } else if (source.id === "cvnk_casts") {
+        }        } else if (source.id === "cvnk_casts") {
           // CVNK's area page is Deli-only. Discovery and identity clues only;
           // its editorial recommendations are not used as a popularity score.
           const seen = new Set();
@@ -1497,8 +1495,7 @@ const server = http.createServer(async (req, res) => {
       checkedAt: new Date().toISOString(), sourceStats: results.map(x => ({ id: x.id, label: x.label, ok: x.ok, fresh: x.fresh ?? null, sourceUpdatedAt: x.sourceUpdatedAt || null, recordCount: x.recordCount, advertisedTotal: x.advertisedTotal ?? null, pagesChecked: x.pagesChecked ?? null, error: x.error || null, url: x.url })),
       rankingCount, candidateCount: output.length, ambiguousNameGroups: ambiguousNames,
       cvnkMatchAudit: cvnkMatchSummary, records: output,
-      scoring: { industry: "deli", minimumSources: 2, weights: { delicon: 30, fuzoku_repeat: 25, panecheck_reviews: 25, fucolle_casts: 20 }, excludedSources: { bestcast: "業種区分を確実に判定できないためデリヘルランキングから除外", cvnk_casts: "おすすめ・口コミ情報は人気順位と比較不能のため発見・照合専用" },
-        policy: "デリヘルリストの直近7日人気、風俗じゃぱんの店舗内リピート順位、パネマジチェッカーのデリヘル口コミ件数、フーコレの広島デリヘル人気順位を別々の指標として照合。パネマジチェッカーは業種表示がデリヘルのキャストだけを採用し、ソープ・エステ等を除外。各媒体内で百分位換算し、2媒体以上で同一人物を確認できた場合のみ総合点を算出。公開更新日が不明な媒体は不明と表示し、取得失敗や欠測を0件扱いしない。在籍一覧は候補発見・在籍確認専用。" },
+      scoring: { industry: "deli", minimumSources: 2, weights: { delicon: 30, fuzoku_repeat: 25, panecheck_reviews: 25, fucolle_casts: 20 }, excludedSources: { bestcast: "業種区分を確実に判定できないためデリヘルランキングから除外", cvnk_casts: "おすすめ・口コミ情報は人気順位と比較不能のため発見・照合専用" },        policy: "デリヘルリストの直近7日人気、風俗じゃぱんの店舗内リピート順位、パネマジチェッカーのデリヘル口コミ件数、フーコレの広島デリヘル人気順位を別々の指標として照合。パネマジチェッカーは業種表示がデリヘルのキャストだけを採用し、ソープ・エステ等を除外。各媒体内で百分位換算し、2媒体以上で同一人物を確認できた場合のみ総合点を算出。公開更新日が不明な媒体は不明と表示し、取得失敗や欠測を0件扱いしない。在籍一覧は候補発見・在籍確認専用。" },
       note: "取得できなかった媒体は欠測扱い。0件・未掲載と同一視せず、既存データへの書き込みは行わない。"
     };
     if (payload.ok) cachedMultiSourceRanking = { cachedAtMs: Date.now(), payload };
@@ -1998,13 +1995,3 @@ server.listen(PORT, "0.0.0.0", () => {
   // cast matching are verified in Render logs, not inferred from deployment.
   const warmup = setTimeout(async () => {
     try {
-      const response = await fetch("http://127.0.0.1:" + PORT + "/api/casts/multi-source-ranking");
-      const payload = await response.json();
-      console.info(JSON.stringify({ event: "multi_source_ranking_warmup",
-        httpStatus: response.status, ok: payload.ok, candidateCount: payload.candidateCount,
-        rankingCount: payload.rankingCount, ambiguousNameGroups: payload.ambiguousNameGroups,
-        sourceStats: payload.sourceStats,
-        sample: (payload.records || []).slice(0, 5).map(x => ({
-          name: x.name, score: x.score, sourceCount: x.sourceCount,
-          age: x.age, body: x.body, status: x.status
-        })) }));
