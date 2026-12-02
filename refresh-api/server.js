@@ -1062,7 +1062,7 @@ const server = http.createServer(async (req, res) => {
         fallbackUrls: ["https://panecheck.com/hiroshima/hiroshima/girls", "https://www.panecheck.com/ranking?area=hiroshima%2Fhiroshima&type=reviews"] },
       { id: "fucolle_casts", label: "フーコレ・広島デリヘル人気キャスト順位", url: "https://www.fucolle.com/32/hiroshima/type1/cpv.php" },
       { id: "cvnk_casts", label: "CVNK・広島市デリヘル口コミ件数順位", url: "https://cvnk.jp/hiroshima/hiroshima-city/delivery-health" },
-      { id: "miss_heaven_2026", label: "CityHeaven公式・ミスヘブン2026広島予選（ユーザー投票）", url: "https://www.cityheaven.net/hiroshima/CategoryListResult/category9/", fallbackUrls: ["https://r.jina.ai/https://www.cityheaven.net/hiroshima/CategoryListResult/category9/"] },
+      { id: "miss_heaven_2026", label: "CityHeaven公式・ミスヘブン2026広島予選（ユーザー投票）", url: "https://www.cityheaven.net/hiroshima/missheaven-winners/", fallbackUrls: ["https://r.jina.ai/https://www.cityheaven.net/hiroshima/missheaven-winners/"] },
       { id: "nsnn_deli_discovery", label: "NSNN・広島流川デリヘルの新着／在籍キャスト（発見専用）", url: "https://nsnn.jp/hiroshima-shi-deriheru/",
         fallbackUrls: ["https://r.jina.ai/https://nsnn.jp/hiroshima-shi-deriheru/"] },
       { id: "cityheaven_shop_ranking", label: "CityHeaven・広島店舗ランキング（店舗指標／キャスト順位には不使用）", url: "https://www.cityheaven.net/hiroshima/shop-ranking-204976/",
@@ -1367,7 +1367,6 @@ const server = http.createServer(async (req, res) => {
           // Official Hiroshima-area Miss Heaven 2026 user-vote results.
           // The page is region-specific; the category 1 section is Deli.
           const officialText = page.title + " " + bodyText;
-          console.info(JSON.stringify({ event: "miss_heaven_hiroshima_deli_full_list_probe", title: page.title, url: page.url, bodyPreview: bodyText.slice(0, 12000), sectionClasses: $("[class*=rank], [class*=girl], [class*=cast]").slice(0, 80).map((_, el) => ({ tag: el.tagName, cls: $(el).attr("class"), text: $(el).text().replace(/\\s+/g, " ").trim().slice(0, 160), html: $(el).html()?.slice(0, 800) })).get() }));
           if (!/ミスヘブン/.test(officialText) || !/広島/.test(officialText)) {
             throw new Error("miss_heaven_official_hiroshima_page_validation_failed");
           }
