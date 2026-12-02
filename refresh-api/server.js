@@ -1250,13 +1250,15 @@ const server = http.createServer(async (req, res) => {
       }
       if (!item.profile && record.href) item.profile = record.href;
     };
-    for (const id of ["delicon", "fuzoku_repeat", "bestcast", "fuzuku_roster"]) {
+    for (const id of ["delicon", "fuzoku_repeat", "fuzuku_roster"]) {
       for (const record of sourceById[id]?.records || []) add(record, id);
     }
+    // This endpoint serves the Deli-only page. BEST CAST DATA is city-wide and
+    // does not reliably expose an industry classification, so it must not add
+    // esthe/soap casts to this list or influence the Deli score.
     const rankingSources = [
       { id: "delicon", weight: 0.4 },
-      { id: "fuzoku_repeat", weight: 0.3 },
-      { id: "bestcast", weight: 0.3 }
+      { id: "fuzoku_repeat", weight: 0.3 }
     ];
     const lengths = Object.fromEntries(rankingSources.map(x => [x.id, sourceById[x.id]?.records?.length || 0]));
     const output = [];
@@ -1273,7 +1275,7 @@ const server = http.createServer(async (req, res) => {
       const score = scores.length >= 2 && totalWeight > 0
         ? Math.round(scores.reduce((sum, x) => sum + x.points * (rankingSources.find(s => s.id === x.sourceId).weight), 0) / totalWeight)
         : null;
-      output.push({ ...item, score, sourceCount: scores.length, sourceScores: scores,
+      output.push({ ...item, industry: "deli", score, sourceCount: scores.length, sourceScores: scores,
         status: score === null ? (item.roster ? "在籍確認・評価中" : "複数サイト照合待ち") : "複数サイト確認済み" });
     }
     output.sort((a,b) => (b.score ?? -1) - (a.score ?? -1) || b.sourceCount - a.sourceCount || a.name.localeCompare(b.name, "ja"));
@@ -1281,7 +1283,7 @@ const server = http.createServer(async (req, res) => {
     const payload = { ok: results.some(x => x.ok), mode: "live-multi-source",
       checkedAt: new Date().toISOString(), sourceStats: results.map(x => ({ id: x.id, label: x.label, ok: x.ok, fresh: x.fresh ?? null, sourceUpdatedAt: x.sourceUpdatedAt || null, recordCount: x.recordCount, advertisedTotal: x.advertisedTotal ?? null, pagesChecked: x.pagesChecked ?? null, error: x.error || null, url: x.url })),
       rankingCount, candidateCount: output.length, records: output,
-      scoring: { minimumSources: 2, weights: { delicon: 40, fuzoku_repeat: 30, bestcast: 30 },
+      scoring: { industry: "deli", minimumSources: 2, weights: { delicon: 40, fuzoku_repeat: 30 }, excludedSources: { bestcast: "業種区分を確実に判定できないためデリヘルランキングから除外" },
         policy: "各サイトの順位を各サイト内の掲載人数で百分位換算。2媒体以上で同一人物を照合できた場合だけ総合点を算出。更新日が古い媒体は総合点から除外。在籍一覧は全ページ巡回で候補発見と在籍確認に使い、人気点には加算しない。媒体ごとの指標は個別表示。掲載プランの影響がある媒体はその旨を明示。" },
       note: "取得できなかった媒体は欠測扱い。0件・未掲載と同一視せず、既存データへの書き込みは行わない。"
     };
