@@ -1538,6 +1538,21 @@ const server = http.createServer(async (req, res) => {
       notCrossMatched: cvnkMatchAudit.filter(row => row.matchType === "cvnk_profile_verified_only").length,
       matches: cvnkMatchAudit
     };
+    const identitySignatureAudit = {};
+    for (const [leftId, rightId] of [["delicon", "fuzoku_repeat"], ["delicon", "fucolle_casts"],
+      ["fuzoku_repeat", "fucolle_casts"], ["fucolle_casts", "fuzoku_roster"], ["cvnk_casts", "fucolle_casts"]]) {
+      const left = new Map((sourceById[leftId]?.records || []).map(record => [identitySignature(record.context), record])
+        .filter(([signature]) => signature && signatureCountsBySource[leftId]?.get(signature) === 1));
+      const right = new Map((sourceById[rightId]?.records || []).map(record => [identitySignature(record.context), record])
+        .filter(([signature]) => signature && signatureCountsBySource[rightId]?.get(signature) === 1));
+      const matches = [...left.keys()].filter(signature => right.has(signature));
+      identitySignatureAudit[leftId + "_x_" + rightId] = {
+        matchCount: matches.length,
+        matches: matches.slice(0, 25).map(signature => ({
+          leftName: left.get(signature)?.name, rightName: right.get(signature)?.name, signature
+        }))
+      };
+    }
     // Record source health in logs so live retrieval failures are distinguishable
     // from genuine zero-result sources during production verification.
     console.info(JSON.stringify({ event: "multi_source_ranking_sources",
@@ -1620,21 +1635,6 @@ const server = http.createServer(async (req, res) => {
       if (sourceId === "fuzoku_roster" && record.href) item.profile = record.href;
       if (!item.profile && record.href) item.profile = record.href;
     };
-    const identitySignatureAudit = {};
-    for (const [leftId, rightId] of [["delicon", "fuzoku_repeat"], ["delicon", "fucolle_casts"],
-      ["fuzoku_repeat", "fucolle_casts"], ["fucolle_casts", "fuzoku_roster"], ["cvnk_casts", "fucolle_casts"]]) {
-      const left = new Map((sourceById[leftId]?.records || []).map(record => [identitySignature(record.context), record])
-        .filter(([signature]) => signature && signatureCountsBySource[leftId]?.get(signature) === 1));
-      const right = new Map((sourceById[rightId]?.records || []).map(record => [identitySignature(record.context), record])
-        .filter(([signature]) => signature && signatureCountsBySource[rightId]?.get(signature) === 1));
-      const matches = [...left.keys()].filter(signature => right.has(signature));
-      identitySignatureAudit[leftId + "_x_" + rightId] = {
-        matchCount: matches.length,
-        matches: matches.slice(0, 25).map(signature => ({
-          leftName: left.get(signature)?.name, rightName: right.get(signature)?.name, signature
-        }))
-      };
-    }
     const ambiguousNames = {};
     for (const id of rankingSourceIds) {
       const counts = new Map();
