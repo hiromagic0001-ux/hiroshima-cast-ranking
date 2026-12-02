@@ -1624,8 +1624,8 @@ const server = http.createServer(async (req, res) => {
           console.info(JSON.stringify({ event: "fuzoku_roster_page_audit", advertisedTotal, pagesChecked, pageRecordCounts,
             firstPageProfileHrefCount: new Set(firstPageProfileLinks.map(x => x.path)).size,
             firstPageUnparsedProfileSamples: firstPageProfileLinks.filter(x => !parsedProfilePaths.has(x.path)).slice(0, 10),
-            firstPageMarkdownProfileCount: new Set(markdownProfileLinks.map(x => x.path)).size,
-            firstPageMarkdownUnparsedSamples: markdownProfileLinks.filter(x => !parsedProfilePaths.has(x.path)).slice(0, 12),
+            firstPageMarkdownProfileLineCount: markdownProfileLinks.length,
+            firstPageMarkdownProfileSamples: markdownProfileLinks.slice(0, 12),
             firstPageReviewLinkCount: page.$("a[href*='/girlreview/']").length }));
           const unique = [...new Map(records.map(x => [x.href, x])).values()];
           records.length = 0; records.push(...unique);
