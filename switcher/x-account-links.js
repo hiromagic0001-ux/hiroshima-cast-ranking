@@ -17,6 +17,15 @@
  const status=document.createElement("div");
  status.id="registered-cast-status";
  status.style.cssText="margin:8px 2px 12px;padding:9px 11px;border:1px solid #52715e;border-radius:9px;background:#14251f;color:#d9eee1;font-size:12px;line-height:1.6";
+ const panel=document.createElement("section");
+ panel.id="x-account-panel";
+ panel.style.cssText="margin:0 0 14px;padding:12px;background:#14251f;border:1px solid #52715e;border-radius:12px;color:#f4f7f5";
+ const panelTitle=document.createElement("strong");
+ panelTitle.textContent="Xアカウント｜"+pageIndustry;
+ panelTitle.style.cssText="display:block;margin-bottom:10px;font-size:14px";
+ const panelBody=document.createElement("div");
+ panel.append(panelTitle,panelBody);
+ list.parentNode.insertBefore(panel,list);
  list.parentNode.insertBefore(status,list);
  const storeFilter=document.querySelector("#storeFilter");
  const q=document.querySelector("#q");
@@ -42,10 +51,23 @@
  }
  function sync(){
   list.querySelectorAll("article.item[data-registered-cast]").forEach(card=>card.remove());
+  panelBody.replaceChildren();
   let added=0,linked=0;
   const query=norm(q?.value||"");
   const filter=storeFilter?.value||"all";
   const filtered=records.filter(r=>r.industry===pageIndustry&&(!query||norm(r.cast+" "+r.store).includes(query)));
+  const panelRecords=records.filter(r=>r.industry===pageIndustry);
+  if(!panelRecords.length){
+   const empty=document.createElement("div");empty.textContent="この業種の登録アカウントは現在0件です。";empty.style.cssText="padding:8px 0;color:#bdcec4;font-size:12px";panelBody.append(empty);
+  }else{
+   panelRecords.forEach(record=>{
+    const row=document.createElement("div");row.style.cssText="font-size:12px;line-height:1.6;padding:8px 0;border-top:1px solid #385447";
+    const label=document.createElement("div");label.textContent=record.store+"｜"+record.cast+(record.accountName?"（"+record.accountName+"）":"");row.append(label);
+    const a=document.createElement("a");a.href=record.url;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Xアカウントを開く";a.style.cssText="color:#a5e2bd;font-weight:700";row.append(a);
+    if(record.instagram){const ig=document.createElement("div");ig.textContent="Instagram："+record.instagram;ig.style.color="#bdcec4";row.append(ig);}
+    panelBody.append(row);
+   });
+  }
   for(const record of filtered){
    const matched=existingCard(record);
    if(matched){
