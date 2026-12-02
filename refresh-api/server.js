@@ -1061,7 +1061,7 @@ const server = http.createServer(async (req, res) => {
       { id: "panecheck_reviews", label: "パネマジチェッカー・デリヘル口コミ数", url: "https://panecheck.com/ranking?area=hiroshima%2Fhiroshima&type=reviews",
         fallbackUrls: ["https://panecheck.com/hiroshima/hiroshima/girls", "https://www.panecheck.com/ranking?area=hiroshima%2Fhiroshima&type=reviews"] },
       { id: "fucolle_casts", label: "フーコレ・広島デリヘル人気キャスト順位", url: "https://www.fucolle.com/32/hiroshima/type1/cpv.php" },
-      { id: "cvnk_casts", label: "CVNK・広島市デリヘルキャスト比較（発見・照合専用）", url: "https://cvnk.jp/hiroshima/hiroshima-city/delivery-health" }
+      { id: "cvnk_casts", label: "CVNK・広島市デリヘル口コミ件数順位", url: "https://cvnk.jp/hiroshima/hiroshima-city/delivery-health" }
     ];
     const normalizeName = value => String(value || "").normalize("NFKC")
       .replace(/\s*\(\d{1,2}\)\s*$/, "")
@@ -1310,8 +1310,8 @@ const server = http.createServer(async (req, res) => {
           if (records.length < 90) throw new Error("fucolle_cast_parser_validation_failed_" + records.length);
           sourceFresh = null;
         } else if (source.id === "cvnk_casts") {
-          // CVNK's area page is Deli-only. Discovery and identity clues only;
-          // its editorial recommendations are not used as a popularity score.
+          // CVNK's area page is Deli-only. Use only the measurable review count
+          // as a low-weight within-source percentile; editorial recommendations are ignored.
           const seen = new Set();
           $("a[href*='girlid-']").each((_, el) => {
             const a = $(el);
@@ -1348,10 +1348,12 @@ const server = http.createServer(async (req, res) => {
               age: ageMatch ? Number(ageMatch[1]) : null,
               profile: bodyMatch ? bodyMatch[0] : null,
               reviewCount: reviewMatch ? Number(reviewMatch[1].replace(/,/g, "")) : null,
-              metric: "キャスト発見・口コミ件数（順位評価には不使用）",
+              metric: "CVNK掲載口コミ件数の媒体内順位（参考指標）",
               context: context.slice(0, 300) });
           });
           if (records.length < 3) throw new Error("cvnk_cast_parser_validation_failed_" + records.length);
+          records.sort((a, b) => (b.reviewCount || 0) - (a.reviewCount || 0));
+          records.forEach((record, index) => { record.rank = index + 1; });
           sourceFresh = null;
         } else if (source.id === "fuzoku_roster") {
           const valid = /在籍一覧/.test(page.title + " " + bodyText);
@@ -1514,7 +1516,7 @@ const server = http.createServer(async (req, res) => {
       if (sourceId === "fuzoku_roster" && record.href) item.profile = record.href;
       if (!item.profile && record.href) item.profile = record.href;
     };
-    const rankingSourceIds = ["delicon", "fuzoku_repeat", "panecheck_reviews", "fucolle_casts"];
+    const rankingSourceIds = ["delicon", "fuzoku_repeat", "panecheck_reviews", "fucolle_casts", "cvnk_casts"];
     const ambiguousNames = {};
     for (const id of rankingSourceIds) {
       const counts = new Map();
@@ -1537,10 +1539,11 @@ const server = http.createServer(async (req, res) => {
     // does not reliably expose an industry classification, so it must not add
     // esthe/soap casts to this list or influence the Deli score.
     const rankingSources = [
-      { id: "delicon", weight: 0.3 },
-      { id: "fuzoku_repeat", weight: 0.25 },
-      { id: "panecheck_reviews", weight: 0.25 },
-      { id: "fucolle_casts", weight: 0.2 }
+      { id: "delicon", weight: 0.27 },
+      { id: "fuzoku_repeat", weight: 0.23 },
+      { id: "panecheck_reviews", weight: 0.22 },
+      { id: "fucolle_casts", weight: 0.18 },
+      { id: "cvnk_casts", weight: 0.10 }
     ];
     const lengths = Object.fromEntries(rankingSources.map(x => [x.id, sourceById[x.id]?.records?.length || 0]));
     const output = [];
@@ -1568,7 +1571,7 @@ const server = http.createServer(async (req, res) => {
       checkedAt: new Date().toISOString(), sourceStats: results.map(x => ({ id: x.id, label: x.label, ok: x.ok, fresh: x.fresh ?? null, sourceUpdatedAt: x.sourceUpdatedAt || null, recordCount: x.recordCount, advertisedTotal: x.advertisedTotal ?? null, pagesChecked: x.pagesChecked ?? null, error: x.error || null, url: x.url })),
       rankingCount, candidateCount: output.length, ambiguousNameGroups: ambiguousNames,
       cvnkMatchAudit: cvnkMatchSummary, sourceOverlapAudit, records: output,
-      scoring: { industry: "deli", minimumSources: 2, weights: { delicon: 30, fuzoku_repeat: 25, panecheck_reviews: 25, fucolle_casts: 20 }, excludedSources: { bestcast: "業種区分を確実に判定できないためデリヘルランキングから除外", cvnk_casts: "おすすめ・口コミ情報は人気順位と比較不能のため発見・照合専用" },        policy: "デリヘルリストの直近7日人気、風俗じゃぱんの店舗内リピート順位、パネマジチェッカーのデリヘル口コミ件数、フーコレの広島デリヘル人気順位を別々の指標として照合。パネマジチェッカーは業種表示がデリヘルのキャストだけを採用し、ソープ・エステ等を除外。各媒体内で百分位換算し、2媒体以上で同一人物を確認できた場合のみ総合点を算出。公開更新日が不明な媒体は不明と表示し、取得失敗や欠測を0件扱いしない。在籍一覧は候補発見・在籍確認専用。" },
+      scoring: { industry: "deli", minimumSources: 2, weights: { delicon: 27, fuzoku_repeat: 23, panecheck_reviews: 22, fucolle_casts: 18, cvnk_casts: 10 }, excludedSources: { bestcast: "業種区分を確実に判定できないためデリヘルランキングから除外" },        policy: "デリヘルリストの直近7日人気、風俗じゃぱんの店舗内リピート順位、パネマジチェッカーのデリヘル口コミ件数、フーコレの広島デリヘル人気順位、CVNKのデリヘル口コミ件数を独立指標として照合。CVNKは口コミ件数だけを媒体内順位に換算して10%の参考ウェイトで使用し、編集部おすすめ等の評価は使用しない。パネマジチェッカーは業種表示がデリヘルのキャストだけを採用し、ソープ・エステ等を除外。各媒体内で百分位換算し、2媒体以上で同一人物を確認できた場合のみ総合点を算出。公開更新日が不明な媒体は不明と表示し、取得失敗や欠測を0件扱いしない。在籍一覧は候補発見・在籍確認専用。" },
       note: "取得できなかった媒体は欠測扱い。0件・未掲載と同一視せず、既存データへの書き込みは行わない。"
     };    if (payload.ok) cachedMultiSourceRanking = { cachedAtMs: Date.now(), payload };
     return send(res, payload.ok ? 200 : 502, payload, origin);
