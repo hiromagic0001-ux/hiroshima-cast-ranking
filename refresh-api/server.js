@@ -1130,7 +1130,7 @@ const server = http.createServer(async (req, res) => {
         const $ = page.$;
         const bodyText = $("body").text().replace(/\s+/g, " ").trim();
         const records = [];
-        let sourceFresh = true, sourceUpdatedAt = null, advertisedTotal = null, pagesChecked = null;
+        let sourceFresh = true, sourceUpdatedAt = null, advertisedTotal = null, pagesChecked = null, sourceCityHeavenLinkAudit = null;
         if (source.id === "delicon") {
           $("a[href]").each((_, el) => {
             const a = $(el), raw = a.text().replace(/\s+/g, " ").trim();
@@ -1401,14 +1401,23 @@ const server = http.createServer(async (req, res) => {
           const validPage = /【広島】デリヘルTOP20|デリヘルTOP20|シティヘブン/.test(page.title + " " + bodyText);
           if (!validPage) throw new Error("cityheaven_shop_ranking_page_validation_failed");
           const seenShops = new Set();
+          const cityheavenLinkAudit = { hiroshimaPathLinks: 0, acceptedShopLinks: 0, rejectedPathSamples: [] };
           $("a[href]").each((_, el) => {
             const a = $(el);
             const raw = a.attr("href") || "";
             let absolute;
             try { absolute = new URL(raw, page.url); } catch { return; }
-            if (!/^(?:www\.)?cityheaven\.net$/i.test(absolute.hostname)) return;
-            const match = absolute.pathname.match(/^\/hiroshima\/(A\d+)\/(A\d+)\/([a-z0-9_-]+)\/?$/i);
-            if (!match || /^(?:shop-list|ranking|sitemap)$/i.test(match[3])) return;
+            if (!/^(?:www\\.)?cityheaven\\.net$/i.test(absolute.hostname)) return;
+            if (/^\\/hiroshima\\//i.test(absolute.pathname)) cityheavenLinkAudit.hiroshimaPathLinks++;
+            // Accept encoded/non-ASCII slugs too; audit links outside the shop-card shape.
+            const match = absolute.pathname.match(/^\\/hiroshima\\/(A\\d+)\\/(A\\d+)\\/([^/?#]+)\\/?$/i);
+            if (!match || /^(?:shop-list|ranking|sitemap)$/i.test(match[3])) {
+              if (/^\\/hiroshima\\//i.test(absolute.pathname) && cityheavenLinkAudit.rejectedPathSamples.length < 30) {
+                cityheavenLinkAudit.rejectedPathSamples.push({ path: absolute.pathname, label: a.text().replace(/\\s+/g, " ").trim().slice(0, 100) });
+              }
+              return;
+            }
+            cityheavenLinkAudit.acceptedShopLinks++;
             const key = absolute.origin + absolute.pathname.replace(/\/+$/, "");
             if (seenShops.has(key)) return;
             seenShops.add(key);
@@ -1433,6 +1442,7 @@ const server = http.createServer(async (req, res) => {
           });
           if (records.length < 3) throw new Error("cityheaven_shop_ranking_cards_validation_failed_" + records.length);
           sourceFresh = null;
+          sourceCityHeavenLinkAudit = cityheavenLinkAudit;
         } else if (source.id === "nsnn_deli_discovery") {
           // This city/industry page is a Deli-only directory, not a popularity
           // ranking. Use its explicit cast profile links only for discovery and
@@ -1531,7 +1541,8 @@ const server = http.createServer(async (req, res) => {
         return { id: source.id, label: source.label, url: source.url, ok: true, fresh: sourceFresh,
           sourceUpdatedAt, title: page.title, retrievedAt: new Date().toISOString(), recordCount: records.length,
           advertisedTotal: source.id === "fuzoku_roster" ? advertisedTotal : null,
-          pagesChecked: ["fuzoku_roster", "fucolle_casts"].includes(source.id) ? pagesChecked : 1, records };
+          pagesChecked: ["fuzoku_roster", "fucolle_casts"].includes(source.id) ? pagesChecked : 1,
+          diagnostics: sourceCityHeavenLinkAudit, records };
       } catch (error) {
         return { id: source.id, label: source.label, url: source.url, ok: false,
           error: String(error?.message || error), recordCount: 0, records: [] };
@@ -1624,6 +1635,7 @@ const server = http.createServer(async (req, res) => {
       cvnkMatchAudit: cvnkMatchSummary, sourceOverlapAudit,
       sourceNameSamples: Object.fromEntries(["delicon", "fuzoku_repeat", "fuzoku_roster", "fucolle_casts", "miss_heaven_2026", "nsnn_deli_discovery"].map(id =>
         [id, (sourceById[id]?.records || []).slice(0, 15).map(record => ({ name: record.name, rank: record.rank ?? null }))])),
+      cityheavenShopLinkAudit: sourceById.cityheaven_shop_ranking?.diagnostics || null,
       cityheavenShopSamples: (sourceById.cityheaven_shop_ranking?.records || []).map(record => ({
         name: record.name, rank: record.rank, reviewCount: record.reviewCount ?? null, href: record.href
       })),
