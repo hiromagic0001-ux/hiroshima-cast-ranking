@@ -1407,13 +1407,13 @@ const server = http.createServer(async (req, res) => {
             const raw = a.attr("href") || "";
             let absolute;
             try { absolute = new URL(raw, page.url); } catch { return; }
-            if (!/^(?:www\\.)?cityheaven\\.net$/i.test(absolute.hostname)) return;
-            if (/^\\/hiroshima\\//i.test(absolute.pathname)) cityheavenLinkAudit.hiroshimaPathLinks++;
+            if (!/^(?:www\.)?cityheaven\.net$/i.test(absolute.hostname)) return;
+            if (/^\/hiroshima\//i.test(absolute.pathname)) cityheavenLinkAudit.hiroshimaPathLinks++;
             // Accept encoded/non-ASCII slugs too; audit links outside the shop-card shape.
-            const match = absolute.pathname.match(/^\\/hiroshima\\/(A\\d+)\\/(A\\d+)\\/([^/?#]+)\\/?$/i);
+            const match = absolute.pathname.match(/^\/hiroshima\/(A\d+)\/(A\d+)\/([^/?#]+)\/?$/i);
             if (!match || /^(?:shop-list|ranking|sitemap)$/i.test(match[3])) {
-              if (/^\\/hiroshima\\//i.test(absolute.pathname) && cityheavenLinkAudit.rejectedPathSamples.length < 30) {
-                cityheavenLinkAudit.rejectedPathSamples.push({ path: absolute.pathname, label: a.text().replace(/\\s+/g, " ").trim().slice(0, 100) });
+              if (/^\/hiroshima\//i.test(absolute.pathname) && cityheavenLinkAudit.rejectedPathSamples.length < 30) {
+                cityheavenLinkAudit.rejectedPathSamples.push({ path: absolute.pathname, label: a.text().replace(/\s+/g, " ").trim().slice(0, 100) });
               }
               return;
             }
