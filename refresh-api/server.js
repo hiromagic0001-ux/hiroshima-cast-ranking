@@ -1379,6 +1379,7 @@ const server = http.createServer(async (req, res) => {
             "Ares", "RUSH", "フルフル"
           ].map(normalizeStore));
           const deliSection = $(".area_ranking_box.cat1").filter((_, section) =>
+          console.info(JSON.stringify({ event: "miss_heaven_prefecture_link_audit", prefectureLinks: $("a").filter((_, a) => /広島/.test($(a).text())).map((_, a) => ({ text: $(a).text().trim(), href: $(a).attr("href") })).get(), deliCastCards: deliSection.find("li.box").map((_, li) => ({ rankClass: $(li).attr("class"), name: $(li).find("li.name").text().trim(), store: $(li).find("ul.text li").map((__, x) => $(x).text().trim()).get(), href: $(li).find("a.clearfix").attr("href") })).get() }));
             /デリヘル部門/.test($(section).find(".area_title").text())).first();
           if (!deliSection.length) throw new Error("miss_heaven_official_deli_section_missing");
           const deliRows = [];
