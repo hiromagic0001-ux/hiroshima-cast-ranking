@@ -1061,7 +1061,8 @@ const server = http.createServer(async (req, res) => {
       { id: "panecheck_reviews", label: "パネマジチェッカー・デリヘル口コミ数", url: "https://panecheck.com/ranking?area=hiroshima%2Fhiroshima&type=reviews",
         fallbackUrls: ["https://panecheck.com/hiroshima/hiroshima/girls", "https://www.panecheck.com/ranking?area=hiroshima%2Fhiroshima&type=reviews"] },
       { id: "fucolle_casts", label: "フーコレ・広島デリヘル人気キャスト順位", url: "https://www.fucolle.com/32/hiroshima/type1/cpv.php" },
-      { id: "cvnk_casts", label: "CVNK・広島市デリヘル口コミ件数順位", url: "https://cvnk.jp/hiroshima/hiroshima-city/delivery-health" }
+      { id: "cvnk_casts", label: "CVNK・広島市デリヘル口コミ件数順位", url: "https://cvnk.jp/hiroshima/hiroshima-city/delivery-health" },
+      { id: "miss_heaven_2026", label: "ミスヘブン総選挙2026・広島予選（デリヘル所属のみ）", url: "https://note.com/it_ishiwatari_69/n/n2fdfee9b7cc4" }
     ];
     const normalizeName = value => String(value || "").normalize("NFKC")
       .replace(/\s*\(\d{1,2}\)\s*$/, "")
@@ -1358,6 +1359,43 @@ const server = http.createServer(async (req, res) => {
           records.sort((a, b) => (b.reviewCount || 0) - (a.reviewCount || 0));
           records.forEach((record, index) => { record.rank = index + 1; });
           sourceFresh = null;
+        } else if (source.id === "miss_heaven_2026") {
+          // One-time public election result. Keep only stores independently identified
+          // as Hiroshima Deli; do not mix Soap or Men's Esthe entries into this endpoint.
+          const valid = /ミスヘブン総選挙2026/.test(page.title + " " + bodyText) &&
+            /2026年11月22日/.test(bodyText);
+          if (!valid) throw new Error("miss_heaven_article_validation_failed");
+          const normalizeStore = value => String(value || "").normalize("NFKC")
+            .replace(/[☆★♡♥✦✨「」『』【】［］()（）]/g, "")
+            .replace(/[\s　・～〜ー_]/g, "").toLowerCase();
+          const deliStores = new Set([
+            "フルフル", "人妻デリヘル広島で評判のお店はココです",
+            "ラブマシーン広島", "広島デリバリーヘルス人妻ご近所物語",
+            "PANTHER", "Ares", "RUSH"
+          ].map(normalizeStore));
+          const blocks = $("article p, article li").map((_, el) => $(el).text().replace(/\s+/g, " ").trim()).get();
+          const parsedRows = [];
+          for (const line of blocks) {
+            const match = line.match(/^(\d{1,2})位\s*[｜|]\s*([^｜|]+?)\s*[｜|]\s*([^｜|]+?)\s*[｜|]\s*(.+)$/);
+            if (!match) continue;
+            const rank = Number(match[1]);
+            const name = match[2].trim().replace(/^[ー―—–-]+|[ー―—–-]+$/g, "");
+            const store = match[3].trim();
+            if (rank < 1 || rank > 30 || !name || !store) continue;
+            parsedRows.push({ rank, name, store });
+          }
+          const uniqueRows = [...new Map(parsedRows.map(row => [row.rank, row])).values()];
+          if (uniqueRows.length < 25) throw new Error("miss_heaven_rows_validation_failed_" + uniqueRows.length);
+          const deliRows = uniqueRows.filter(row => deliStores.has(normalizeStore(row.store)));
+          if (deliRows.length < 5) throw new Error("miss_heaven_deli_filter_validation_failed_" + deliRows.length);
+          for (const row of deliRows) {
+            records.push({ name: row.name, rank: row.rank, scorePopulation: 30,
+              href: page.url, age: null, profile: null, store: row.store,
+              metric: "ミスヘブン総選挙2026広島予選・個人総合順位（単発イベント）",
+              context: row.name + " " + row.store + " 2026年11月22日 ミスヘブン総選挙2026広島予選 " + row.rank + "位" });
+          }
+          sourceFresh = null;
+          sourceUpdatedAt = "2026-11-22T21:49:00+09:00";
         } else if (source.id === "fuzoku_roster") {
           const valid = /在籍一覧/.test(page.title + " " + bodyText);
           if (!valid) throw new Error("fuzoku_roster_title_validation_failed");
@@ -1463,7 +1501,7 @@ const server = http.createServer(async (req, res) => {
         bestcastCount: bestcastMatch?.count ?? null };
     });
     const sourceOverlapAudit = {};
-    for (const [leftId, rightId] of [["delicon", "fuzoku_repeat"], ["delicon", "fucolle_casts"], ["fuzoku_repeat", "fucolle_casts"], ["fuzoku_repeat", "fuzoku_roster"], ["fucolle_casts", "fuzoku_roster"], ["delicon", "cvnk_casts"], ["fucolle_casts", "cvnk_casts"]]) {
+    for (const [leftId, rightId] of [["delicon", "fuzoku_repeat"], ["delicon", "fucolle_casts"], ["fuzoku_repeat", "fucolle_casts"], ["fuzoku_repeat", "fuzoku_roster"], ["fucolle_casts", "fuzoku_roster"], ["delicon", "cvnk_casts"], ["fucolle_casts", "cvnk_casts"], ["fuzoku_repeat", "miss_heaven_2026"], ["fucolle_casts", "miss_heaven_2026"], ["cvnk_casts", "miss_heaven_2026"]]) {
       const left = new Map((sourceById[leftId]?.records || []).map(record => [normalizeName(record.name), record]).filter(([key]) => key));
       const right = new Map((sourceById[rightId]?.records || []).map(record => [normalizeName(record.name), record]).filter(([key]) => key));
       const matches = [...left.keys()].filter(key => right.has(key));
@@ -1488,7 +1526,7 @@ const server = http.createServer(async (req, res) => {
       sources: results.map(x => ({ id: x.id, ok: x.ok, fresh: x.fresh ?? null,
         recordCount: x.recordCount, pagesChecked: x.pagesChecked ?? null, error: x.error || null })),
       cvnkMatchAudit: cvnkMatchSummary, sourceOverlapAudit,
-      sourceNameSamples: Object.fromEntries(["delicon", "fuzoku_repeat", "fuzoku_roster", "fucolle_casts"].map(id =>
+      sourceNameSamples: Object.fromEntries(["delicon", "fuzoku_repeat", "fuzoku_roster", "fucolle_casts", "miss_heaven_2026"].map(id =>
         [id, (sourceById[id]?.records || []).slice(0, 15).map(record => ({ name: record.name, rank: record.rank ?? null }))])),
       sourceProfileSamples: Object.fromEntries(["delicon", "cvnk_casts", "fucolle_casts"].map(id =>
         [id, (sourceById[id]?.records || []).slice(0, 12).map(record => ({ name: record.name, href: record.href || null,
@@ -1509,15 +1547,15 @@ const server = http.createServer(async (req, res) => {
         reviewCount: reviewMatch ? Number(reviewMatch[1].replace(/,/g, "")) : null
       };
     };
-    const rankingSourceIds = ["delicon", "fuzoku_repeat", "panecheck_reviews", "fucolle_casts", "cvnk_casts"];
+    const rankingSourceIds = ["delicon", "fuzoku_repeat", "panecheck_reviews", "fucolle_casts", "cvnk_casts", "miss_heaven_2026"];
     // Conservative cross-site identity signature: exact age + bust/cup + waist + hip.
     // Height is intentionally excluded because some sources omit or round it.
     const identitySignature = context => {
       const value = String(context || "").replace(/\s+/g, " ");
-      const age = value.match(/(?:^|\\s)(\\d{1,2})歳(?:\\s|$)/)?.[1];
-      let measurements = value.match(/B\\.?\\s*(\\d{2,3})\\s*\\(([A-Z])\\)\\s*W\\.?\\s*(\\d{2,3})\\s*H\\.?\\s*(\\d{2,3})/i);
+      const age = value.match(/(?:^|\s)(\d{1,2})歳(?:\s|$)/)?.[1];
+      let measurements = value.match(/B\.?\s*(\d{2,3})\s*\(([A-Z])\)\s*W\.?\s*(\d{2,3})\s*H\.?\s*(\d{2,3})/i);
       if (!measurements) {
-        const compact = value.match(/T\\.?\\s*\\d{2,3}\\s*[･·./]\\s*(\\d{2,3})\\(([A-Z])\\)\\s*[･·./]\\s*(\\d{2,3})\\s*[･·./]\\s*(\\d{2,3})/i);
+        const compact = value.match(/T\.?\s*\d{2,3}\s*[･·./]\s*(\d{2,3})\(([A-Z])\)\s*[･·./]\s*(\d{2,3})\s*[･·./]\s*(\d{2,3})/i);
         if (compact) measurements = [compact[0], compact[1], compact[2], compact[3], compact[4]];
       }
       if (!age || !measurements) return null;
@@ -1583,11 +1621,12 @@ const server = http.createServer(async (req, res) => {
     // does not reliably expose an industry classification, so it must not add
     // esthe/soap casts to this list or influence the Deli score.
     const rankingSources = [
-      { id: "delicon", weight: 0.27 },
-      { id: "fuzoku_repeat", weight: 0.23 },
-      { id: "panecheck_reviews", weight: 0.22 },
-      { id: "fucolle_casts", weight: 0.18 },
-      { id: "cvnk_casts", weight: 0.10 }
+      { id: "delicon", weight: 0.248 },
+      { id: "fuzoku_repeat", weight: 0.212 },
+      { id: "panecheck_reviews", weight: 0.202 },
+      { id: "fucolle_casts", weight: 0.166 },
+      { id: "cvnk_casts", weight: 0.092 },
+      { id: "miss_heaven_2026", weight: 0.08 }
     ];
     const lengths = Object.fromEntries(rankingSources.map(x => [x.id, sourceById[x.id]?.records?.length || 0]));
     const output = [];
@@ -1595,7 +1634,7 @@ const server = http.createServer(async (req, res) => {
       const scores = [];
       for (const source of rankingSources) {
         const record = item.sources[source.id];
-        const total = lengths[source.id];
+        const total = record.scorePopulation || lengths[source.id];
         if (!sourceById[source.id]?.ok || sourceById[source.id]?.fresh === false || !record || !Number.isFinite(record.rank) || total < 2) continue;
         const points = 100 * (total - Math.max(1, record.rank) + 1) / total;
         scores.push({ sourceId: source.id, label: sourceById[source.id].label, rank: record.rank, points: Math.max(0, Math.min(100, points)), metric: record.metric, count: record.count ?? null });
@@ -1615,7 +1654,7 @@ const server = http.createServer(async (req, res) => {
       checkedAt: new Date().toISOString(), sourceStats: results.map(x => ({ id: x.id, label: x.label, ok: x.ok, fresh: x.fresh ?? null, sourceUpdatedAt: x.sourceUpdatedAt || null, recordCount: x.recordCount, advertisedTotal: x.advertisedTotal ?? null, pagesChecked: x.pagesChecked ?? null, error: x.error || null, url: x.url })),
       rankingCount, candidateCount: output.length, ambiguousNameGroups: ambiguousNames,
       cvnkMatchAudit: cvnkMatchSummary, sourceOverlapAudit, records: output,
-      scoring: { industry: "deli", minimumSources: 2, weights: { delicon: 27, fuzoku_repeat: 23, panecheck_reviews: 22, fucolle_casts: 18, cvnk_casts: 10 }, excludedSources: { bestcast: "業種区分を確実に判定できないためデリヘルランキングから除外" },        policy: "デリヘルリストの直近7日人気、風俗じゃぱんの店舗内リピート順位、パネマジチェッカーのデリヘル口コミ件数、フーコレの広島デリヘル人気順位、CVNKのデリヘル口コミ件数を独立指標として照合。CVNKは口コミ件数だけを媒体内順位に換算して10%の参考ウェイトで使用し、編集部おすすめ等の評価は使用しない。パネマジチェッカーは業種表示がデリヘルのキャストだけを採用し、ソープ・エステ等を除外。各媒体内で百分位換算し、2媒体以上で同一人物を確認できた場合のみ総合点を算出。公開更新日が不明な媒体は不明と表示し、取得失敗や欠測を0件扱いしない。在籍一覧は候補発見・在籍確認専用。" },
+      scoring: { industry: "deli", minimumSources: 2, weights: { delicon: 24.8, fuzoku_repeat: 21.2, panecheck_reviews: 20.2, fucolle_casts: 16.6, cvnk_casts: 9.2, miss_heaven_2026: 8 }, excludedSources: { bestcast: "業種区分を確実に判定できないためデリヘルランキングから除外" },        policy: "デリヘルリストの直近7日人気、風俗じゃぱんの店舗内リピート順位、パネマジチェッカーのデリヘル口コミ件数、フーコレの広島デリヘル人気順位、CVNKのデリヘル口コミ件数、ミスヘブン総選挙2026広島予選のデリヘル所属キャスト順位を独立指標として照合。CVNKは口コミ件数だけを媒体内順位に換算して9.2%の参考ウェイトで使用し、編集部おすすめ等の評価は使用しない。ミスヘブン総選挙は2026年11月22日公表の単発結果として8%に限定し、デリヘル所属が確認できた店舗のみ採用。パネマジチェッカーは業種表示がデリヘルのキャストだけを採用し、ソープ・エステ等を除外。各媒体内で百分位換算し、2媒体以上で同一人物を確認できた場合のみ総合点を算出。公開更新日が不明な媒体は不明と表示し、取得失敗や欠測を0件扱いしない。在籍一覧は候補発見・在籍確認専用。" },
       note: "取得できなかった媒体は欠測扱い。0件・未掲載と同一視せず、既存データへの書き込みは行わない。"
     };    if (payload.ok) cachedMultiSourceRanking = { cachedAtMs: Date.now(), payload };
     return send(res, payload.ok ? 200 : 502, payload, origin);
