@@ -1186,7 +1186,15 @@ const server = http.createServer(async (req, res) => {
           });
           const unique = [...new Map(records.map(record => [record.rank, record])).values()];
           records.length = 0; records.push(...unique.sort((a,b) => a.rank - b.rank).slice(0, 30));
-          if (records.length < 5) throw new Error("fuzoku_repeat_parser_validation_failed_" + records.length);
+          if (records.length < 5) {
+            const anchorSamples = [];
+            $("a").each((_, el) => { if (anchorSamples.length < 12) anchorSamples.push({
+              href: $(el).attr("href") || "", text: $(el).text().replace(/\s+/g, " ").trim()
+            }); });
+            throw new Error("fuzoku_repeat_parser_validation_failed_" + records.length +
+              "_profileAnchors_" + $("a[href*='/hiroshimacoco/girl/']").length +
+              "_samples_" + JSON.stringify(anchorSamples).slice(0, 1400));
+          }
           sourceFresh = null;
         } else if (source.id === "bestcast") {
           const dateMatch = bodyText.match(/ランキング取得日\s*(\d{1,2})\/(\d{1,2})/);
