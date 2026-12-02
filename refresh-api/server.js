@@ -1404,7 +1404,7 @@ const server = http.createServer(async (req, res) => {
               }
             }
           }
-          console.info(JSON.stringify({ event: "miss_heaven_official_parse_probe", title: page.title, bodyPreview: bodyText.slice(0, 10000), tableRowSamples: $("tr").slice(0, 30).map((_, tr) => $(tr).text().replace(/\\s+/g, " ").trim()).get(), linkTextSamples: $("a").map((_, a) => $(a).text().replace(/\\s+/g, " ").trim()).get().filter(Boolean).slice(0, 80) }));
+          console.info(JSON.stringify({ event: "miss_heaven_official_parse_probe", title: page.title, bodyPreview: bodyText.slice(0, 10000), tableRowSamples: $("tr").slice(0, 30).map((_, tr) => $(tr).text().replace(/\\s+/g, " ").trim()).get(), anchorMarkupSamples: $("a").filter((_, a) => /こむぎ|めぐ|はる|レオ|広島/.test($(a).text())).slice(0, 20).map((_, a) => { let n = $(a); const chain = []; for (let d = 0; d < 4 && n.length; d++, n = n.parent()) chain.push(n.get(0)?.tagName + "." + (n.attr("class") || "") + ":" + n.text().replace(/\\s+/g, " ").trim().slice(0, 180) + ":" + (n.html() || "").slice(0, 800)); return chain; }).get(), linkTextSamples: $("a").map((_, a) => $(a).text().replace(/\\s+/g, " ").trim()).get().filter(Boolean).slice(0, 80) }));
           const uniqueRows = [...new Map(parsedRows
             .filter(row => row.rank >= 1 && row.rank <= 500 && row.name &&
               !/ランキング|店舗一覧|投票方法|結果発表/.test(row.name))
