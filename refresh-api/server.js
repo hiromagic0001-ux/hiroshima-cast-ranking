@@ -1076,6 +1076,7 @@ const server = http.createServer(async (req, res) => {
       { id: "fuzoku_roster", label: "風俗じゃぱん・現行在籍一覧", url: "https://fuzoku.jp/hiroshimacoco/girllist/" }
     ];
     const normalizeName = value => String(value || "").normalize("NFKC")
+      .replace(/\s*\(\d{1,2}\)\s*$/, "")
       .replace(/[☆★♡♥✦✨「」『』【】［］()（）]/g, "")
       .replace(/(?:\s|　)*(?:\d{1,2}歳|T\d{2,3}.*|B\d{2}.*)$/i, "")
       .replace(/[\s　・～〜ー_]/g, "").toLowerCase();
