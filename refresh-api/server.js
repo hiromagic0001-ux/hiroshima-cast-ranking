@@ -497,8 +497,7 @@ const server = http.createServer(async (req, res) => {
     const results = [];
     for (let i = 0; i < targets.length; i += 6) {
       const batch = targets.slice(i, i + 6);
-      results.push(...(await Promise.all(batch.map(async target => {        const profile = await checkPage(target.profile);        const review = target.review ? await checkPage(target.review) : null;        return [{ group: target.group, name: target.name, type: "profile", ...profile },          ...(review ? [{ group: target.group, name: target.name, type: "review", ...review }] : [])];      }))).flat());    }    const groups = ["delihel", "soapland"].map(group => {
-      const rows = results.filter(x => x.group === group);
+      results.push(...(await Promise.all(batch.map(async target => {        const profile = await checkPage(target.profile);        const review = target.review ? await checkPage(target.review) : null;        return [{ group: target.group, name: target.name, type: "profile", ...profile },          ...(review ? [{ group: target.group, name: target.name, type: "review", ...review }] : [])];      }))).flat());    }    const groups = ["delihel", "soapland"].map(group => {      const rows = results.filter(x => x.group === group);
       const profiles = rows.filter(x => x.type === "profile");
       const reviews = rows.filter(x => x.type === "review");
       return { group, expectedProfiles: group === "delihel" ? 16 : 8,
@@ -997,8 +996,7 @@ const server = http.createServer(async (req, res) => {
       { id: "bestcastdata", label: "BEST CAST DATA・最高キャスト選出人数", url: "https://bestcastdata.jp/hiroshima/hiroshima-city/" },      { id: "fuzoku_repeat", label: "風俗じゃぱん・リピートランキング", url: "https://fuzoku.jp/hiroshimacoco/girllist/ranking/" }
     ];    const results = await Promise.all(sources.map(async source => {
       const controller = new AbortController();      const timer = setTimeout(() => controller.abort(), 15000);
-      try {
-        const response = await fetch(source.url, { signal: controller.signal, headers: {
+      try {        const response = await fetch(source.url, { signal: controller.signal, headers: {
           "user-agent": "Mozilla/5.0 (compatible; HiroshimaCastRefresh/1.0)",
           "accept": "text/html,application/xhtml+xml"
         }});
@@ -1219,23 +1217,36 @@ const server = http.createServer(async (req, res) => {
           const valid = /広島のデリヘル/.test(page.title + " " + bodyText) &&
             /人気ランキング/.test(page.title + " " + bodyText);
           if (!valid) throw new Error("fucolle_deli_ranking_validation_failed");
-          $("a[href]").each((_, el) => {
+          $("a[href*='/girl']").each((_, el) => {
             const a = $(el);
-            const raw = a.text().replace(/\\s+/g, " ").trim();
-            const match = raw.match(/^第(\\d{1,2})位\\s*(.+?)\\s+(?:\\d{1,2}歳|T\\.)/i);
-            if (!match) return;
-            const fullName = match[2].trim();
-            const name = fullName.split(/[〜～~]/)[0].replace(/[☆★♡♥✦✨「」『』【】]/g, "").trim();
-            if (!name || name.length > 40) return;
+            const hrefRaw = a.attr("href") || "";
+            if (!/\/shop\/shop\d+\/girl\d+\//.test(hrefRaw)) return;
             let href = null;
-            try { href = new URL(a.attr("href") || "", page.url).href; } catch {}
+            try { href = new URL(hrefRaw, page.url).href; } catch {}
             if (!href) return;
-            const ageMatch = raw.match(/(?:^|\\s)(\\d{1,2})歳/);
-            const bodyMatch = raw.match(/T\\.\\d{2,3}\\s*B\\.\\d{2,3}\\([A-Z]\\)\\s*W\\.\\d{2,3}\\s*H\\.\\d{2,3}/i);
-            records.push({ name, displayName: fullName, rank: Number(match[1]),
+            const anchorText = a.text().replace(/\\s+/g, " ").trim();
+            let context = anchorText;
+            let node = a;
+            for (let depth = 0; depth < 7 && node.length; depth++, node = node.parent()) {
+              const candidate = node.text().replace(/\\s+/g, " ").trim();
+              if (/第\\d{1,2}位/.test(candidate) && /(?:\\d{1,2}歳|T\\.)/.test(candidate) && candidate.length < 500) {
+                context = candidate; break;
+              }
+            }
+            const rankMatch = context.match(/第(\\d{1,2})位/);
+            const ageMatch = context.match(/(?:^|\\s)(\\d{1,2})歳/);
+            const bodyMatch = context.match(/T\\.\\d{2,3}\\s*B\\.\\d{2,3}\\([A-Z]\\)\\s*W\\.\\d{2,3}\\s*H\\.\\d{2,3}/i);
+            let name = anchorText.replace(/^第\\d{1,2}位\\s*/, "").replace(/\\s+(?:\\d{1,2}歳|T\\.).*$/i, "").trim();
+            if (!name) {
+              const nameMatch = context.match(/第\\d{1,2}位\\s*(.+?)\\s+(?:\\d{1,2}歳|T\\.)/);
+              name = nameMatch ? nameMatch[1].trim() : "";
+            }
+            name = name.split(/[〜～~]/)[0].replace(/[☆★♡♥✦✨「」『』【】]/g, "").trim();
+            if (!rankMatch || !name || name.length > 40) return;
+            records.push({ name, rank: Number(rankMatch[1]),
               metric: "フーコレ広島デリヘル人気ランキング", href,
               age: ageMatch ? Number(ageMatch[1]) : null,
-              profile: bodyMatch ? bodyMatch[0] : null, context: raw.slice(0, 280) });
+              profile: bodyMatch ? bodyMatch[0] : null, context: context.slice(0, 280) });
           });
           const unique = [...new Map(records.map(record => [record.href, record])).values()];
           records.length = 0; records.push(...unique.slice(0, 50));
@@ -1497,8 +1508,7 @@ const server = http.createServer(async (req, res) => {
   if (pathname === "/api/fuzoku/list-inspect" && req.method === "GET") {
     if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);
     const source = "https://fuzoku.jp/hiroshimacoco/girllist/";
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
+    const controller = new AbortController();    const timer = setTimeout(() => controller.abort(), 15000);
     try {
       const response = await fetch(source, { signal: controller.signal, headers: {
         "user-agent": "Mozilla/5.0 (compatible; HiroshimaCastRefresh/1.0)",
@@ -1998,23 +2008,3 @@ server.listen(PORT, "0.0.0.0", () => {
           name: x.name, score: x.score, sourceCount: x.sourceCount,
           age: x.age, body: x.body, status: x.status
         })) }));
-      const alternateChecks = await Promise.all([
-        "https://cvnk.jp/hiroshima/hiroshima-city/delivery-health",
-        "https://nsnn.jp/hiroshima-shi-cup-d/",
-        "https://note.com/it_ishiwatari_69/n/n2fdfee9b7cc4"
-      ].map(async url => {
-        try {
-          const r = await fetch(url, { signal: AbortSignal.timeout(12000),
-            headers: { "user-agent": "Mozilla/5.0", "accept": "text/html" } });
-          const html = await r.text();
-          return { url, status: r.status, htmlBytes: html.length };
-        } catch (error) { return { url, error: String(error?.message || error) }; }
-      }));
-      console.info(JSON.stringify({ event: "alternate_public_source_probe", checks: alternateChecks }));
-    } catch (error) {
-      console.error(JSON.stringify({ event: "multi_source_ranking_warmup_failed",
-        error: String(error?.message || error) }));
-    }
-  }, 1500);
-  warmup.unref?.();
-});
