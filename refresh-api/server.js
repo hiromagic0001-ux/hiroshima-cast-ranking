@@ -1992,3 +1992,33 @@ server.listen(PORT, "0.0.0.0", () => {
   // cast matching are verified in Render logs, not inferred from deployment.
   const warmup = setTimeout(async () => {
     try {
+      const response = await fetch("http://127.0.0.1:" + PORT + "/api/casts/multi-source-ranking");
+      const payload = await response.json();
+      console.info(JSON.stringify({ event: "multi_source_ranking_warmup",
+        httpStatus: response.status, ok: payload.ok, candidateCount: payload.candidateCount,
+        rankingCount: payload.rankingCount, ambiguousNameGroups: payload.ambiguousNameGroups,
+        sourceStats: payload.sourceStats,
+        sample: (payload.records || []).slice(0, 5).map(x => ({
+          name: x.name, score: x.score, sourceCount: x.sourceCount,
+          age: x.age, body: x.body, status: x.status
+        })) }));
+      const alternateChecks = await Promise.all([
+        "https://cvnk.jp/hiroshima/hiroshima-city/delivery-health",
+        "https://nsnn.jp/hiroshima-shi-cup-d/",
+        "https://note.com/it_ishiwatari_69/n/n2fdfee9b7cc4"
+      ].map(async url => {
+        try {
+          const r = await fetch(url, { signal: AbortSignal.timeout(12000),
+            headers: { "user-agent": "Mozilla/5.0", "accept": "text/html" } });
+          const html = await r.text();
+          return { url, status: r.status, htmlBytes: html.length };
+        } catch (error) { return { url, error: String(error?.message || error) }; }
+      }));
+      console.info(JSON.stringify({ event: "alternate_public_source_probe", checks: alternateChecks }));
+    } catch (error) {
+      console.error(JSON.stringify({ event: "multi_source_ranking_warmup_failed",
+        error: String(error?.message || error) }));
+    }
+  }, 1500);
+  warmup.unref?.();
+});
