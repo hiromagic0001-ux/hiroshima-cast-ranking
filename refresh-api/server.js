@@ -2470,6 +2470,17 @@ server.listen(PORT, "0.0.0.0", () => {
           sources: Object.keys(x.sources || {}), identityMatchMethods: x.identityMatchMethods || [],
           age: x.age, body: x.body
         })),
+        sourceOverlapAudit: payload.sourceOverlapAudit || {},
+        unrankedSourceCoverage: (payload.records || []).filter(x => x.score === null).reduce((counts, item) => {
+          for (const id of Object.keys(item.sources || {})) counts[id] = (counts[id] || 0) + 1;
+          return counts;
+        }, {}),
+        unrankedMultiSourceAudit: (payload.records || []).filter(x => x.score === null && Object.keys(x.sources || {}).length > 1).slice(0, 100).map(x => ({
+          name: x.name, sources: Object.keys(x.sources || {}),
+          sourceRanks: Object.fromEntries(Object.entries(x.sources || {}).map(([id, record]) => [id, record.rank ?? null])),
+          identityMatchMethods: x.identityMatchMethods || [], discoverySources: x.discoverySources || [],
+          age: x.age, body: x.body, status: x.status
+        })),
         waitingCastAudit: (payload.records || []).filter(x => x.score === null).slice(0, 40).map(x => ({
           name: x.name, sources: Object.keys(x.sources || {}),
           identityMatchMethods: x.identityMatchMethods || [], discoverySources: x.discoverySources || [],
