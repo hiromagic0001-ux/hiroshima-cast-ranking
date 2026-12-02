@@ -497,8 +497,7 @@ const server = http.createServer(async (req, res) => {
     const results = [];
     for (let i = 0; i < targets.length; i += 6) {
       const batch = targets.slice(i, i + 6);
-      results.push(...(await Promise.all(batch.map(async target => {        const profile = await checkPage(target.profile);        const review = target.review ? await checkPage(target.review) : null;        return [{ group: target.group, name: target.name, type: "profile", ...profile },          ...(review ? [{ group: target.group, name: target.name, type: "review", ...review }] : [])];      }))).flat());    }    const groups = ["delihel", "soapland"].map(group => {      const rows = results.filter(x => x.group === group);      const profiles = rows.filter(x => x.type === "profile");
-      const reviews = rows.filter(x => x.type === "review");
+      results.push(...(await Promise.all(batch.map(async target => {        const profile = await checkPage(target.profile);        const review = target.review ? await checkPage(target.review) : null;        return [{ group: target.group, name: target.name, type: "profile", ...profile },          ...(review ? [{ group: target.group, name: target.name, type: "review", ...review }] : [])];      }))).flat());    }    const groups = ["delihel", "soapland"].map(group => {      const rows = results.filter(x => x.group === group);      const profiles = rows.filter(x => x.type === "profile");      const reviews = rows.filter(x => x.type === "review");
       return { group, expectedProfiles: group === "delihel" ? 16 : 8,
         checkedProfiles: profiles.length, successfulProfiles: profiles.filter(x => x.ok).length,
         reviewPagesChecked: reviews.length, successfulReviewPages: reviews.filter(x => x.ok).length,
@@ -997,8 +996,7 @@ const server = http.createServer(async (req, res) => {
       const controller = new AbortController();      const timer = setTimeout(() => controller.abort(), 15000);
       try {        const response = await fetch(source.url, { signal: controller.signal, headers: {
           "user-agent": "Mozilla/5.0 (compatible; HiroshimaCastRefresh/1.0)",          "accept": "text/html,application/xhtml+xml"
-        }});
-        if (!response.ok) throw new Error("source_http_" + response.status);
+        }});        if (!response.ok) throw new Error("source_http_" + response.status);
         const html = await response.text();
         if (html.length < 5000 || html.length > 5000000) throw new Error("unexpected_html_size");
         const $ = cheerio.load(html);
@@ -1250,7 +1248,7 @@ const server = http.createServer(async (req, res) => {
           records.length = 0; records.push(...unique.slice(0, 50));
           if (records.length < 10) throw new Error("fucolle_cast_parser_validation_failed_" + records.length);
           sourceFresh = null;
-        }        } else if (source.id === "cvnk_casts") {
+        } else if (source.id === "cvnk_casts") {
           // CVNK's area page is Deli-only. Discovery and identity clues only;
           // its editorial recommendations are not used as a popularity score.
           const seen = new Set();
@@ -1497,8 +1495,7 @@ const server = http.createServer(async (req, res) => {
       cvnkMatchAudit: cvnkMatchSummary, records: output,
       scoring: { industry: "deli", minimumSources: 2, weights: { delicon: 30, fuzoku_repeat: 25, panecheck_reviews: 25, fucolle_casts: 20 }, excludedSources: { bestcast: "業種区分を確実に判定できないためデリヘルランキングから除外", cvnk_casts: "おすすめ・口コミ情報は人気順位と比較不能のため発見・照合専用" },        policy: "デリヘルリストの直近7日人気、風俗じゃぱんの店舗内リピート順位、パネマジチェッカーのデリヘル口コミ件数、フーコレの広島デリヘル人気順位を別々の指標として照合。パネマジチェッカーは業種表示がデリヘルのキャストだけを採用し、ソープ・エステ等を除外。各媒体内で百分位換算し、2媒体以上で同一人物を確認できた場合のみ総合点を算出。公開更新日が不明な媒体は不明と表示し、取得失敗や欠測を0件扱いしない。在籍一覧は候補発見・在籍確認専用。" },
       note: "取得できなかった媒体は欠測扱い。0件・未掲載と同一視せず、既存データへの書き込みは行わない。"
-    };
-    if (payload.ok) cachedMultiSourceRanking = { cachedAtMs: Date.now(), payload };
+    };    if (payload.ok) cachedMultiSourceRanking = { cachedAtMs: Date.now(), payload };
     return send(res, payload.ok ? 200 : 502, payload, origin);
   }
 
