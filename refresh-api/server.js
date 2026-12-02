@@ -497,8 +497,7 @@ const server = http.createServer(async (req, res) => {
     const results = [];
     for (let i = 0; i < targets.length; i += 6) {
       const batch = targets.slice(i, i + 6);
-      results.push(...(await Promise.all(batch.map(async target => {        const profile = await checkPage(target.profile);        const review = target.review ? await checkPage(target.review) : null;        return [{ group: target.group, name: target.name, type: "profile", ...profile },
-          ...(review ? [{ group: target.group, name: target.name, type: "review", ...review }] : [])];
+      results.push(...(await Promise.all(batch.map(async target => {        const profile = await checkPage(target.profile);        const review = target.review ? await checkPage(target.review) : null;        return [{ group: target.group, name: target.name, type: "profile", ...profile },          ...(review ? [{ group: target.group, name: target.name, type: "review", ...review }] : [])];
       }))).flat());
     }
     const groups = ["delihel", "soapland"].map(group => {
@@ -997,8 +996,7 @@ const server = http.createServer(async (req, res) => {
         detail: String(error?.message || error),        note: "保存前の取得・検証に失敗した場合、既存のランキングデータは変更しません。" }, origin);
     }  }
   if (pathname === "/api/casts/alternative-inspect" && req.method === "GET") {
-    if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);
-    const sources = [
+    if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);    const sources = [
       { id: "bestcastdata", label: "BEST CAST DATA・最高キャスト選出人数", url: "https://bestcastdata.jp/hiroshima/hiroshima-city/" },
       { id: "fuzoku_repeat", label: "風俗じゃぱん・リピートランキング", url: "https://fuzoku.jp/hiroshimacoco/girllist/ranking/" }
     ];
@@ -1316,8 +1314,10 @@ const server = http.createServer(async (req, res) => {
       .replace(/[\s　・･]/g, "").toLowerCase();
     const cityHeavenGirlId = value => String(value || "").match(/girlid[-=](\d+)/i)?.[1] || null;
     const deliconRecords = sourceById.delicon?.records || [];
+    const bestcastRecords = sourceById.bestcast?.records || [];
     const cvnkRecords = sourceById.cvnk_casts?.records || [];
     const deliconById = new Map(deliconRecords.map(record => [cityHeavenGirlId(record.href), record]).filter(([id]) => id));
+    const bestcastById = new Map(bestcastRecords.map(record => [cityHeavenGirlId(record.href), record]).filter(([id]) => id));
     const deliconByName = new Map();
     for (const record of deliconRecords) {
       const key = identityNameKey(record.name);
@@ -1329,14 +1329,19 @@ const server = http.createServer(async (req, res) => {
       const id = cityHeavenGirlId(record.href);
       const nameMatches = deliconByName.get(identityNameKey(record.name)) || [];
       const idMatch = id ? deliconById.get(id) || null : null;
+      const bestcastMatch = id ? bestcastById.get(id) || null : null;
       return { cvnkName: record.name, cvnkGirlId: id,
-        matchType: idMatch ? "cityheaven_girlid" : nameMatches.length === 1 ? "exact_normalized_name_candidate" : nameMatches.length > 1 ? "ambiguous_name" : "not_found",
+        matchType: idMatch ? "delicon_profile_id" : bestcastMatch ? "bestcast_profile_id_deli_classified_by_cvnk" :
+          nameMatches.length === 1 ? "exact_normalized_name_candidate" : nameMatches.length > 1 ? "ambiguous_name" : "not_found",
         matchedDeliconName: idMatch?.name || (nameMatches.length === 1 ? nameMatches[0].name : null),
-        matchedDeliconGirlId: cityHeavenGirlId(idMatch?.href || (nameMatches.length === 1 ? nameMatches[0].href : "")) };
+        matchedDeliconGirlId: cityHeavenGirlId(idMatch?.href || (nameMatches.length === 1 ? nameMatches[0].href : "")),
+        matchedBestcastName: bestcastMatch?.name || null, bestcastRank: bestcastMatch?.rank ?? null,
+        bestcastCount: bestcastMatch?.count ?? null };
     });
     const cvnkMatchSummary = {
       cvnkRecordCount: cvnkRecords.length,
-      matchedByProfileId: cvnkMatchAudit.filter(row => row.matchType === "cityheaven_girlid").length,
+      matchedToDeliconByProfileId: cvnkMatchAudit.filter(row => row.matchType === "delicon_profile_id").length,
+      matchedToBestcastByProfileId: cvnkMatchAudit.filter(row => row.matchType === "bestcast_profile_id_deli_classified_by_cvnk").length,
       exactNameCandidates: cvnkMatchAudit.filter(row => row.matchType === "exact_normalized_name_candidate").length,
       ambiguousNames: cvnkMatchAudit.filter(row => row.matchType === "ambiguous_name").length,
       unmatched: cvnkMatchAudit.filter(row => row.matchType === "not_found").length,
@@ -1497,8 +1502,7 @@ const server = http.createServer(async (req, res) => {
   // Never replace the roster or business fields; preserve every current store record.
   if (pathname === "/api/storage/sync-duplicate-audit" && req.method === "POST") {
     if (!ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "allowed_app_origin_required" }, origin);
-    const storageUrl = process.env.CAST_STORAGE_URL;
-    const storageToken = process.env.CAST_STORAGE_API_TOKEN;    if (!storageUrl || !storageToken) return send(res, 503, { ok: false, error: "storage_not_configured" }, origin);
+    const storageUrl = process.env.CAST_STORAGE_URL;    const storageToken = process.env.CAST_STORAGE_API_TOKEN;    if (!storageUrl || !storageToken) return send(res, 503, { ok: false, error: "storage_not_configured" }, origin);
     try {
       const headers = { authorization: `Bearer ${storageToken}` };
       const existingResponse = await fetch(new URL("/v1/data/stores", storageUrl), { headers, signal: AbortSignal.timeout(15000) });
