@@ -1096,7 +1096,7 @@ const server = http.createServer(async (req, res) => {
         const $ = page.$;
         const bodyText = $("body").text().replace(/\s+/g, " ").trim();
         const records = [];
-        let sourceFresh = true, sourceUpdatedAt = null;
+        let sourceFresh = true, sourceUpdatedAt = null, advertisedTotal = null, pagesChecked = null;
         if (source.id === "delicon") {
           $("a[href]").each((_, el) => {
             const a = $(el), raw = a.text().replace(/\s+/g, " ").trim();
@@ -1177,7 +1177,7 @@ const server = http.createServer(async (req, res) => {
           if (!valid) throw new Error("fuzoku_roster_title_validation_failed");
           // Follow the directory's own pagination links; the source advertises 193 active members, 50 per page.
           const advertisedTotalMatch = bodyText.match(/在籍中の女の子\\s*([0-9,]+)人/);
-          const advertisedTotal = advertisedTotalMatch ? Number(advertisedTotalMatch[1].replace(/,/g, "")) : null;
+          advertisedTotal = advertisedTotalMatch ? Number(advertisedTotalMatch[1].replace(/,/g, "")) : null;
           const requiredPages = advertisedTotal ? Math.min(10, Math.ceil(advertisedTotal / 50)) : 4;
           const pageUrls = new Set([source.url]);
           $("a[href]").each((_, el) => {
@@ -1200,6 +1200,7 @@ const server = http.createServer(async (req, res) => {
             if (!/在籍一覧/.test(p.title + " " + text)) throw new Error("fuzoku_roster_page_validation_failed");
             return p;
           })))];
+          pagesChecked = rosterPages.length;
           for (const rosterPage of rosterPages) {
             const $page = rosterPage.$;
             $page("a[href*='/hiroshimacoco/girl/']").each((_, el) => {
@@ -1230,7 +1231,7 @@ const server = http.createServer(async (req, res) => {
         return { id: source.id, label: source.label, url: source.url, ok: true, fresh: sourceFresh,
           sourceUpdatedAt, title: page.title, retrievedAt: new Date().toISOString(), recordCount: records.length,
           advertisedTotal: source.id === "fuzoku_roster" ? advertisedTotal : null,
-          pagesChecked: source.id === "fuzoku_roster" ? rosterPages.length : 1, records };
+          pagesChecked: source.id === "fuzoku_roster" ? pagesChecked : 1, records };
       } catch (error) {
         return { id: source.id, label: source.label, url: source.url, ok: false,
           error: String(error?.message || error), recordCount: 0, records: [] };
