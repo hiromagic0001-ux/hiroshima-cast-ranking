@@ -1619,9 +1619,13 @@ const server = http.createServer(async (req, res) => {
             } catch { return null; }
           }).filter(Boolean);
           const parsedProfilePaths = new Set(records.map(x => { try { return new URL(x.href).pathname; } catch { return ""; } }));
+          const markdownProfileLinks = [...String(page.markdown || "").matchAll(/\\]\\((https?:\\/\\/(?:www\\.)?fuzoku\\.jp\\/(?:hiroshimacoco\\/)?girl\\/\\d+\\/?(?:[?#][^)]*)?)\\)/g)]
+            .map(match => ({ href: match[1], path: (() => { try { return new URL(match[1]).pathname; } catch { return ""; } })() }));
           console.info(JSON.stringify({ event: "fuzoku_roster_page_audit", advertisedTotal, pagesChecked, pageRecordCounts,
             firstPageProfileHrefCount: new Set(firstPageProfileLinks.map(x => x.path)).size,
             firstPageUnparsedProfileSamples: firstPageProfileLinks.filter(x => !parsedProfilePaths.has(x.path)).slice(0, 10),
+            firstPageMarkdownProfileCount: new Set(markdownProfileLinks.map(x => x.path)).size,
+            firstPageMarkdownUnparsedSamples: markdownProfileLinks.filter(x => !parsedProfilePaths.has(x.path)).slice(0, 12),
             firstPageReviewLinkCount: page.$("a[href*='/girlreview/']").length }));
           const unique = [...new Map(records.map(x => [x.href, x])).values()];
           records.length = 0; records.push(...unique);
