@@ -10,7 +10,7 @@
 <div id="forms"></div>
 <div class="actions"><button type="button" class="secondary" id="add">＋ 入力欄を追加</button><button type="button" id="save">入力内容を保存</button></div>
 <div id="status" role="status"></div>
-<h2 style="font-size:17px;margin-top:26px">保存済みアカウント</h2><div id="saved"></div>
+<h2 style="font-size:17px;margin-top:26px">保存済みアカウント</h2><p class="meta">上の入力欄で店舗名・キャスト名・URLを直接修正できます。不要な行は「この入力欄を削除」を押してから保存してください。</p><div id="saved"></div>
 <div class="actions"><button type="button" class="secondary" id="export">登録データをコピー</button><button type="button" class="danger" id="clear">全データを消去</button></div>
 </main><script>
 (()=> {
@@ -58,15 +58,20 @@
   const rowKey=r=>[r.store||"",r.cast||"",String(r.url||"").replace(/\\?.*$/,"").replace(/\\/$/,"").toLowerCase()].join("|").toLowerCase();
   const merged=new Map(rows.map(r=>[rowKey(r),r]));
   let added=0;
-  initialEntries.forEach(r=>{const key=rowKey(r);if(!merged.has(key)){merged.set(key,r);added++}});
-  if(added){
-   const next=[...merged.values()];
-   const put=await fetch(API,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(next)});
-   const savedData=await put.json();
-   if(!put.ok)throw new Error(savedData.error||("HTTP "+put.status));
-   rows=next;
-   status.textContent="確認対象アカウントをサーバーへ仮登録しました（新規"+added+"件／合計"+rows.length+"件）。後日、誤りがあれば修正できます。";
-  }else status.textContent="サーバー登録済みです（"+rows.length+"件）。";
+  // Seed initial accounts only when this dataset has never been created.
+  // An intentionally emptied dataset must stay empty after reload.
+  if(data.found===false){
+   initialEntries.forEach(r=>{const key=rowKey(r);if(!merged.has(key)){merged.set(key,r);added++}});
+   if(added){
+    const next=[...merged.values()];
+    const put=await fetch(API,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(next)});
+    const savedData=await put.json();
+    if(!put.ok)throw new Error(savedData.error||("HTTP "+put.status));
+    rows=next;
+    status.textContent="確認対象アカウントをサーバーへ仮登録しました（新規"+added+"件／合計"+rows.length+"件）。後日、誤りがあれば修正できます。";
+   }
+  }
+  if(!added)status.textContent="サーバー登録済みです（"+rows.length+"件）。";
  }catch(e){serverReady=false;if(!rows.length)rows=initialEntries.slice();status.textContent="サーバーへの保存は未確認です。入力内容はこの画面に表示しています。接続復旧後に再読み込みして保存状況を確認してください。\\n"+(e.message||e)}
  forms.innerHTML="";if(rows.length)rows.forEach(addRow);else addRow();render();
  }
@@ -75,12 +80,14 @@
  const inputRows=[...forms.querySelectorAll(".entry")].map(el=>Object.fromEntries([...el.querySelectorAll("input,select")].map(i=>[i.dataset.k,i.value.trim()]))).filter(r=>r.store||r.cast||r.url);
  const invalid=inputRows.find(r=>!r.store||!r.cast||!/^https:\/\/(www\.)?x\.com\//i.test(r.url));
  if(invalid){status.textContent="店舗名・キャスト名・X URLをすべて入力してください。URLは https://x.com/ から始めてください。";return}
- const rowKey=r=>[r.store||"",r.cast||"",String(r.url||"").toLowerCase()].join("|").toLowerCase();const merged=new Map(rows.map(r=>[rowKey(r),r]));inputRows.forEach(r=>merged.set(rowKey(r),r));const next=[...merged.values()];
+ const rowKey=r=>[r.store||"",r.cast||"",String(r.url||"").replace(/[?#].*$/,"").replace(/\/$/,"").toLowerCase()].join("|").toLowerCase();
+ const next=inputRows.map(r=>({...((rows.find(old=>rowKey(old)===rowKey(r)))||{}),...r}));
+ if(new Set(next.map(rowKey)).size!==next.length){status.textContent="同じ店舗・キャスト・Xアカウントの重複があります。重複を整理してください。";return}
  status.textContent="サーバーへ保存中…";
  try{const res=await fetch(API,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(next)});const data=await res.json();if(!res.ok)throw new Error(data.error||("HTTP "+res.status));rows=next;render();status.textContent="サーバーへの保存が完了しました（"+rows.length+"件）。別の端末からも読み込めます。"}
  catch(e){status.textContent="サーバー保存に失敗しました。データは確定保存されていません。\n"+(e.message||e)}
  };
- document.getElementById("export").onclick=async()=>{const data=JSON.stringify(rows,null,2);try{await navigator.clipboard.writeText(data);status.textContent="サーバー登録データをコピーしました。"}catch{status.textContent=data}};
+ document.getElementById("export").onclick=async()=>{const data=JSON.stringify(rows,null,2);try{await navigator.clipboard.writeText(data);status.textContent="サーバー登録データをコピーしました。"}catch{const box=document.createElement("textarea");box.value=data;box.style.position="fixed";box.style.opacity="0";document.body.append(box);box.select();const ok=document.execCommand("copy");box.remove();status.textContent=ok?"サーバー登録データをコピーしました。":"コピーできませんでした。もう一度お試しください。"}};
  document.getElementById("clear").onclick=async()=>{if(!confirm("サーバー上のX紐付けデータをすべて消去しますか？"))return;try{const res=await fetch(API,{method:"PUT",headers:{"Content-Type":"application/json"},body:"[]"});const data=await res.json();if(!res.ok)throw new Error(data.error||("HTTP "+res.status));rows=[];render();status.textContent="サーバー上のデータを消去しました。"}catch(e){status.textContent="消去に失敗しました。\n"+(e.message||e)}};
  load();
 })();
