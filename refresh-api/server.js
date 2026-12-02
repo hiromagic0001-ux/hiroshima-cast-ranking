@@ -1395,54 +1395,43 @@ const server = http.createServer(async (req, res) => {
           sourceFresh = null;
           sourceUpdatedAt = "2026-11-22T21:49:00+09:00";
         } else if (source.id === "cityheaven_shop_ranking") {
-          // CityHeaven publishes a shop-level ranking. Keep it separate from
-          // cast-level popularity scores; capture only explicitly ranked shop
-          // links and expose retrieval health/records for verification.
-          const validPage = /シティヘブン|CityHeaven|広島/.test(page.title + " " + bodyText);
+          // The TOP20 page renders shop cards, not explicit "1位" text.
+          // Extract the ordered shop-card links; keep this store-level signal
+          // separate from all cast scoring and identity matching.
+          const validPage = /【広島】デリヘルTOP20|デリヘルTOP20|シティヘブン/.test(page.title + " " + bodyText);
           if (!validPage) throw new Error("cityheaven_shop_ranking_page_validation_failed");
           const seenShops = new Set();
           $("a[href]").each((_, el) => {
             const a = $(el);
-            const hrefRaw = a.attr("href") || "";
+            const raw = a.attr("href") || "";
             let absolute;
-            try { absolute = new URL(hrefRaw, page.url); } catch { return; }
-            if (absolute.hostname !== "www.cityheaven.net" && absolute.hostname !== "cityheaven.net") return;
-            if (!/^\/hiroshima\/A\d+\/A\d+\//i.test(absolute.pathname) ||
-                /girlid-|reviews|shop-ranking/i.test(absolute.pathname)) return;
-            const label = a.text().replace(/\s+/g, " ").trim();
-            let node = a;
-            let context = label;
-            for (let depth = 0; depth < 4 && node.length; depth++, node = node.parent()) {
-              const candidate = node.text().replace(/\s+/g, " ").trim();
-              if (candidate.length > context.length && candidate.length < 900) context = candidate;
-            }
-            const rankMatch = context.match(/(?:^|\s)(\d{1,3})位/);
-            const name = label.replace(/^\s*\d{1,3}位\s*/, "").trim();
-            if (!rankMatch || !name || name.length > 100) return;
+            try { absolute = new URL(raw, page.url); } catch { return; }
+            if (!/^(?:www\.)?cityheaven\.net$/i.test(absolute.hostname)) return;
+            const match = absolute.pathname.match(/^\/hiroshima\/(A\d+)\/(A\d+)\/([a-z0-9_-]+)\/?$/i);
+            if (!match || /^(?:shop-list|ranking|sitemap)$/i.test(match[3])) return;
             const key = absolute.origin + absolute.pathname.replace(/\/+$/, "");
             if (seenShops.has(key)) return;
             seenShops.add(key);
-            records.push({ name, rank: Number(rankMatch[1]), href: absolute.href,
-              metric: "CityHeaven広島店舗ランキング（店舗単位・キャスト得点には不使用）",
-              context: context.slice(0, 500) });
-          });
-          if (records.length < 3) {
-            const anchorSamples = [];
-            $("a[href]").each((_, el) => {
-              if (anchorSamples.length >= 18) return;
-              const a = $(el), raw = a.attr("href") || "";
-              if (/cityheaven|hiroshima|shop|ranking|A3401/i.test(raw)) {
-                anchorSamples.push({ href: raw.slice(0, 220), text: a.text().replace(/\\s+/g, " ").trim().slice(0, 100),
-                  parent: a.parent().text().replace(/\\s+/g, " ").trim().slice(0, 180) });
+            let node = a;
+            let cardText = a.text().replace(/\s+/g, " ").trim();
+            let cardName = a.attr("title") || a.find("img").first().attr("alt") || "";
+            for (let depth = 0; depth < 7 && node.length; depth++, node = node.parent()) {
+              const text = node.text().replace(/\s+/g, " ").trim();
+              if (text.length > cardText.length && text.length < 1800) cardText = text;
+              if (!cardName) {
+                const heading = node.find("h1,h2,h3,h4,[class*='shopName'],[class*='shop-name']").first().text().replace(/\s+/g, " ").trim();
+                if (heading && heading.length <= 100) cardName = heading;
               }
-            });
-            throw new Error("cityheaven_shop_ranking_parser_validation_failed_" + records.length +
-              "|shopLinks=" + JSON.stringify($("a[href*='shopid'],a[href*='/hiroshima/']").toArray().slice(-60).map(el => ({
-                href: $(el).attr("href"), text: $(el).text().replace(/\\s+/g, " ").trim().slice(0, 90)
-              }))) +
-              "|scripts=" + JSON.stringify($("script").toArray().map(el => $(el).html() || "")
-                .filter(raw => /shop-ranking|TOP20|人気店|shopid|A340101/i.test(raw)).slice(0, 6).map(raw => raw.slice(0, 1400))));
-          }
+            }
+            const name = String(cardName || a.text().replace(/\s+/g, " ").trim() || match[3]).trim();
+            if (!name || name.length > 120) return;
+            const reviewMatch = cardText.match(/口コミ\s*[:：]?\s*([\d,]+)\s*件/);
+            records.push({ name, rank: records.length + 1, href: absolute.href,
+              reviewCount: reviewMatch ? Number(reviewMatch[1].replace(/,/g, "")) : null,
+              metric: "CityHeaven広島デリヘルTOP20掲載順（店舗単位・キャスト得点には不使用）",
+              context: cardText.slice(0, 700) });
+          });
+          if (records.length < 3) throw new Error("cityheaven_shop_ranking_cards_validation_failed_" + records.length);
           sourceFresh = null;
         } else if (source.id === "nsnn_deli_discovery") {
           // This city/industry page is a Deli-only directory, not a popularity
