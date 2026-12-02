@@ -1610,10 +1610,19 @@ const server = http.createServer(async (req, res) => {
             });
             pageRecordCounts.push({ url: rosterPage.url || source.url, records: records.length - beforePageCount });
           }
+          const firstPageProfileLinks = page.$("a[href]").toArray().map(el => {
+            const a = page.$(el), href = a.attr("href") || "";
+            try {
+              const url = new URL(href, page.url || source.url);
+              return /^(?:www\\.)?fuzoku\\.jp$/i.test(url.hostname) && /\\/(?:hiroshimacoco\\/)?girl\\/\\d+\\/?$/.test(url.pathname)
+                ? { href: url.href, label: a.text().replace(/\\s+/g, " ").trim().slice(0, 100), path: url.pathname } : null;
+            } catch { return null; }
+          }).filter(Boolean);
+          const parsedProfilePaths = new Set(records.map(x => { try { return new URL(x.href).pathname; } catch { return ""; } }));
           console.info(JSON.stringify({ event: "fuzoku_roster_page_audit", advertisedTotal, pagesChecked, pageRecordCounts,
-            firstPageGirlHrefSamples: page.$("a[href]").toArray().map(el => ({ href: page.$(el).attr("href") || "", label: page.$(el).text().replace(/\\s+/g, " ").trim().slice(0, 80) }))
-              .filter(x => /girl/i.test(x.href)).slice(0, 25),
-            firstPageReviewLines: String(page.markdown || "").split(/\\r?\\n/).filter(line => /口コミ/.test(line)).slice(0, 10) }));
+            firstPageProfileHrefCount: new Set(firstPageProfileLinks.map(x => x.path)).size,
+            firstPageUnparsedProfileSamples: firstPageProfileLinks.filter(x => !parsedProfilePaths.has(x.path)).slice(0, 10),
+            firstPageReviewLinkCount: page.$("a[href*='/girlreview/']").length }));
           const unique = [...new Map(records.map(x => [x.href, x])).values()];
           records.length = 0; records.push(...unique);
           if (records.length < Math.max(100, advertisedTotal ? Math.ceil(advertisedTotal * 0.85) : 100))
