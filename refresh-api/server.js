@@ -1440,7 +1440,7 @@ const server = http.createServer(async (req, res) => {
         bestcastCount: bestcastMatch?.count ?? null };
     });
     const sourceOverlapAudit = {};
-    for (const [leftId, rightId] of [["delicon", "fuzoku_repeat"], ["delicon", "fucolle_casts"], ["fuzoku_repeat", "fucolle_casts"]]) {
+    for (const [leftId, rightId] of [["delicon", "fuzoku_repeat"], ["delicon", "fucolle_casts"], ["fuzoku_repeat", "fucolle_casts"], ["fuzoku_repeat", "fuzoku_roster"], ["fucolle_casts", "fuzoku_roster"]]) {
       const left = new Map((sourceById[leftId]?.records || []).map(record => [normalizeName(record.name), record]).filter(([key]) => key));
       const right = new Map((sourceById[rightId]?.records || []).map(record => [normalizeName(record.name), record]).filter(([key]) => key));
       const matches = [...left.keys()].filter(key => right.has(key));
@@ -1464,7 +1464,9 @@ const server = http.createServer(async (req, res) => {
     console.info(JSON.stringify({ event: "multi_source_ranking_sources",
       sources: results.map(x => ({ id: x.id, ok: x.ok, fresh: x.fresh ?? null,
         recordCount: x.recordCount, pagesChecked: x.pagesChecked ?? null, error: x.error || null })),
-      cvnkMatchAudit: cvnkMatchSummary, sourceOverlapAudit }));
+      cvnkMatchAudit: cvnkMatchSummary, sourceOverlapAudit,
+      sourceNameSamples: Object.fromEntries(["delicon", "fuzoku_repeat", "fuzoku_roster", "fucolle_casts"].map(id =>
+        [id, (sourceById[id]?.records || []).slice(0, 15).map(record => ({ name: record.name, rank: record.rank ?? null }))])) }));
     const candidates = new Map();
     const cleanDisplayName = value => String(value || "").normalize("NFKC")
       .replace(/^[☆★♡♥✦✨\s]*(?:新人|新着|NEW)\s*/i, "")
