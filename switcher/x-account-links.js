@@ -51,8 +51,9 @@
    if(matched){
     if(!matched.querySelector("[data-x-account-link]")){
      const a=document.createElement("a");a.dataset.xAccountLink="1";a.href=record.url;a.target="_blank";a.rel="noopener noreferrer";a.className="profile-link";a.textContent="Xアカウントを開く";
-     matched.querySelector(".name")?.parentNode?.append(a);linked++;
+     matched.querySelector(".name")?.parentNode?.append(a);
     }
+    linked++;
     continue;
    }
    if(filter!=="all"){
@@ -65,7 +66,7 @@
   status.textContent=loadError?
    "登録キャストの取得に失敗しました。ランキングへの反映は未確認です（"+loadError+"）。":
    "登録データ反映："+added+"名を一覧に追加／既存キャストへのX紐付け "+linked+"件。追加キャストは順位未確定として表示しています。";
-  if(meta&&!loadError&&added+linked>0)meta.textContent=meta.textContent+"｜登録キャスト "+(added+linked)+"件反映（順位未確定を含む）";
+  if(meta&&!loadError){const base=meta.textContent.replace(/｜登録キャスト .*$/,"");meta.textContent=base+"｜登録キャスト "+(added+linked)+"件反映（順位未確定を含む）";}
  }
  async function load(){
   try{
@@ -80,7 +81,10 @@
   }catch(error){loadError=String(error?.message||error);records=[];}
   sync();
  }
- const observer=new MutationObserver(()=>sync());
+ const observer=new MutationObserver(mutations=>{
+  const changedBase=mutations.some(m=>[...m.addedNodes,...m.removedNodes].some(n=>n.nodeType===1&&!n.matches?.("[data-registered-cast]")&&!n.closest?.("[data-registered-cast]")));
+  if(changedBase)sync();
+ });
  observer.observe(list,{childList:true});
  q?.addEventListener("input",sync);
  storeFilter?.addEventListener("change",sync);
