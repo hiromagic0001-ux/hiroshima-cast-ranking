@@ -2458,8 +2458,18 @@ server.listen(PORT, "0.0.0.0", () => {
         sourceStats: payload.sourceStats, cityheavenStoreCastAudit: payload.cityheavenStoreCastAudit || null,
         cityheavenShopLinkAudit: payload.storeRankingSources?.find(x => x.id === "cityheaven_shop_ranking")?.diagnostics || null,
         cityheavenShopSamples: payload.storeRankingSources?.find(x => x.id === "cityheaven_shop_ranking")?.records || [],
-        sample: (payload.records || []).slice(0, 5).map(x => ({
+        identityMatchMethodCounts: (payload.records || []).reduce((counts, item) => {
+          for (const method of item.identityMatchMethods || []) counts[method] = (counts[method] || 0) + 1;
+          return counts;
+        }, {}),
+        rankedCastAudit: (payload.records || []).filter(x => x.score !== null).map(x => ({
           name: x.name, score: x.score, sourceCount: x.sourceCount,
+          sources: Object.keys(x.sources || {}), identityMatchMethods: x.identityMatchMethods || [],
+          age: x.age, body: x.body
+        })),
+        waitingCastAudit: (payload.records || []).filter(x => x.score === null).slice(0, 40).map(x => ({
+          name: x.name, sources: Object.keys(x.sources || {}),
+          identityMatchMethods: x.identityMatchMethods || [], discoverySources: x.discoverySources || [],
           age: x.age, body: x.body, status: x.status
         })) }));
       const alternateChecks = await Promise.all([
