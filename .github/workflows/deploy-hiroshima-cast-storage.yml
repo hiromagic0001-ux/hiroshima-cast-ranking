@@ -1,4 +1,5 @@
 name: Deploy Hiroshima Cast Storage Worker
+# Trigger worker deployment after storage allowlist updates
 
 on:
   workflow_dispatch:
