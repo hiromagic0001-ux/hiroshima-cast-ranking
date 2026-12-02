@@ -1158,29 +1158,22 @@ const server = http.createServer(async (req, res) => {
         } else if (source.id === "fuzoku_repeat") {
           const valid = /リピートランキング/.test(page.title + " " + bodyText);
           if (!valid) throw new Error("fuzoku_repeat_title_validation_failed");
+          // Jina Markdown represents each cast name as a linked label, e.g.
+          // [17†ジュン (30)](profile-url), after its "1 位" list item.
           const markdown = page.markdown || "";
-          const lines = markdown.split(/\r?\n/).map(line => line.replace(/^\s*[*-]\s*/, "").trim()).filter(Boolean);
-          for (let i = 0; i < lines.length; i++) {
-            const rankMatch = lines[i].match(/^(\d{1,2})\s*位$/);
-            if (!rankMatch) continue;
-            const nameLine = lines.slice(i + 1, i + 4).find(line =>
-              /\(\d{1,2}\)/.test(line) && !/出勤情報|出勤TEL|受付終了|口コミ/.test(line));
-            const profileLine = lines.slice(i + 1, i + 5).find(line =>
-              /^T\d{2,3}\s*\/\s*B\d{2,3}\([A-Z]\)\s*\/\s*W\d{2,3}\s*\/\s*H\d{2,3}$/i.test(line));
-            if (!nameLine || !profileLine) continue;
-            const name = nameLine.replace(/\s*\(\d{1,2}\).*$/, "")
-              .replace(/[☆★♡♥✦✨「」『』【】]/g, "").trim();
-            const ageMatch = nameLine.match(/\((\d{1,2})\)/);
-            if (!name || name.length > 40 || !ageMatch) continue;
-            records.push({ name, rank: Number(rankMatch[1]), age: Number(ageMatch[1]),
-              profile: profileLine.replace(/\s+/g, ""),
+          const pattern = /(\d{1,2})\s*位[\s\S]{0,140}?\[(?:\d+†)?([^\]]+?)\s*\((\d{1,2})\)\]\([^)]*\)[\s\S]{0,100}?(T\d{2,3}\s*\/\s*B\d{2,3}\([A-Z]\)\s*\/\s*W\d{2,3}\s*\/\s*H\d{2,3})/gim;
+          for (const match of markdown.matchAll(pattern)) {
+            const name = match[2].replace(/[☆★♡♥✦✨「」『』【】]/g, "").trim();
+            if (!name || name.length > 40 || /出勤情報|出勤TEL|受付終了|口コミ/.test(name)) continue;
+            records.push({ name, rank: Number(match[1]), age: Number(match[3]),
+              profile: match[4].replace(/\s+/g, ""),
               metric: "店舗公式掲載のリピートランキング",
-              href: null, context: [lines[i], nameLine, profileLine].join(" ").slice(0, 220) });
+              href: null, context: match[0].slice(0, 220) });
           }
           const unique = [...new Map(records.map(record => [record.rank, record])).values()];
           records.length = 0; records.push(...unique.sort((a,b) => a.rank - b.rank).slice(0, 30));
           if (records.length < 5) throw new Error("fuzoku_repeat_parser_validation_failed_" + records.length +
-            "_markdown_" + markdown.length + "_sample_" + markdown.slice(0, 500).replace(/\s+/g, " "));
+            "_markdown_" + markdown.length);
           sourceFresh = null;
         } else if (source.id === "bestcast") {
           const dateMatch = bodyText.match(/ランキング取得日\s*(\d{1,2})\/(\d{1,2})/);
