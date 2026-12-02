@@ -1172,10 +1172,9 @@ const server = http.createServer(async (req, res) => {
             if (!name || name.length > 40) return;
             const nameAt = markdown.indexOf(anchorLabel);
             if (nameAt < 0) return;
-            const before = markdown.slice(0, nameAt);
-            const rankMatches = [...before.matchAll(/(\d{1,2})\s*位/g)];
-            if (!rankMatches.length) return;
-            const rank = Number(rankMatches[rankMatches.length - 1][1]);
+            // The official ranking page orders the linked cast cards from 1st
+            // to 10th; use their DOM order to avoid Markdown formatting quirks.
+            const rank = records.length + 1;
             const after = markdown.slice(nameAt, nameAt + 360);
             const profileMatch = after.match(/T\d{2,3}\s*\/\s*B\d{2,3}\([A-Z]\)\s*\/\s*W\d{2,3}\s*\/\s*H\d{2,3}/i);
             if (!profileMatch) return;
