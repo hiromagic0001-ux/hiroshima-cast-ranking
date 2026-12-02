@@ -1426,7 +1426,20 @@ const server = http.createServer(async (req, res) => {
               metric: "CityHeaven広島店舗ランキング（店舗単位・キャスト得点には不使用）",
               context: context.slice(0, 500) });
           });
-          if (records.length < 3) throw new Error("cityheaven_shop_ranking_parser_validation_failed_" + records.length);
+          if (records.length < 3) {
+            const anchorSamples = [];
+            $("a[href]").each((_, el) => {
+              if (anchorSamples.length >= 18) return;
+              const a = $(el), raw = a.attr("href") || "";
+              if (/cityheaven|hiroshima|shop|ranking|A3401/i.test(raw)) {
+                anchorSamples.push({ href: raw.slice(0, 220), text: a.text().replace(/\\s+/g, " ").trim().slice(0, 100),
+                  parent: a.parent().text().replace(/\\s+/g, " ").trim().slice(0, 180) });
+              }
+            });
+            throw new Error("cityheaven_shop_ranking_parser_validation_failed_" + records.length +
+              "|title=" + page.title.slice(0, 160) + "|body=" + bodyText.slice(0, 700) +
+              "|anchors=" + JSON.stringify(anchorSamples));
+          }
           sourceFresh = null;
         } else if (source.id === "nsnn_deli_discovery") {
           // This city/industry page is a Deli-only directory, not a popularity
