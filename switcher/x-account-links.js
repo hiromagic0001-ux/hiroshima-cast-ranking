@@ -26,8 +26,18 @@ window.HIROSHIMA_X_LINKS = [
 {industry:"デリヘル",store:"natural",cast:"みお",url:"https://x.com/mio4859?s=11"},
 {industry:"メンズエステ",store:"natural",cast:"まい",url:"https://x.com/ma254258?s=11"}
 ];
-(()=>{
- const records=window.HIROSHIMA_X_LINKS||[];
+(async()=>{
+ let records=window.HIROSHIMA_X_LINKS||[];
+ // 登録画面と同じサーバー共通データを毎回読み込む
+ try{
+  const response=await fetch("https://hiroshima-cast-refresh-api.onrender.com/api/storage/data/x_account_links",{method:"GET",cache:"no-store"});
+  const payload=await response.json();
+  if(!response.ok)throw new Error(payload.error||("HTTP "+response.status));
+  let remote=Array.isArray(payload)?payload:null;
+  if(!remote)for(const key of ["data","value","records","items","result"]){if(Array.isArray(payload?.[key])){remote=payload[key];break;}}
+  if(remote)records=remote;
+ }catch(error){console.warn("X account links: shared data unavailable; using cached list.",error);}
+ window.HIROSHIMA_X_LINKS=records;
  if(!records.length)return;
  const industries=["メンズエステ","デリヘル","ソープランド"];
  // 各サービスのホスト名から業種を確定し、他業種のアカウントを表示・紐付けしない
