@@ -1062,7 +1062,7 @@ const server = http.createServer(async (req, res) => {
         fallbackUrls: ["https://panecheck.com/hiroshima/hiroshima/girls", "https://www.panecheck.com/ranking?area=hiroshima%2Fhiroshima&type=reviews"] },
       { id: "fucolle_casts", label: "フーコレ・広島デリヘル人気キャスト順位", url: "https://www.fucolle.com/32/hiroshima/type1/cpv.php" },
       { id: "cvnk_casts", label: "CVNK・広島市デリヘル口コミ件数順位", url: "https://cvnk.jp/hiroshima/hiroshima-city/delivery-health" },
-      { id: "miss_heaven_2026", label: "CityHeaven公式・ミスヘブン総選挙2026（ユーザー投票結果）", url: "https://www.cityheaven.net/cg/missheaven2026_prize/", fallbackUrls: ["https://r.jina.ai/https://www.cityheaven.net/cg/missheaven2026_prize/"] },
+      { id: "miss_heaven_2026", label: "CityHeaven公式・ミスヘブン2026 中四国ブロック本選（ユーザー投票）", url: "https://www.cityheaven.net/cg/missheaven2026_prize/", fallbackUrls: ["https://r.jina.ai/https://www.cityheaven.net/cg/missheaven2026_prize/"] },
       { id: "nsnn_deli_discovery", label: "NSNN・広島流川デリヘルの新着／在籍キャスト（発見専用）", url: "https://nsnn.jp/hiroshima-shi-deriheru/",
         fallbackUrls: ["https://r.jina.ai/https://nsnn.jp/hiroshima-shi-deriheru/"] },
       { id: "cityheaven_shop_ranking", label: "CityHeaven・広島店舗ランキング（店舗指標／キャスト順位には不使用）", url: "https://www.cityheaven.net/hiroshima/shop-ranking-204976/",
@@ -1364,70 +1364,56 @@ const server = http.createServer(async (req, res) => {
           records.forEach((record, index) => { record.rank = index + 1; });
           sourceFresh = null;
         } else if (source.id === "miss_heaven_2026") {
-          // Primary source: CityHeaven's official Miss Heaven 2026 user-vote results.
-          // Parse structured table rows first, then explicit rank/name/store text.
-          // Never infer a cast rank from a shop ranking or an unranked profile card.
+          // Official CityHeaven block-final user-vote ranking. The page is grouped
+          // by contest division; only the Deli division is eligible for this endpoint.
           const officialText = page.title + " " + bodyText;
-          if (!/ミスヘブン|MISS\s*HEAVEN/i.test(officialText) ||
-              !/2026/.test(officialText) ||
-              !/広島/.test(officialText)) {
+          if (!/ミスヘブン2026/.test(officialText) || !/中四国ブロック本選/.test(officialText)) {
             throw new Error("miss_heaven_official_page_validation_failed");
           }
           const normalizeStore = value => String(value || "").normalize("NFKC")
             .replace(/[☆★♡♥✦✨「」『』【】［］()（）]/g, "")
             .replace(/[\s　・～〜ー_]/g, "").toLowerCase();
-          const parsedRows = [];
-          $("tr").each((_, tr) => {
-            const cells = $(tr).find("th,td").map((__, cell) =>
+          const knownHiroshimaDeliStores = new Set([
+            "縁結び学園", "人妻デリヘル広島で評判のお店はココです",
+            "ラブマシーン広島", "広島デリバリーヘルス人妻ご近所物語",
+            "Ares", "RUSH", "フルフル"
+          ].map(normalizeStore));
+          const deliSection = $(".area_ranking_box.cat1").filter((_, section) =>
+            /デリヘル部門/.test($(section).find(".area_title").text())).first();
+          if (!deliSection.length) throw new Error("miss_heaven_official_deli_section_missing");
+          const deliRows = [];
+          deliSection.find("li.box").each((index, li) => {
+            const item = $(li);
+            const a = item.find("a.clearfix").first();
+            if (!a.length) return;
+            const name = a.find("li.name").first().text().replace(/\s+/g, " ").trim();
+            const textCells = a.find("ul.text li").map((_, cell) =>
               $(cell).text().replace(/\s+/g, " ").trim()).get().filter(Boolean);
-            if (cells.length < 2) return;
-            const rankCell = cells.find(value => /^(?:第\s*)?\d{1,3}\s*位?$/.test(value));
-            if (!rankCell) return;
-            const rank = Number(rankCell.replace(/\D/g, ""));
-            const nameCell = cells.find(value => value !== rankCell &&
-              value.length <= 50 && !/店舗|部門|エリア|投票|順位|得票|票数|広島/.test(value) &&
-              !/^[0-9,]+(?:票|pt|ポイント)?$/.test(value));
-            if (!Number.isInteger(rank) || rank < 1 || rank > 500 || !nameCell) return;
-            const store = cells.find(value => value !== rankCell && value !== nameCell &&
-              value.length <= 100 && /店|ヘルス|デリ|ソープ|エステ|Ares|RUSH/i.test(value)) || "";
-            parsedRows.push({ rank, name: nameCell, store });
+            const store = textCells.filter(value => value !== name).join(" ").trim() ||
+              a.text().replace(/\s+/g, " ").trim().replace(name, "").trim();
+            const className = String(item.attr("class") || "");
+            const rankMatch = className.match(/(?:^|\s)rank(\d+)(?:\s|$)/);
+            const iconRank = (a.find("p.icon img").attr("src") || "").match(/\/(\d{2})_final\.png$/);
+            const rank = rankMatch ? Number(rankMatch[1]) : iconRank ? Number(iconRank[1]) : index + 1;
+            let href = null;
+            try { href = new URL(a.attr("href"), page.url).href; } catch {}
+            if (!name || !store || !href || !Number.isInteger(rank)) return;
+            deliRows.push({ name, store, href, rank });
           });
-          // Fallback for text-reader output and pages that render rankings without table markup.
-          if (parsedRows.length < 5) {
-            const textPatterns = [
-              /(?:第\s*)?(\d{1,3})\s*位\s*[｜|｜\t ]+([^｜|\n]{1,40})[｜|｜\t ]+([^｜|\n]{1,100})/g,
-              /(?:^|\s)(\d{1,3})位\s+([^\s｜|]{1,40})\s+([^\s｜|]{1,100})/g
-            ];
-            for (const pattern of textPatterns) {
-              for (const match of bodyText.matchAll(pattern)) {
-                parsedRows.push({ rank: Number(match[1]), name: match[2].trim(), store: match[3].trim() });
-              }
-            }
+          if (deliRows.length < 3) throw new Error("miss_heaven_official_deli_rows_validation_failed_" + deliRows.length);
+          const hiroshimaRows = deliRows.filter(row =>
+            [...knownHiroshimaDeliStores].some(key => normalizeStore(row.store).includes(key)));
+          if (!hiroshimaRows.length) {
+            throw new Error("miss_heaven_official_hiroshima_deli_rows_not_found");
           }
-          console.info(JSON.stringify({ event: "miss_heaven_official_parse_probe", title: page.title, bodyPreview: bodyText.slice(0, 10000), tableRowSamples: $("tr").slice(0, 30).map((_, tr) => $(tr).text().replace(/\\s+/g, " ").trim()).get(), anchorMarkupSamples: $("a").filter((_, a) => /こむぎ|めぐ|はる|レオ|広島/.test($(a).text())).slice(0, 20).map((_, a) => { let n = $(a); const chain = []; for (let d = 0; d < 4 && n.length; d++, n = n.parent()) chain.push(n.get(0)?.tagName + "." + (n.attr("class") || "") + ":" + n.text().replace(/\\s+/g, " ").trim().slice(0, 180) + ":" + (n.html() || "").slice(0, 800)); return chain; }).get(), linkTextSamples: $("a").map((_, a) => $(a).text().replace(/\\s+/g, " ").trim()).get().filter(Boolean).slice(0, 80) }));
-          const uniqueRows = [...new Map(parsedRows
-            .filter(row => row.rank >= 1 && row.rank <= 500 && row.name &&
-              !/ランキング|店舗一覧|投票方法|結果発表/.test(row.name))
-            .map(row => [row.rank + "|" + normalizeName(row.name), row])).values()];
-          if (uniqueRows.length < 5) {
-            throw new Error("miss_heaven_official_rows_validation_failed_" + uniqueRows.length +
-              "_body_chars_" + bodyText.length);
-          }
-          // This API serves the Deli page. Include only rows whose official result
-          // explicitly identifies a Deli store; do not guess category from cast name.
-          const deliTerms = /デリヘル|デリバリー|delivery/i;
-          const deliRows = uniqueRows.filter(row => deliTerms.test(row.store));
-          if (deliRows.length < 3) {
-            throw new Error("miss_heaven_official_deli_rows_validation_failed_" + deliRows.length);
-          }
-          for (const row of deliRows) {
-            records.push({ name: row.name, rank: row.rank, scorePopulation: uniqueRows.length,
-              href: page.url, age: null, profile: null, store: row.store,
-              metric: "CityHeaven公式・ミスヘブン総選挙2026ユーザー投票順位（広島予選）",
-              context: row.name + " " + row.store + " 2026年 ミスヘブン総選挙・ユーザー投票 " + row.rank + "位" });
+          for (const row of hiroshimaRows) {
+            records.push({ name: row.name, rank: row.rank, scorePopulation: deliRows.length,
+              href: row.href, age: null, profile: null, store: row.store,
+              metric: "CityHeaven公式・ミスヘブン2026中四国ブロック本選デリヘル部門（ユーザー投票順位）",
+              context: row.name + " " + row.store + " 2026年 ミスヘブン2026 中四国ブロック本選 デリヘル部門 " + row.rank + "位" });
           }
           sourceFresh = null;
-          sourceUpdatedAt = "2026-11-11T12:00:00+09:00";
+          sourceUpdatedAt = null;
         } else if (source.id === "cityheaven_shop_ranking") {
           // The TOP20 page renders shop cards, not explicit "1位" text.
           // Extract the ordered shop-card links; keep this store-level signal
