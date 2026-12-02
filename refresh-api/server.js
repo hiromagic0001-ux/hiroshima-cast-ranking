@@ -1528,10 +1528,10 @@ const server = http.createServer(async (req, res) => {
             const beforePageCount = records.length;
             $page("a[href]").each((_, el) => {
               const a = $page(el), rawHref = a.attr("href") || "";
-              if (!/\/hiroshimacoco\/girl\/\d+\/?(?:[?#].*)?$/.test(rawHref)) return;
+              if (!/\/(?:hiroshimacoco\/)?girl\/\d+\/?(?:[?#].*)?$/.test(rawHref)) return;
               let href;
               try { href = new URL(rawHref, rosterPage.url || source.url).href; } catch { return; }
-              if (new URL(href).hostname !== "fuzoku.jp") return;
+              if (!/^(?:www\.)?fuzoku\.jp$/i.test(new URL(href).hostname)) return;
               const name = a.text().replace(/\*/g, "").replace(/\s+/g, " ").trim()
                 .replace(/\s+\(\d{1,2}\)\s*.*$/, "")
                 .replace(/\s+T\d{2,3}.*$/, "").trim();
@@ -1561,14 +1561,17 @@ const server = http.createServer(async (req, res) => {
               const mdLines = rosterPage.markdown.split(/\r?\n/);
               for (let lineIndex = 0; lineIndex < mdLines.length; lineIndex++) {
                 const line = mdLines[lineIndex];
-                const linkPattern = /\[([^\]]+)\]\((https?:\/\/fuzoku\.jp\/hiroshimacoco\/girl\/\d+\/?(?:[?#][^)]*)?)\)/g;
+                const linkPattern = /\[([^\]]+)\]\((https?:\/\/(?:www\.)?fuzoku\.jp\/(?:hiroshimacoco\/)?girl\/\d+\/?(?:[?#][^)]*)?)\)/g;
                 let match;
                 while ((match = linkPattern.exec(line))) {
                   const href = new URL(match[2]).href;
                   const label = match[1].replace(/\s+/g, " ").trim();
-                  const block = [line, ...mdLines.slice(lineIndex + 1, lineIndex + 4)
-                    .filter(next => !/\[.*?\]\(https?:\/\/fuzoku\.jp\/hiroshimacoco\/girl\//.test(next))]
-                    .join(" ").slice(0, 900);
+                  const contextLines = [line];
+                  for (let nextIndex = lineIndex + 1; nextIndex < Math.min(mdLines.length, lineIndex + 13); nextIndex++) {
+                    if (/\[.*?\]\(https?:\/\/(?:www\.)?fuzoku\.jp\/(?:hiroshimacoco\/)?girl\//.test(mdLines[nextIndex])) break;
+                    contextLines.push(mdLines[nextIndex]);
+                  }
+                  const block = contextLines.join(" ").slice(0, 1200);
                   const name = label.replace(/\s+\(\d{1,2}\)\s*.*$/, "")
                     .replace(/\s+T\d{2,3}.*$/, "").trim();
                   if (!name || name.length > 40) continue;
@@ -1617,6 +1620,10 @@ const server = http.createServer(async (req, res) => {
     const fuzokuReviewRows = (sourceById.fuzoku_roster?.records || [])
       .filter(record => Number.isFinite(record.reviewCount) && record.reviewCount > 0)
       .sort((a, b) => b.reviewCount - a.reviewCount);
+    console.info(JSON.stringify({ event: "fuzoku_review_audit",
+      rosterCount: sourceById.fuzoku_roster?.records?.length || 0,
+      reviewCountRows: fuzokuReviewRows.length,
+      samples: fuzokuReviewRows.slice(0, 8).map(x => ({ name: x.name, reviewCount: x.reviewCount, context: x.context })) }));
     sourceById.fuzoku_reviews = {
       id: "fuzoku_reviews", label: "風俗じゃぱん・キャスト別口コミ件数",
       url: "https://fuzoku.jp/hiroshimacoco/girllist/",
