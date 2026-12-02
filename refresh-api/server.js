@@ -1062,7 +1062,9 @@ const server = http.createServer(async (req, res) => {
         fallbackUrls: ["https://panecheck.com/hiroshima/hiroshima/girls", "https://www.panecheck.com/ranking?area=hiroshima%2Fhiroshima&type=reviews"] },
       { id: "fucolle_casts", label: "フーコレ・広島デリヘル人気キャスト順位", url: "https://www.fucolle.com/32/hiroshima/type1/cpv.php" },
       { id: "cvnk_casts", label: "CVNK・広島市デリヘル口コミ件数順位", url: "https://cvnk.jp/hiroshima/hiroshima-city/delivery-health" },
-      { id: "miss_heaven_2026", label: "ミスヘブン総選挙2026・広島予選（デリヘル所属のみ）", url: "https://note.com/it_ishiwatari_69/n/n2fdfee9b7cc4" }
+      { id: "miss_heaven_2026", label: "ミスヘブン総選挙2026・広島予選（デリヘル所属のみ）", url: "https://note.com/it_ishiwatari_69/n/n2fdfee9b7cc4" },
+      { id: "nsnn_deli_discovery", label: "NSNN・広島流川デリヘルの新着／在籍キャスト（発見専用）", url: "https://nsnn.jp/hiroshima-shi-deriheru/",
+        fallbackUrls: ["https://r.jina.ai/https://nsnn.jp/hiroshima-shi-deriheru/"] }
     ];
     const normalizeName = value => String(value || "").normalize("NFKC")
       .replace(/\s*\(\d{1,2}\)\s*$/, "")
@@ -1390,6 +1392,38 @@ const server = http.createServer(async (req, res) => {
           }
           sourceFresh = null;
           sourceUpdatedAt = "2026-11-22T21:49:00+09:00";
+        } else if (source.id === "nsnn_deli_discovery") {
+          // This city/industry page is a Deli-only directory, not a popularity
+          // ranking. Use its explicit cast profile links only for discovery and
+          // identity checks; never assign ranks or scoring points from it.
+          const valid = /広島・流川のデリヘル/.test(page.title + " " + bodyText) &&
+            /デリヘル\s*\d+店|デリヘル本日出勤/.test(bodyText);
+          if (!valid) throw new Error("nsnn_deli_page_validation_failed");
+          const seen = new Set();
+          $("a[href*='/cast/']").each((_, el) => {
+            const a = $(el);
+            const hrefRaw = a.attr("href") || "";
+            if (!/\/cast\/\d+\/?(?:[?#].*)?$/.test(hrefRaw)) return;
+            let href;
+            try { href = new URL(hrefRaw, page.url).href; } catch { return; }
+            if (seen.has(href)) return;
+            const label = a.text().replace(/\s+/g, " ").trim();
+            const ageMatch = label.match(/(\d{1,2})歳/);
+            if (!ageMatch) return;
+            let name = label.slice(0, ageMatch.index)
+              .replace(/^(?:(?:新着|本日出勤|新人)\s*)+/, "")
+              .replace(/^\d{1,2}:\d{2}〜\d{1,2}:\d{2}/, "")
+              .trim();
+            if (!name || name.length > 40 || /店舗|キャスト|出勤/.test(name)) return;
+            const profileMatch = label.match(/T\s*\d{2,3}\s*B\s*\d{2,3}\s*\([A-Z]\)\s*W\s*\d{2,3}\s*H\s*\d{2,3}/i);
+            seen.add(href);
+            records.push({ name, href, age: Number(ageMatch[1]),
+              profile: profileMatch ? profileMatch[0].replace(/\s+/g, "") : null,
+              rank: null, metric: "NSNN掲載の広島流川デリヘル新着・在籍プロフィール（発見専用）",
+              context: label.slice(0, 320) });
+          });
+          if (records.length < 3) throw new Error("nsnn_deli_cast_parser_validation_failed_" + records.length);
+          sourceFresh = null;
         } else if (source.id === "fuzoku_roster") {
           const valid = /在籍一覧/.test(page.title + " " + bodyText);
           if (!valid) throw new Error("fuzoku_roster_title_validation_failed");
@@ -1547,7 +1581,7 @@ const server = http.createServer(async (req, res) => {
           recordCount: sourceById.fuzoku_reviews.recordCount,
           sample: sourceById.fuzoku_reviews.records.slice(0, 12).map(r => ({ name: r.name, count: r.reviewCount, context: r.context })) }],
       cvnkMatchAudit: cvnkMatchSummary, sourceOverlapAudit,
-      sourceNameSamples: Object.fromEntries(["delicon", "fuzoku_repeat", "fuzoku_roster", "fucolle_casts", "miss_heaven_2026"].map(id =>
+      sourceNameSamples: Object.fromEntries(["delicon", "fuzoku_repeat", "fuzoku_roster", "fucolle_casts", "miss_heaven_2026", "nsnn_deli_discovery"].map(id =>
         [id, (sourceById[id]?.records || []).slice(0, 15).map(record => ({ name: record.name, rank: record.rank ?? null }))])),
       sourceProfileSamples: Object.fromEntries(["delicon", "cvnk_casts", "fucolle_casts"].map(id =>
         [id, (sourceById[id]?.records || []).slice(0, 12).map(record => ({ name: record.name, href: record.href || null,
@@ -1639,6 +1673,7 @@ const server = http.createServer(async (req, res) => {
     // CVNK is for cast discovery and identity cross-checking only.
     for (const record of sourceById.cvnk_casts?.records || []) add(record, "cvnk_casts");
     for (const record of sourceById.fuzoku_reviews?.records || []) add(record, "fuzoku_reviews");
+    for (const record of sourceById.nsnn_deli_discovery?.records || []) add(record, "nsnn_deli_discovery");
     // This endpoint serves the Deli-only page. BEST CAST DATA is city-wide and
     // does not reliably expose an industry classification, so it must not add
     // esthe/soap casts to this list or influence the Deli score.
@@ -1668,7 +1703,7 @@ const server = http.createServer(async (req, res) => {
       const score = independentPublishers.size >= 2 && totalWeight > 0
         ? Math.round(scores.reduce((sum, x) => sum + x.points * (rankingSources.find(s => s.id === x.sourceId).weight), 0) / totalWeight)
         : null;
-      const discoverySources = Object.keys(item.sources).filter(id => id === "cvnk_casts" || id === "fuzoku_roster");
+      const discoverySources = Object.keys(item.sources).filter(id => id === "cvnk_casts" || id === "fuzoku_roster" || id === "nsnn_deli_discovery");
       output.push({ ...item, industry: "deli", score, sourceCount: independentPublishers.size, sourceScores: scores,
         discoverySources, discoveryCount: discoverySources.length,
         status: score === null ? (item.roster ? "在籍確認・評価中" : discoverySources.length ? "比較情報あり・複数媒体照合待ち" : "複数サイト照合待ち") : "複数サイト確認済み" });
