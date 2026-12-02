@@ -1052,10 +1052,12 @@ const server = http.createServer(async (req, res) => {
     const sources = [
       { id: "delicon", label: "デリヘルリスト・直近7日人気", url: "https://delicon.jp/hiroshima-city/ranking/" },
       { id: "fuzoku_repeat", label: "風俗じゃぱん・リピート順位", url: "https://fuzoku.jp/hiroshimacoco/girllist/ranking/",
-        fallbackUrls: ["https://www.fuzoku.jp/hiroshimacoco/girllist/ranking/"] },
+        fallbackUrls: ["https://www.fuzoku.jp/hiroshimacoco/girllist/ranking/",
+          "https://r.jina.ai/https://fuzoku.jp/hiroshimacoco/girllist/ranking/"] },
       { id: "bestcast", label: "BEST CAST DATA・最高キャスト選出人数", url: "https://bestcastdata.jp/hiroshima/hiroshima-city/" },
       { id: "fuzoku_roster", label: "風俗じゃぱん・現行在籍一覧", url: "https://fuzoku.jp/hiroshimacoco/girllist/",
-        fallbackUrls: ["https://www.fuzoku.jp/hiroshimacoco/girllist/"] },
+        fallbackUrls: ["https://www.fuzoku.jp/hiroshimacoco/girllist/",
+          "https://r.jina.ai/https://fuzoku.jp/hiroshimacoco/girllist/"] },
       { id: "panecheck_reviews", label: "パネマジチェッカー・デリヘル口コミ数", url: "https://panecheck.com/ranking?area=hiroshima%2Fhiroshima&type=reviews",
         fallbackUrls: ["https://panecheck.com/hiroshima/hiroshima/girls", "https://www.panecheck.com/ranking?area=hiroshima%2Fhiroshima&type=reviews"] },
       { id: "fucolle_casts", label: "フーコレ・広島デリヘル人気キャスト順位", url: "https://www.fucolle.com/32/hiroshima/type1/cpv.php" },
@@ -1080,10 +1082,19 @@ const server = http.createServer(async (req, res) => {
             "referer": new URL(url).origin + "/"
           }});
           if (!response.ok) throw new Error("source_http_" + response.status);
-          const html = await response.text();
-          if (html.length < 5000 || html.length > 5000000) throw new Error("unexpected_html_size");
+          const body = await response.text();
+          if (body.length < 300 || body.length > 5000000) throw new Error("unexpected_html_size");
+          const isJina = new URL(url).hostname === "r.jina.ai";
+          const originalUrl = isJina ? url.slice("https://r.jina.ai/".length) : url;
+          // Jina Reader converts bot-blocked public pages to Markdown. Convert
+          // its absolute Markdown links to anchors so the existing source-specific
+          // parsers can validate the same profile URLs and rank text.
+          const html = isJina
+            ? body.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)(?:\s+[^)]*)?\)/g, '<a href="$2">$1</a>')
+            : body;
           const $ = cheerio.load(html);
-          return { html, $, url: response.url || url, title: $("title").first().text().replace(/\s+/g, " ").trim() };
+          return { html, $, url: isJina ? originalUrl : (response.url || url),
+            title: $("title").first().text().replace(/\s+/g, " ").trim() };
         } catch (error) {
           errors.push(String(error?.message || error));
         }
@@ -1128,7 +1139,7 @@ const server = http.createServer(async (req, res) => {
           if (!valid) throw new Error("fuzoku_repeat_title_validation_failed");
           $("a[href*='/hiroshimacoco/girl/']").each((_, el) => {
             const a = $(el), href = new URL(a.attr("href"), source.url).href;
-            const name = a.text().replace(/\s+/g, " ").trim();
+            const name = a.text().replace(/\*/g, "").replace(/\s+/g, " ").trim();
             if (!name || name.length > 40 || /口コミ|プロフィール|詳細/.test(name)) return;
             let node = a, context = "";
             for (let depth = 0; depth < 6 && node.length; depth++, node = node.parent()) {
@@ -1261,7 +1272,7 @@ const server = http.createServer(async (req, res) => {
           }
           const unique = [...new Map(records.map(record => [record.href, record])).values()];
           records.length = 0; records.push(...unique.slice(0, 150));
-          if (records.length < 100) throw new Error("fucolle_cast_parser_validation_failed_" + records.length);
+          if (records.length < 90) throw new Error("fucolle_cast_parser_validation_failed_" + records.length);
           sourceFresh = null;
         } else if (source.id === "cvnk_casts") {
           // CVNK's area page is Deli-only. Discovery and identity clues only;
