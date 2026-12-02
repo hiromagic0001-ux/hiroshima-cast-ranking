@@ -1614,8 +1614,8 @@ const server = http.createServer(async (req, res) => {
             const a = page.$(el), href = a.attr("href") || "";
             try {
               const url = new URL(href, page.url || source.url);
-              return /^(?:www\\.)?fuzoku\\.jp$/i.test(url.hostname) && /\\/(?:hiroshimacoco\\/)?girl\\/\\d+\\/?$/.test(url.pathname)
-                ? { href: url.href, label: a.text().replace(/\\s+/g, " ").trim().slice(0, 100), path: url.pathname } : null;
+              return /^(?:www\.)?fuzoku\.jp$/i.test(url.hostname) && /\/(?:hiroshimacoco\/)?girl\/\d+\/?$/.test(url.pathname)
+                ? { href: url.href, label: a.text().replace(/\s+/g, " ").trim().slice(0, 100), path: url.pathname } : null;
             } catch { return null; }
           }).filter(Boolean);
           const parsedProfilePaths = new Set(records.map(x => { try { return new URL(x.href).pathname; } catch { return ""; } }));
