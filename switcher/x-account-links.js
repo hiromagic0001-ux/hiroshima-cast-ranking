@@ -42,7 +42,9 @@ window.HIROSHIMA_X_LINKS = [
  const industries=["メンズエステ","デリヘル","ソープランド"];
  // 各サービスのホスト名から業種を確定し、他業種のアカウントを表示・紐付けしない
  const host=location.hostname.toLowerCase();
- const pageIndustry=host==="hiroshima-cast-ranking.onrender.com"?"デリヘル":
+ const scriptIndustry=document.currentScript?.dataset?.industry||"";
+ const pageIndustry=["デリヘル","メンズエステ","ソープランド"].includes(scriptIndustry)?scriptIndustry:
+   host==="hiroshima-cast-ranking.onrender.com"?"デリヘル":
    host==="hiroshima-mens-esthe.onrender.com"?"メンズエステ":
    host==="hiroshima-soapland.onrender.com"?"ソープランド":null;
  const visibleRecords=pageIndustry?records.filter(r=>r.industry===pageIndustry):records;
