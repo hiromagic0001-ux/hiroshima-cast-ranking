@@ -1062,7 +1062,7 @@ const server = http.createServer(async (req, res) => {
         fallbackUrls: ["https://panecheck.com/hiroshima/hiroshima/girls", "https://www.panecheck.com/ranking?area=hiroshima%2Fhiroshima&type=reviews"] },
       { id: "fucolle_casts", label: "フーコレ・広島デリヘル人気キャスト順位", url: "https://www.fucolle.com/32/hiroshima/type1/cpv.php" },
       { id: "cvnk_casts", label: "CVNK・広島市デリヘル口コミ件数順位", url: "https://cvnk.jp/hiroshima/hiroshima-city/delivery-health" },
-      { id: "miss_heaven_2026", label: "ミスヘブン総選挙2026・広島予選（デリヘル所属のみ）", url: "https://note.com/it_ishiwatari_69/n/n2fdfee9b7cc4" },
+      { id: "miss_heaven_2026", label: "CityHeaven公式・ミスヘブン総選挙2026（ユーザー投票結果）", url: "https://www.cityheaven.net/cg/missheaven2026_prize/", fallbackUrls: ["https://r.jina.ai/https://www.cityheaven.net/cg/missheaven2026_prize/"] },
       { id: "nsnn_deli_discovery", label: "NSNN・広島流川デリヘルの新着／在籍キャスト（発見専用）", url: "https://nsnn.jp/hiroshima-shi-deriheru/",
         fallbackUrls: ["https://r.jina.ai/https://nsnn.jp/hiroshima-shi-deriheru/"] },
       { id: "cityheaven_shop_ranking", label: "CityHeaven・広島店舗ランキング（店舗指標／キャスト順位には不使用）", url: "https://www.cityheaven.net/hiroshima/shop-ranking-204976/",
@@ -1364,36 +1364,69 @@ const server = http.createServer(async (req, res) => {
           records.forEach((record, index) => { record.rank = index + 1; });
           sourceFresh = null;
         } else if (source.id === "miss_heaven_2026") {
-          // One-time public election result. Keep only stores independently identified
-          // as Hiroshima Deli; do not mix Soap or Men's Esthe entries into this endpoint.
-          const valid = /ミスヘブン総選挙2026/.test(page.title + " " + bodyText) &&
-            /2026年11月22日/.test(bodyText);
-          if (!valid) throw new Error("miss_heaven_article_validation_failed");
+          // Primary source: CityHeaven's official Miss Heaven 2026 user-vote results.
+          // Parse structured table rows first, then explicit rank/name/store text.
+          // Never infer a cast rank from a shop ranking or an unranked profile card.
+          const officialText = page.title + " " + bodyText;
+          if (!/ミスヘブン|MISS\s*HEAVEN/i.test(officialText) ||
+              !/2026/.test(officialText) ||
+              !/広島/.test(officialText)) {
+            throw new Error("miss_heaven_official_page_validation_failed");
+          }
           const normalizeStore = value => String(value || "").normalize("NFKC")
             .replace(/[☆★♡♥✦✨「」『』【】［］()（）]/g, "")
             .replace(/[\s　・～〜ー_]/g, "").toLowerCase();
-          const deliStores = new Set([
-            "フルフル", "人妻デリヘル広島で評判のお店はココです",
-            "ラブマシーン広島", "広島デリバリーヘルス人妻ご近所物語",
-            "Ares", "RUSH"
-          ].map(normalizeStore));
-          const parsedRows = [...bodyText.matchAll(/(\d{1,2})位\s*[｜|]\s*([^｜|]+?)\s*[｜|]\s*([^｜|]+?)\s*[｜|]\s*(?:([0-9,]+人以上)|(調査対象外))/g)]
-            .map(match => ({ rank: Number(match[1]),
-              name: match[2].trim().replace(/^[ー―—–-]+|[ー―—–-]+$/g, ""),
-              store: match[3].trim() }))
-            .filter(row => row.rank >= 1 && row.rank <= 30 && row.name && row.store);
-          const uniqueRows = [...new Map(parsedRows.map(row => [row.rank, row])).values()];
-          if (uniqueRows.length < 25) throw new Error("miss_heaven_rows_validation_failed_" + uniqueRows.length + "_body_chars_" + bodyText.length);
-          const deliRows = uniqueRows.filter(row => [...deliStores].some(key => normalizeStore(row.store).includes(key)));
-          if (deliRows.length < 5) throw new Error("miss_heaven_deli_filter_validation_failed_" + deliRows.length);
+          const parsedRows = [];
+          $("tr").each((_, tr) => {
+            const cells = $(tr).find("th,td").map((__, cell) =>
+              $(cell).text().replace(/\s+/g, " ").trim()).get().filter(Boolean);
+            if (cells.length < 2) return;
+            const rankCell = cells.find(value => /^(?:第\s*)?\d{1,3}\s*位?$/.test(value));
+            if (!rankCell) return;
+            const rank = Number(rankCell.replace(/\D/g, ""));
+            const nameCell = cells.find(value => value !== rankCell &&
+              value.length <= 50 && !/店舗|部門|エリア|投票|順位|得票|票数|広島/.test(value) &&
+              !/^[0-9,]+(?:票|pt|ポイント)?$/.test(value));
+            if (!Number.isInteger(rank) || rank < 1 || rank > 500 || !nameCell) return;
+            const store = cells.find(value => value !== rankCell && value !== nameCell &&
+              value.length <= 100 && /店|ヘルス|デリ|ソープ|エステ|Ares|RUSH/i.test(value)) || "";
+            parsedRows.push({ rank, name: nameCell, store });
+          });
+          // Fallback for text-reader output and pages that render rankings without table markup.
+          if (parsedRows.length < 5) {
+            const textPatterns = [
+              /(?:第\s*)?(\d{1,3})\s*位\s*[｜|｜\t ]+([^｜|\n]{1,40})[｜|｜\t ]+([^｜|\n]{1,100})/g,
+              /(?:^|\s)(\d{1,3})位\s+([^\s｜|]{1,40})\s+([^\s｜|]{1,100})/g
+            ];
+            for (const pattern of textPatterns) {
+              for (const match of bodyText.matchAll(pattern)) {
+                parsedRows.push({ rank: Number(match[1]), name: match[2].trim(), store: match[3].trim() });
+              }
+            }
+          }
+          const uniqueRows = [...new Map(parsedRows
+            .filter(row => row.rank >= 1 && row.rank <= 500 && row.name &&
+              !/ランキング|店舗一覧|投票方法|結果発表/.test(row.name))
+            .map(row => [row.rank + "|" + normalizeName(row.name), row])).values()];
+          if (uniqueRows.length < 5) {
+            throw new Error("miss_heaven_official_rows_validation_failed_" + uniqueRows.length +
+              "_body_chars_" + bodyText.length);
+          }
+          // This API serves the Deli page. Include only rows whose official result
+          // explicitly identifies a Deli store; do not guess category from cast name.
+          const deliTerms = /デリヘル|デリバリー|delivery/i;
+          const deliRows = uniqueRows.filter(row => deliTerms.test(row.store));
+          if (deliRows.length < 3) {
+            throw new Error("miss_heaven_official_deli_rows_validation_failed_" + deliRows.length);
+          }
           for (const row of deliRows) {
-            records.push({ name: row.name, rank: row.rank, scorePopulation: 30,
+            records.push({ name: row.name, rank: row.rank, scorePopulation: uniqueRows.length,
               href: page.url, age: null, profile: null, store: row.store,
-              metric: "ミスヘブン総選挙2026広島予選・個人総合順位（単発イベント）",
-              context: row.name + " " + row.store + " 2026年11月22日 ミスヘブン総選挙2026広島予選 " + row.rank + "位" });
+              metric: "CityHeaven公式・ミスヘブン総選挙2026ユーザー投票順位（広島予選）",
+              context: row.name + " " + row.store + " 2026年 ミスヘブン総選挙・ユーザー投票 " + row.rank + "位" });
           }
           sourceFresh = null;
-          sourceUpdatedAt = "2026-11-22T21:49:00+09:00";
+          sourceUpdatedAt = "2026-11-11T12:00:00+09:00";
         } else if (source.id === "cityheaven_shop_ranking") {
           // The TOP20 page renders shop cards, not explicit "1位" text.
           // Extract the ordered shop-card links; keep this store-level signal
@@ -1877,13 +1910,13 @@ const server = http.createServer(async (req, res) => {
     // does not reliably expose an industry classification, so it must not add
     // esthe/soap casts to this list or influence the Deli score.
     const rankingSources = [
-      { id: "delicon", weight: 0.22816 },
-      { id: "fuzoku_repeat", weight: 0.19504 },
-      { id: "fuzoku_reviews", weight: 0.08 },
-      { id: "panecheck_reviews", weight: 0.18584 },
-      { id: "fucolle_casts", weight: 0.15272 },
-      { id: "cvnk_casts", weight: 0.08464 },
-      { id: "miss_heaven_2026", weight: 0.0736 }
+      { id: "delicon", weight: 0.1970 },
+      { id: "fuzoku_repeat", weight: 0.1685 },
+      { id: "fuzoku_reviews", weight: 0.0691 },
+      { id: "panecheck_reviews", weight: 0.1605 },
+      { id: "fucolle_casts", weight: 0.1319 },
+      { id: "cvnk_casts", weight: 0.0730 },
+      { id: "miss_heaven_2026", weight: 0.2000 }
     ];
     const lengths = Object.fromEntries(rankingSources.map(x => [x.id, sourceById[x.id]?.records?.length || 0]));
     const output = [];
