@@ -1595,7 +1595,10 @@ const server = http.createServer(async (req, res) => {
             }
             pageRecordCounts.push({ url: rosterPage.url || source.url, records: records.length - beforePageCount });
           }
-          console.info(JSON.stringify({ event: "fuzoku_roster_page_audit", advertisedTotal, pagesChecked, pageRecordCounts }));
+          console.info(JSON.stringify({ event: "fuzoku_roster_page_audit", advertisedTotal, pagesChecked, pageRecordCounts,
+            firstPageGirlHrefSamples: page.$("a[href]").toArray().map(el => ({ href: page.$(el).attr("href") || "", label: page.$(el).text().replace(/\\s+/g, " ").trim().slice(0, 80) }))
+              .filter(x => /girl/i.test(x.href)).slice(0, 25),
+            firstPageReviewLines: String(page.markdown || "").split(/\\r?\\n/).filter(line => /口コミ/.test(line)).slice(0, 10) }));
           const unique = [...new Map(records.map(x => [x.href, x])).values()];
           records.length = 0; records.push(...unique);
           if (records.length < Math.max(100, advertisedTotal ? Math.ceil(advertisedTotal * 0.85) : 100))
