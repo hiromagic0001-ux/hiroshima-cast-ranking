@@ -1373,17 +1373,11 @@ const server = http.createServer(async (req, res) => {
             "ラブマシーン広島", "広島デリバリーヘルス人妻ご近所物語",
             "PANTHER", "Ares", "RUSH"
           ].map(normalizeStore));
-          const blocks = $("p, li").map((_, el) => $(el).text().replace(/\s+/g, " ").trim()).get();
-          const parsedRows = [];
-          for (const line of blocks) {
-            const match = line.match(/^(\d{1,2})位\s*[｜|]\s*([^｜|]+?)\s*[｜|]\s*([^｜|]+?)\s*[｜|]\s*(.+)$/);
-            if (!match) continue;
-            const rank = Number(match[1]);
-            const name = match[2].trim().replace(/^[ー―—–-]+|[ー―—–-]+$/g, "");
-            const store = match[3].trim();
-            if (rank < 1 || rank > 30 || !name || !store) continue;
-            parsedRows.push({ rank, name, store });
-          }
+          const parsedRows = [...bodyText.matchAll(/(\d{1,2})位\s*[｜|]\s*([^｜|]+?)\s*[｜|]\s*([^｜|]+?)\s*[｜|]\s*(?:([0-9,]+人以上)|(調査対象外))/g)]
+            .map(match => ({ rank: Number(match[1]),
+              name: match[2].trim().replace(/^[ー―—–-]+|[ー―—–-]+$/g, ""),
+              store: match[3].trim() }))
+            .filter(row => row.rank >= 1 && row.rank <= 30 && row.name && row.store);
           const uniqueRows = [...new Map(parsedRows.map(row => [row.rank, row])).values()];
           if (uniqueRows.length < 25) throw new Error("miss_heaven_rows_validation_failed_" + uniqueRows.length + "_blocks_" + blocks.length + "_samples_" + blocks.filter(line => /位\s*[｜|]/.test(line)).slice(0, 3).join("~"));
           const deliRows = uniqueRows.filter(row => [...deliStores].some(key => normalizeStore(row.store).includes(key)));
@@ -1634,7 +1628,7 @@ const server = http.createServer(async (req, res) => {
       const scores = [];
       for (const source of rankingSources) {
         const record = item.sources[source.id];
-        const total = record.scorePopulation || lengths[source.id];
+        const total = record?.scorePopulation || lengths[source.id];
         if (!sourceById[source.id]?.ok || sourceById[source.id]?.fresh === false || !record || !Number.isFinite(record.rank) || total < 2) continue;
         const points = 100 * (total - Math.max(1, record.rank) + 1) / total;
         scores.push({ sourceId: source.id, label: sourceById[source.id].label, rank: record.rank, points: Math.max(0, Math.min(100, points)), metric: record.metric, count: record.count ?? null });
