@@ -1073,7 +1073,8 @@ const server = http.createServer(async (req, res) => {
       { id: "delicon", label: "デリヘルリスト・直近7日人気", url: "https://delicon.jp/hiroshima-city/ranking/" },
       { id: "fuzoku_repeat", label: "風俗じゃぱん・リピート順位", url: "https://fuzoku.jp/hiroshimacoco/girllist/ranking/" },
       { id: "bestcast", label: "BEST CAST DATA・最高キャスト選出人数", url: "https://bestcastdata.jp/hiroshima/hiroshima-city/" },
-      { id: "fuzoku_roster", label: "風俗じゃぱん・現行在籍一覧", url: "https://fuzoku.jp/hiroshimacoco/girllist/" }
+      { id: "fuzoku_roster", label: "風俗じゃぱん・現行在籍一覧", url: "https://fuzoku.jp/hiroshimacoco/girllist/" },
+      { id: "panecheck_reviews", label: "パネマジチェッカー・デリヘル口コミ数", url: "https://panecheck.com/ranking?area=hiroshima%2Fhiroshima&type=reviews" }
     ];
     const normalizeName = value => String(value || "").normalize("NFKC")
       .replace(/\s*\(\d{1,2}\)\s*$/, "")
@@ -1173,6 +1174,36 @@ const server = http.createServer(async (req, res) => {
           const unique = [...new Map(records.map(x => [x.href, x])).values()];
           records.length = 0; records.push(...unique.slice(0, 100));
           if (records.length < 5) throw new Error("bestcast_parser_validation_failed");
+        } else if (source.id === "panecheck_reviews") {
+          const valid = /ランキング/.test(page.title + " " + bodyText) && /口コミ数/.test(bodyText);
+          if (!valid) throw new Error("panecheck_reviews_title_validation_failed");
+          const byHref = new Map();
+          $("a[href]").each((_, el) => {
+            const a = $(el), name = a.text().replace(/\s+/g, " ").trim();
+            if (!name || name.length > 40 || /口コミ|プロフィール|詳細|お気に入り/.test(name)) return;
+            let node = a, context = "";
+            for (let depth = 0; depth < 9 && node.length; depth++, node = node.parent()) {
+              const t = node.text().replace(/\s+/g, " ").trim();
+              if (t.length >= name.length && t.length < 700 && /デリヘル/.test(t) && /口コミ\s*[0-9,]+件/.test(t)) {
+                context = t; break;
+              }
+            }
+            if (!context) return;
+            const reviewMatch = context.match(/口コミ\s*([0-9,]+)\s*件/);
+            if (!reviewMatch) return;
+            const href = a.attr("href") || "";
+            let absolute = null; try { absolute = new URL(href, source.url).href; } catch {}
+            if (!absolute || byHref.has(absolute)) return;
+            const ageMatch = context.match(/\((\d{1,2})歳\)/);
+            const bodyMatch = context.match(/B\d{2,3}\([A-Z]\)(?:\s*W\d{2,3})?(?:\s*H\d{2,3})?/i);
+            byHref.set(absolute, { name, href: absolute, rank: 0, count: Number(reviewMatch[1].replace(/,/g, "")),
+              age: ageMatch ? Number(ageMatch[1]) : null, profile: bodyMatch ? bodyMatch[0] : null,
+              metric: "利用者口コミ件数（デリヘル掲載のみ）", context: context.slice(0, 260) });
+          });
+          records.push(...[...byHref.values()].sort((a,b) => b.count - a.count).slice(0, 50));
+          records.forEach((record, index) => { record.rank = index + 1; });
+          if (records.length < 3) throw new Error("panecheck_reviews_parser_validation_failed_" + records.length);
+          sourceFresh = null;
         } else if (source.id === "fuzoku_roster") {
           const valid = /在籍一覧/.test(page.title + " " + bodyText);
           if (!valid) throw new Error("fuzoku_roster_title_validation_failed");
@@ -1269,7 +1300,7 @@ const server = http.createServer(async (req, res) => {
       if (sourceId === "fuzoku_roster" && record.href) item.profile = record.href;
       if (!item.profile && record.href) item.profile = record.href;
     };
-    for (const id of ["delicon", "fuzoku_repeat", "fuzoku_roster"]) {
+    for (const id of ["delicon", "fuzoku_repeat", "panecheck_reviews", "fuzoku_roster"]) {
       for (const record of sourceById[id]?.records || []) add(record, id);
     }
     // This endpoint serves the Deli-only page. BEST CAST DATA is city-wide and
@@ -1277,7 +1308,8 @@ const server = http.createServer(async (req, res) => {
     // esthe/soap casts to this list or influence the Deli score.
     const rankingSources = [
       { id: "delicon", weight: 0.4 },
-      { id: "fuzoku_repeat", weight: 0.3 }
+      { id: "fuzoku_repeat", weight: 0.3 },
+      { id: "panecheck_reviews", weight: 0.3 }
     ];
     const lengths = Object.fromEntries(rankingSources.map(x => [x.id, sourceById[x.id]?.records?.length || 0]));
     const output = [];
@@ -1302,8 +1334,8 @@ const server = http.createServer(async (req, res) => {
     const payload = { ok: results.some(x => x.ok), mode: "live-multi-source",
       checkedAt: new Date().toISOString(), sourceStats: results.map(x => ({ id: x.id, label: x.label, ok: x.ok, fresh: x.fresh ?? null, sourceUpdatedAt: x.sourceUpdatedAt || null, recordCount: x.recordCount, advertisedTotal: x.advertisedTotal ?? null, pagesChecked: x.pagesChecked ?? null, error: x.error || null, url: x.url })),
       rankingCount, candidateCount: output.length, records: output,
-      scoring: { industry: "deli", minimumSources: 2, weights: { delicon: 40, fuzoku_repeat: 30 }, excludedSources: { bestcast: "業種区分を確実に判定できないためデリヘルランキングから除外" },
-        policy: "各サイトの順位を各サイト内の掲載人数で百分位換算。2媒体以上で同一人物を照合できた場合だけ総合点を算出。更新日が古い媒体は総合点から除外。在籍一覧は全ページ巡回で候補発見と在籍確認に使い、人気点には加算しない。媒体ごとの指標は個別表示。掲載プランの影響がある媒体はその旨を明示。" },
+      scoring: { industry: "deli", minimumSources: 2, weights: { delicon: 40, fuzoku_repeat: 30, panecheck_reviews: 30 }, excludedSources: { bestcast: "業種区分を確実に判定できないためデリヘルランキングから除外" },
+        policy: "デリヘルリストの直近7日人気、風俗じゃぱんの店舗内リピート順位、パネマジチェッカーのデリヘル口コミ件数を別々の指標として照合。パネマジチェッカーは業種表示がデリヘルのキャストだけを採用し、ソープ・エステ等を除外。各媒体内で百分位換算し、2媒体以上で同一人物を確認できた場合のみ総合点を算出。公開更新日が不明な媒体は不明と表示し、取得失敗や欠測を0件扱いしない。在籍一覧は候補発見・在籍確認専用。" },
       note: "取得できなかった媒体は欠測扱い。0件・未掲載と同一視せず、既存データへの書き込みは行わない。"
     };
     if (payload.ok) cachedMultiSourceRanking = { cachedAtMs: Date.now(), payload };
