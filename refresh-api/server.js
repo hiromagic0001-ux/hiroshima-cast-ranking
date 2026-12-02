@@ -1784,7 +1784,7 @@ const server = http.createServer(async (req, res) => {
     // Conservative cross-site identity signature: exact age + bust/cup + waist + hip.
     // Height is intentionally excluded because some sources omit or round it.
     const identitySignature = context => {
-      const value = String(context || "").replace(/\s+/g, " ");
+      const value = String(context || "").normalize("NFKC").replace(/\s+/g, " ");
       const age = value.match(/(?:^|\s)(\d{1,2})歳(?:\s|$)/)?.[1] || value.match(/[（(](\d{1,2})[）)]/)?.[1];
       let measurements = value.match(/B\.?\s*(\d{2,3})\s*\(([A-Z])\)\s*W\.?\s*(\d{2,3})\s*H\.?\s*(\d{2,3})/i);
       if (!measurements) {
@@ -1796,14 +1796,17 @@ const server = http.createServer(async (req, res) => {
     };
     const bodySignature = context => {
       const value = String(context || "").normalize("NFKC").replace(/\s+/g, " ");
-      let match = value.match(/T\.?\s*(\d{3})\s*B\.?\s*(\d{2,3})\s*\(([A-Z])\)\s*W\.?\s*(\d{2,3})\s*H\.?\s*(\d{2,3})/i);
+      let match = value.match(/(?:T\.?\s*)?(\d{3})\s*(?:cm\s*)?B\.?\s*(\d{2,3})\s*\(([A-Z])\)\s*W\.?\s*(\d{2,3})\s*H\.?\s*(\d{2,3})/i);
       if (match) return [match[1], match[2], match[3].toUpperCase(), match[4], match[5]].join("|");
-      match = value.match(/T\.?\s*(\d{3})\s*[･·./]\s*(\d{2,3})\(([A-Z])\)\s*[･·./]\s*(\d{2,3})\s*[･·./]\s*(\d{2,3})/i);
+      match = value.match(/(?:T\.?\s*)?(\d{3})\s*[･·./]\s*(\d{2,3})\(([A-Z])\)\s*[･·./]\s*(\d{2,3})\s*[･·./]\s*(\d{2,3})/i);
       return match ? [match[1], match[2], match[3].toUpperCase(), match[4], match[5]].join("|") : null;
     };
     const signatureCountsBySource = {};
     const bodySignatureCountsBySource = {};
-    for (const id of rankingSourceIds) {
+    // Include discovery-only sources in identity matching too; otherwise their
+    // unique profile measurements can never merge aliases into ranked candidates.
+    const identitySourceIds = [...new Set([...rankingSourceIds, "fuzoku_roster", "nsnn_deli_discovery"])];
+    for (const id of identitySourceIds) {
       const counts = new Map();
       const bodyCounts = new Map();
       for (const record of sourceById[id]?.records || []) {
