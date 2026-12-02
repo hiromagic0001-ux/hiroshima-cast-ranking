@@ -4,7 +4,8 @@ const ALLOWED_KEYS = new Set([
   "source_status",
   "ranking_state",
   "refresh_status",
-  "settings"
+  "settings",
+  "x_account_links"
 ]);
 
 function json(data, status = 200) {
