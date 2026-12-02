@@ -1108,6 +1108,7 @@ const server = http.createServer(async (req, res) => {
             : body;
           const $ = cheerio.load(html);
           return { html, $, url: isJina ? originalUrl : (response.url || url),
+            markdown: isJina ? body : null,
             title: $("title").first().text().replace(/\s+/g, " ").trim() };
         } catch (error) {
           errors.push(String(error?.message || error));
@@ -1157,16 +1158,15 @@ const server = http.createServer(async (req, res) => {
         } else if (source.id === "fuzoku_repeat") {
           const valid = /リピートランキング/.test(page.title + " " + bodyText);
           if (!valid) throw new Error("fuzoku_repeat_title_validation_failed");
-          // Names are plain text on the ranking cards; only the attendance
-          // action is linked. Parse each rank/name/age/body tuple from the
-          // card text rather than mistaking "出勤情報を見る" for a cast name.
-          const pattern = /(\d{1,2})\s*位\s*([^\s]+?)\s*\((\d{1,2})\)\s*T(\d{2,3})\s*\/\s*B(\d{2,3})\(([A-Z])\)\s*\/\s*W(\d{2,3})\s*\/\s*H(\d{2,3})/gi;
-          for (const match of bodyText.matchAll(pattern)) {
+          // Jina Reader preserves each ranking card as separate Markdown lines:
+          // rank, cast name/age, body data, then attendance actions.
+          const markdown = page.markdown || "";
+          const pattern = /^\s*\*\s*(\d{1,2})\s*位\s*\r?\n+([^\r\n]+?)\s*\((\d{1,2})\)\s*\r?\n+(T\d{2,3}\s*\/\s*B\d{2,3}\([A-Z]\)\s*\/\s*W\d{2,3}\s*\/\s*H\d{2,3})/gim;
+          for (const match of markdown.matchAll(pattern)) {
             const name = match[2].replace(/[☆★♡♥✦✨「」『』【】]/g, "").trim();
-            if (!name || name.length > 40) continue;
-            records.push({ name, rank: Number(match[1]),
-              age: Number(match[3]),
-              profile: "T" + match[4] + " B" + match[5] + "(" + match[6] + ") W" + match[7] + " H" + match[8],
+            if (!name || name.length > 40 || /出勤情報|出勤TEL|受付終了|口コミ/.test(name)) continue;
+            records.push({ name, rank: Number(match[1]), age: Number(match[3]),
+              profile: match[4].replace(/\s+/g, ""),
               metric: "店舗公式掲載のリピートランキング",
               href: null, context: match[0].slice(0, 220) });
           }
@@ -1375,7 +1375,7 @@ const server = http.createServer(async (req, res) => {
               const name = a.text().replace(/\*/g, "").replace(/\s+/g, " ").trim()
                 .replace(/\s+\(\d{1,2}\)\s*.*$/, "")
                 .replace(/\s+T\d{2,3}.*$/, "").trim();
-              if (!name || name.length > 40 || /口コミ|プロフィール|詳細/.test(name)) return;
+              if (!name || name.length > 40 || /口コミ|プロフィール|詳細|出勤情報を見る|出勤TEL/.test(name) || /^\d+\s*件$/.test(name)) return;
               let node = a, context = "";
               for (let depth = 0; depth < 6 && node.length; depth++, node = node.parent()) {
                 const t = node.text().replace(/\s+/g, " ").trim();
