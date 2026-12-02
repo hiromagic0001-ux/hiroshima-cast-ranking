@@ -1070,9 +1070,19 @@ const server = http.createServer(async (req, res) => {
       .replace(/(?:\s|　)*(?:\d{1,2}歳|T\d{2,3}.*|B\d{2}.*)$/i, "")
       .replace(/[\s　・～〜ー_]/g, "").toLowerCase();
     const fetchPage = async source => {
-      const urls = [source.url, ...(source.fallbackUrls || [])];
+      const urls = [source.url];
+      try {
+        const parsed = new URL(source.url);
+        if (parsed.hostname === "fuzoku.jp") {
+          const pathAndQuery = parsed.pathname + parsed.search;
+          urls.push("https://www.fuzoku.jp" + pathAndQuery);
+          urls.push("https://r.jina.ai/https://fuzoku.jp" + pathAndQuery);
+        }
+      } catch {}
+      urls.push(...(source.fallbackUrls || []));
+      const uniqueUrls = [...new Set(urls)];
       const errors = [];
-      for (const url of urls) {
+      for (const url of uniqueUrls) {
         try {
           const response = await fetch(url, { signal: AbortSignal.timeout(15000), redirect: "follow", headers: {
             "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
@@ -1141,7 +1151,11 @@ const server = http.createServer(async (req, res) => {
           if (!valid) throw new Error("fuzoku_repeat_title_validation_failed");
           $("a[href*='/hiroshimacoco/girl/']").each((_, el) => {
             const a = $(el), href = new URL(a.attr("href"), source.url).href;
-            const name = a.text().replace(/\*/g, "").replace(/\s+/g, " ").trim();
+            const name = a.text().replace(/\*/g, "").replace(/\s+/g, " ").trim()
+              .replace(/^\d{1,2}\s*位\s*/, "")
+              .replace(/\s+\(\d{1,2}\)\s*.*$/, "")
+              .replace(/\s+\d{1,2}歳.*$/, "")
+              .replace(/\s+T\d{2,3}.*$/, "").trim();
             if (!name || name.length > 40 || /口コミ|プロフィール|詳細/.test(name)) return;
             let node = a, context = "";
             for (let depth = 0; depth < 6 && node.length; depth++, node = node.parent()) {
@@ -1353,7 +1367,9 @@ const server = http.createServer(async (req, res) => {
             const $page = rosterPage.$;
             $page("a[href*='/hiroshimacoco/girl/']").each((_, el) => {
               const a = $page(el), href = new URL(a.attr("href"), source.url).href;
-              const name = a.text().replace(/\s+/g, " ").trim();
+              const name = a.text().replace(/\*/g, "").replace(/\s+/g, " ").trim()
+                .replace(/\s+\(\d{1,2}\)\s*.*$/, "")
+                .replace(/\s+T\d{2,3}.*$/, "").trim();
               if (!name || name.length > 40 || /口コミ|プロフィール|詳細/.test(name)) return;
               let node = a, context = "";
               for (let depth = 0; depth < 6 && node.length; depth++, node = node.parent()) {
@@ -1421,6 +1437,16 @@ const server = http.createServer(async (req, res) => {
         matchedBestcastName: bestcastMatch?.name || null, bestcastRank: bestcastMatch?.rank ?? null,
         bestcastCount: bestcastMatch?.count ?? null };
     });
+    const sourceOverlapAudit = {};
+    for (const [leftId, rightId] of [["delicon", "fuzoku_repeat"], ["delicon", "fucolle_casts"], ["fuzoku_repeat", "fucolle_casts"]]) {
+      const left = new Map((sourceById[leftId]?.records || []).map(record => [normalizeName(record.name), record]).filter(([key]) => key));
+      const right = new Map((sourceById[rightId]?.records || []).map(record => [normalizeName(record.name), record]).filter(([key]) => key));
+      const matches = [...left.keys()].filter(key => right.has(key));
+      sourceOverlapAudit[leftId + "_x_" + rightId] = {
+        matchedNames: matches.map(key => left.get(key)?.name || right.get(key)?.name).slice(0, 30),
+        matchCount: matches.length
+      };
+    }
     const cvnkMatchSummary = {
       cvnkRecordCount: cvnkRecords.length,
       cvnkProfilesVerified: cvnkMatchAudit.filter(row => Boolean(row.cvnkGirlId)).length,
@@ -1436,7 +1462,7 @@ const server = http.createServer(async (req, res) => {
     console.info(JSON.stringify({ event: "multi_source_ranking_sources",
       sources: results.map(x => ({ id: x.id, ok: x.ok, fresh: x.fresh ?? null,
         recordCount: x.recordCount, pagesChecked: x.pagesChecked ?? null, error: x.error || null })),
-      cvnkMatchAudit: cvnkMatchSummary }));
+      cvnkMatchAudit: cvnkMatchSummary, sourceOverlapAudit }));
     const candidates = new Map();
     const cleanDisplayName = value => String(value || "").normalize("NFKC")
       .replace(/^[☆★♡♥✦✨\s]*(?:新人|新着|NEW)\s*/i, "")
@@ -1520,7 +1546,7 @@ const server = http.createServer(async (req, res) => {
     const payload = { ok: results.some(x => x.ok), mode: "live-multi-source",
       checkedAt: new Date().toISOString(), sourceStats: results.map(x => ({ id: x.id, label: x.label, ok: x.ok, fresh: x.fresh ?? null, sourceUpdatedAt: x.sourceUpdatedAt || null, recordCount: x.recordCount, advertisedTotal: x.advertisedTotal ?? null, pagesChecked: x.pagesChecked ?? null, error: x.error || null, url: x.url })),
       rankingCount, candidateCount: output.length, ambiguousNameGroups: ambiguousNames,
-      cvnkMatchAudit: cvnkMatchSummary, records: output,
+      cvnkMatchAudit: cvnkMatchSummary, sourceOverlapAudit, records: output,
       scoring: { industry: "deli", minimumSources: 2, weights: { delicon: 30, fuzoku_repeat: 25, panecheck_reviews: 25, fucolle_casts: 20 }, excludedSources: { bestcast: "業種区分を確実に判定できないためデリヘルランキングから除外", cvnk_casts: "おすすめ・口コミ情報は人気順位と比較不能のため発見・照合専用" },        policy: "デリヘルリストの直近7日人気、風俗じゃぱんの店舗内リピート順位、パネマジチェッカーのデリヘル口コミ件数、フーコレの広島デリヘル人気順位を別々の指標として照合。パネマジチェッカーは業種表示がデリヘルのキャストだけを採用し、ソープ・エステ等を除外。各媒体内で百分位換算し、2媒体以上で同一人物を確認できた場合のみ総合点を算出。公開更新日が不明な媒体は不明と表示し、取得失敗や欠測を0件扱いしない。在籍一覧は候補発見・在籍確認専用。" },
       note: "取得できなかった媒体は欠測扱い。0件・未掲載と同一視せず、既存データへの書き込みは行わない。"
     };    if (payload.ok) cachedMultiSourceRanking = { cachedAtMs: Date.now(), payload };
