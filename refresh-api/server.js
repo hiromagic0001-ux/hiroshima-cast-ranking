@@ -2005,13 +2005,15 @@ server.listen(PORT, "0.0.0.0", () => {
       const alternateChecks = await Promise.all([
         "https://cvnk.jp/hiroshima/hiroshima-city/delivery-health",
         "https://nsnn.jp/hiroshima-shi-cup-d/",
-        "https://note.com/it_ishiwatari_69/n/n2fdfee9b7cc4"
+        "https://note.com/it_ishiwatari_69/n/n2fdfee9b7cc4",
+        "https://r.jina.ai/https://fuzoku.jp/hiroshimacoco/girllist/ranking/",
+        "https://r.jina.ai/https://panecheck.com/ranking?area=hiroshima%2Fhiroshima&type=reviews"
       ].map(async url => {
         try {
-          const r = await fetch(url, { signal: AbortSignal.timeout(12000),
-            headers: { "user-agent": "Mozilla/5.0", "accept": "text/html" } });
-          const html = await r.text();
-          return { url, status: r.status, htmlBytes: html.length };
+          const r = await fetch(url, { signal: AbortSignal.timeout(15000),
+            headers: { "user-agent": "Mozilla/5.0", "accept": "text/plain,text/html,*/*" } });
+          const body = await r.text();
+          return { url, status: r.status, htmlBytes: body.length, preview: body.slice(0, 700) };
         } catch (error) { return { url, error: String(error?.message || error) }; }
       }));
       console.info(JSON.stringify({ event: "alternate_public_source_probe", checks: alternateChecks }));
