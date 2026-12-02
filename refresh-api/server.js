@@ -4,7 +4,7 @@ import * as cheerio from "cheerio";
 const PORT = Number(process.env.PORT || 10000);
 const SOURCE_URL = "https://estama.jp/etc/ranking/therapist/3401/";
 const ALLOWED_ORIGIN = "https://hiroshima-cast-portal.onrender.com";
-const ALLOWED_ORIGINS = new Set([ALLOWED_ORIGIN, "https://hiroshima-cast-ranking.onrender.com"]);
+const ALLOWED_ORIGINS = new Set([ALLOWED_ORIGIN, "https://hiroshima-cast-ranking.onrender.com", "https://hiroshima-mens-esthe.onrender.com", "https://hiroshima-soapland.onrender.com"]);
 let lastFetchAt = 0;
 let cachedInspection = null;
 let rankingLinkAuditJob = null;
