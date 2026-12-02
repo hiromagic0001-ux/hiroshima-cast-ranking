@@ -1538,21 +1538,6 @@ const server = http.createServer(async (req, res) => {
       notCrossMatched: cvnkMatchAudit.filter(row => row.matchType === "cvnk_profile_verified_only").length,
       matches: cvnkMatchAudit
     };
-    const identitySignatureAudit = {};
-    for (const [leftId, rightId] of [["delicon", "fuzoku_repeat"], ["delicon", "fucolle_casts"],
-      ["fuzoku_repeat", "fucolle_casts"], ["fucolle_casts", "fuzoku_roster"], ["cvnk_casts", "fucolle_casts"]]) {
-      const left = new Map((sourceById[leftId]?.records || []).map(record => [identitySignature(record.context), record])
-        .filter(([signature]) => signature && signatureCountsBySource[leftId]?.get(signature) === 1));
-      const right = new Map((sourceById[rightId]?.records || []).map(record => [identitySignature(record.context), record])
-        .filter(([signature]) => signature && signatureCountsBySource[rightId]?.get(signature) === 1));
-      const matches = [...left.keys()].filter(signature => right.has(signature));
-      identitySignatureAudit[leftId + "_x_" + rightId] = {
-        matchCount: matches.length,
-        matches: matches.slice(0, 25).map(signature => ({
-          leftName: left.get(signature)?.name, rightName: right.get(signature)?.name, signature
-        }))
-      };
-    }
     // Record source health in logs so live retrieval failures are distinguishable
     // from genuine zero-result sources during production verification.
     console.info(JSON.stringify({ event: "multi_source_ranking_sources",
@@ -1561,7 +1546,7 @@ const server = http.createServer(async (req, res) => {
         { id: "fuzoku_reviews", derivedFrom: "fuzoku_roster", ok: sourceById.fuzoku_reviews.ok,
           recordCount: sourceById.fuzoku_reviews.recordCount,
           sample: sourceById.fuzoku_reviews.records.slice(0, 12).map(r => ({ name: r.name, count: r.reviewCount, context: r.context })) }],
-      cvnkMatchAudit: cvnkMatchSummary, sourceOverlapAudit, identitySignatureAudit,
+      cvnkMatchAudit: cvnkMatchSummary, sourceOverlapAudit,
       sourceNameSamples: Object.fromEntries(["delicon", "fuzoku_repeat", "fuzoku_roster", "fucolle_casts", "miss_heaven_2026"].map(id =>
         [id, (sourceById[id]?.records || []).slice(0, 15).map(record => ({ name: record.name, rank: record.rank ?? null }))])),
       sourceProfileSamples: Object.fromEntries(["delicon", "cvnk_casts", "fucolle_casts"].map(id =>
