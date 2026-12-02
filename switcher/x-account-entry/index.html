@@ -55,7 +55,7 @@
   const data=await res.json();
   if(!res.ok)throw new Error(data.error||("HTTP "+res.status));
   rows=payloadOf(data);serverReady=true;
-  const rowKey=r=>[r.store||"",r.cast||"",String(r.url||"").replace(/\\?.*$/,"").replace(/\\/$/,"").toLowerCase()].join("|").toLowerCase();
+  const rowKey=r=>[r.store||"",r.cast||"",String(r.url||"").replace(/\?.*$/,"").replace(/\/$/,"").toLowerCase()].join("|").toLowerCase();
   const merged=new Map(rows.map(r=>[rowKey(r),r]));
   let added=0;
   // Seed initial accounts only when this dataset has never been created.
