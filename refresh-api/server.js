@@ -497,8 +497,7 @@ const server = http.createServer(async (req, res) => {
     const results = [];
     for (let i = 0; i < targets.length; i += 6) {
       const batch = targets.slice(i, i + 6);
-      results.push(...(await Promise.all(batch.map(async target => {        const profile = await checkPage(target.profile);        const review = target.review ? await checkPage(target.review) : null;        return [{ group: target.group, name: target.name, type: "profile", ...profile },          ...(review ? [{ group: target.group, name: target.name, type: "review", ...review }] : [])];
-      }))).flat());
+      results.push(...(await Promise.all(batch.map(async target => {        const profile = await checkPage(target.profile);        const review = target.review ? await checkPage(target.review) : null;        return [{ group: target.group, name: target.name, type: "profile", ...profile },          ...(review ? [{ group: target.group, name: target.name, type: "review", ...review }] : [])];      }))).flat());
     }
     const groups = ["delihel", "soapland"].map(group => {
       const rows = results.filter(x => x.group === group);
@@ -997,8 +996,7 @@ const server = http.createServer(async (req, res) => {
     }  }
   if (pathname === "/api/casts/alternative-inspect" && req.method === "GET") {
     if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);    const sources = [
-      { id: "bestcastdata", label: "BEST CAST DATA・最高キャスト選出人数", url: "https://bestcastdata.jp/hiroshima/hiroshima-city/" },
-      { id: "fuzoku_repeat", label: "風俗じゃぱん・リピートランキング", url: "https://fuzoku.jp/hiroshimacoco/girllist/ranking/" }
+      { id: "bestcastdata", label: "BEST CAST DATA・最高キャスト選出人数", url: "https://bestcastdata.jp/hiroshima/hiroshima-city/" },      { id: "fuzoku_repeat", label: "風俗じゃぱん・リピートランキング", url: "https://fuzoku.jp/hiroshimacoco/girllist/ranking/" }
     ];
     const results = await Promise.all(sources.map(async source => {
       const controller = new AbortController();
@@ -1222,7 +1220,14 @@ const server = http.createServer(async (req, res) => {
             }
             if (!context) return;
             const rawName = a.text().replace(/\s+/g, " ").trim();
-            const undecorated = rawName.replace(/^[ー―—–-]+|[ー―—–-]+$/g, "").trim();
+            let undecorated = rawName;
+            // CVNK wraps some names with long-vowel marks, but a final ー can
+            // also be part of the real name (e.g. ブルマー). Strip paired wrappers only.
+            if (/^[ー―—–-].+[ー―—–-]$/.test(undecorated)) {
+              undecorated = undecorated.slice(1, -1);
+            } else {
+              undecorated = undecorated.replace(/^[―—–-]+|[―—–-]+$/g, "");
+            }
             const name = undecorated.split(/[〜～~]/)[0].trim()
               .replace(/(?:Platinum|Master)$/i, "").trim();
             if (!name || name.length > 40 || /口コミ|プロフィール|詳細/.test(name)) return;
@@ -1330,9 +1335,11 @@ const server = http.createServer(async (req, res) => {
       const nameMatches = deliconByName.get(identityNameKey(record.name)) || [];
       const idMatch = id ? deliconById.get(id) || null : null;
       const bestcastMatch = id ? bestcastById.get(id) || null : null;
-      return { cvnkName: record.name, cvnkGirlId: id,
-        matchType: idMatch ? "delicon_profile_id" : bestcastMatch ? "bestcast_profile_id_deli_classified_by_cvnk" :
-          nameMatches.length === 1 ? "exact_normalized_name_candidate" : nameMatches.length > 1 ? "ambiguous_name" : "not_found",
+      const crossSourceMatch = idMatch ? "delicon_profile_id" : bestcastMatch ? "bestcast_profile_id_deli_classified_by_cvnk" :
+        nameMatches.length === 1 ? "exact_normalized_name_candidate" : nameMatches.length > 1 ? "ambiguous_name" : "cvnk_profile_verified_only";
+      return { cvnkName: record.name, cvnkGirlId: id, cvnkReviewCount: record.reviewCount ?? null,
+        cvnkAge: record.age ?? null, cvnkProfile: record.profile ?? null,
+        matchType: crossSourceMatch, crossSourceMatched: crossSourceMatch !== "cvnk_profile_verified_only" && crossSourceMatch !== "ambiguous_name",
         matchedDeliconName: idMatch?.name || (nameMatches.length === 1 ? nameMatches[0].name : null),
         matchedDeliconGirlId: cityHeavenGirlId(idMatch?.href || (nameMatches.length === 1 ? nameMatches[0].href : "")),
         matchedBestcastName: bestcastMatch?.name || null, bestcastRank: bestcastMatch?.rank ?? null,
@@ -1340,11 +1347,12 @@ const server = http.createServer(async (req, res) => {
     });
     const cvnkMatchSummary = {
       cvnkRecordCount: cvnkRecords.length,
+      cvnkProfilesVerified: cvnkMatchAudit.filter(row => Boolean(row.cvnkGirlId)).length,
       matchedToDeliconByProfileId: cvnkMatchAudit.filter(row => row.matchType === "delicon_profile_id").length,
       matchedToBestcastByProfileId: cvnkMatchAudit.filter(row => row.matchType === "bestcast_profile_id_deli_classified_by_cvnk").length,
       exactNameCandidates: cvnkMatchAudit.filter(row => row.matchType === "exact_normalized_name_candidate").length,
       ambiguousNames: cvnkMatchAudit.filter(row => row.matchType === "ambiguous_name").length,
-      unmatched: cvnkMatchAudit.filter(row => row.matchType === "not_found").length,
+      notCrossMatched: cvnkMatchAudit.filter(row => row.matchType === "cvnk_profile_verified_only").length,
       matches: cvnkMatchAudit
     };
     // Record source health in logs so live retrieval failures are distinguishable
@@ -1497,8 +1505,7 @@ const server = http.createServer(async (req, res) => {
     } finally { clearTimeout(timer); }
   }
   // One-time, non-destructive import of the existing Hiroshima 278-store candidate database.
-  // The route seeds D1 only when the stores key is absent; it never replaces existing data.
-  // Merge audit metadata from the canonical 278-record source into existing D1 stores.
+  // The route seeds D1 only when the stores key is absent; it never replaces existing data.  // Merge audit metadata from the canonical 278-record source into existing D1 stores.
   // Never replace the roster or business fields; preserve every current store record.
   if (pathname === "/api/storage/sync-duplicate-audit" && req.method === "POST") {
     if (!ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "allowed_app_origin_required" }, origin);
