@@ -1070,15 +1070,17 @@ const server = http.createServer(async (req, res) => {
       .replace(/(?:\s|　)*(?:\d{1,2}歳|T\d{2,3}.*|B\d{2}.*)$/i, "")
       .replace(/[\s　・～〜ー_]/g, "").toLowerCase();
     const fetchPage = async source => {
-      const urls = [source.url];
+      const urls = [];
       try {
         const parsed = new URL(source.url);
         if (parsed.hostname === "fuzoku.jp") {
           const pathAndQuery = parsed.pathname + parsed.search;
-          urls.push("https://www.fuzoku.jp" + pathAndQuery);
+          // Prefer the free text-reader mirror because the origin returns 403
+          // to the Render runtime; retain direct hosts as fallbacks.
           urls.push("https://r.jina.ai/https://fuzoku.jp" + pathAndQuery);
-        }
-      } catch {}
+          urls.push(source.url, "https://www.fuzoku.jp" + pathAndQuery);
+        } else urls.push(source.url);
+      } catch { urls.push(source.url); }
       urls.push(...(source.fallbackUrls || []));
       const uniqueUrls = [...new Set(urls)];
       const errors = [];
