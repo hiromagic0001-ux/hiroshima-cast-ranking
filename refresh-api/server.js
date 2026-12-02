@@ -1379,7 +1379,7 @@ const server = http.createServer(async (req, res) => {
               store: match[3].trim() }))
             .filter(row => row.rank >= 1 && row.rank <= 30 && row.name && row.store);
           const uniqueRows = [...new Map(parsedRows.map(row => [row.rank, row])).values()];
-          if (uniqueRows.length < 25) throw new Error("miss_heaven_rows_validation_failed_" + uniqueRows.length + "_blocks_" + blocks.length + "_samples_" + blocks.filter(line => /位\s*[｜|]/.test(line)).slice(0, 3).join("~"));
+          if (uniqueRows.length < 25) throw new Error("miss_heaven_rows_validation_failed_" + uniqueRows.length + "_body_chars_" + bodyText.length);
           const deliRows = uniqueRows.filter(row => [...deliStores].some(key => normalizeStore(row.store).includes(key)));
           if (deliRows.length < 5) throw new Error("miss_heaven_deli_filter_validation_failed_" + deliRows.length);
           for (const row of deliRows) {
@@ -1495,7 +1495,7 @@ const server = http.createServer(async (req, res) => {
         bestcastCount: bestcastMatch?.count ?? null };
     });
     const sourceOverlapAudit = {};
-    for (const [leftId, rightId] of [["delicon", "fuzoku_repeat"], ["delicon", "fucolle_casts"], ["fuzoku_repeat", "fucolle_casts"], ["fuzoku_repeat", "fuzoku_roster"], ["fucolle_casts", "fuzoku_roster"], ["delicon", "cvnk_casts"], ["fucolle_casts", "cvnk_casts"], ["fuzoku_repeat", "miss_heaven_2026"], ["fucolle_casts", "miss_heaven_2026"], ["cvnk_casts", "miss_heaven_2026"]]) {
+    for (const [leftId, rightId] of [["delicon", "fuzoku_repeat"], ["delicon", "fucolle_casts"], ["fuzoku_repeat", "fucolle_casts"], ["fuzoku_repeat", "fuzoku_roster"], ["fucolle_casts", "fuzoku_roster"], ["delicon", "cvnk_casts"], ["fucolle_casts", "cvnk_casts"], ["delicon", "miss_heaven_2026"], ["fuzoku_repeat", "miss_heaven_2026"], ["fucolle_casts", "miss_heaven_2026"], ["cvnk_casts", "miss_heaven_2026"]]) {
       const left = new Map((sourceById[leftId]?.records || []).map(record => [normalizeName(record.name), record]).filter(([key]) => key));
       const right = new Map((sourceById[rightId]?.records || []).map(record => [normalizeName(record.name), record]).filter(([key]) => key));
       const matches = [...left.keys()].filter(key => right.has(key));
