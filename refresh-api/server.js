@@ -1065,6 +1065,9 @@ const server = http.createServer(async (req, res) => {
     ];
     const normalizeName = value => String(value || "").normalize("NFKC")
       .replace(/\s*\(\d{1,2}\)\s*$/, "")
+      // Parenthesized kana in Japanese cast names is usually a reading,
+      // not part of the display name. Remove it for cross-site identity only.
+      .replace(/[（(][ぁ-ゖァ-ヺー]+[）)]/g, "")
       .replace(/[☆★♡♥✦✨「」『』【】［］()（）]/g, "")
       .replace(/^(?:新人|新着|NEW)\s*/i, "")
       .replace(/(?:\s|　)*(?:\d{1,2}歳|T\d{2,3}.*|B\d{2}.*)$/i, "")
@@ -1426,6 +1429,7 @@ const server = http.createServer(async (req, res) => {
     // Audit CVNK identity overlap against the live Delicon ranking without
     // fuzzy-merging people or allowing CVNK editorial signals into scoring.
     const identityNameKey = value => String(value || "").normalize("NFKC")
+      .replace(/[（(][ぁ-ゖァ-ヺー]+[）)]/g, "")
       .replace(/^[☆★♡♥✦✨\s]*(?:新人|新着|NEW)\s*/i, "")
       .replace(/^[☆★♡♥✦✨\sー―—–-]+|[ー―—–-]+$/g, "")
       .split(/[〜～~]/)[0].replace(/(?:Platinum|Master)$/i, "")
