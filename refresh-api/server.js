@@ -1428,9 +1428,14 @@ const server = http.createServer(async (req, res) => {
                 .replace(/\s+T\d{2,3}.*$/, "").trim();
               if (!name || name.length > 40 || /口コミ|プロフィール|詳細|出勤情報を見る|出勤TEL/.test(name) || /^\d+\s*件$/.test(name)) return;
               let node = a, context = "";
-              for (let depth = 0; depth < 6 && node.length; depth++, node = node.parent()) {
+              // Review badges may sit beside the profile link rather than inside
+              // its immediate card; climb a little further but keep a bounded row.
+              for (let depth = 0; depth < 12 && node.length; depth++, node = node.parent()) {
                 const t = node.text().replace(/\s+/g, " ").trim();
-                if (t.length >= name.length && t.length < 500) { context = t; if (/口コミ/.test(t)) break; }
+                if (t.length >= name.length && t.length < 900) {
+                  context = t;
+                  if (/口コミ\s*[:：]?\s*[0-9,]+\s*件/.test(t)) break;
+                }
               }
               const ageMatch = context.match(/\((\d{1,2})\)/);
               const sizeMatch = context.match(/T\d{2,3}\s*\/\s*B\d{2,3}\([A-Z]\)\s*\/\s*W\d{2,3}\s*\/\s*H\d{2,3}/i);
