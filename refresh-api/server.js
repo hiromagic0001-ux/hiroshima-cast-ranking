@@ -1437,8 +1437,11 @@ const server = http.createServer(async (req, res) => {
               }
             });
             throw new Error("cityheaven_shop_ranking_parser_validation_failed_" + records.length +
-              "|title=" + page.title.slice(0, 160) + "|body=" + bodyText.slice(0, 700) +
-              "|anchors=" + JSON.stringify(anchorSamples));
+              "|shopLinks=" + JSON.stringify($("a[href*='shopid'],a[href*='/hiroshima/']").toArray().slice(-60).map(el => ({
+                href: $(el).attr("href"), text: $(el).text().replace(/\\s+/g, " ").trim().slice(0, 90)
+              }))) +
+              "|scripts=" + JSON.stringify($("script").toArray().map(el => $(el).html() || "")
+                .filter(raw => /shop-ranking|TOP20|人気店|shopid|A340101/i.test(raw)).slice(0, 6).map(raw => raw.slice(0, 1400))));
           }
           sourceFresh = null;
         } else if (source.id === "nsnn_deli_discovery") {
