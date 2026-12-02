@@ -497,8 +497,7 @@ const server = http.createServer(async (req, res) => {
     const results = [];
     for (let i = 0; i < targets.length; i += 6) {
       const batch = targets.slice(i, i + 6);
-      results.push(...(await Promise.all(batch.map(async target => {
-        const profile = await checkPage(target.profile);
+      results.push(...(await Promise.all(batch.map(async target => {        const profile = await checkPage(target.profile);
         const review = target.review ? await checkPage(target.review) : null;
         return [{ group: target.group, name: target.name, type: "profile", ...profile },
           ...(review ? [{ group: target.group, name: target.name, type: "review", ...review }] : [])];
@@ -997,8 +996,7 @@ const server = http.createServer(async (req, res) => {
       }, origin);
     } catch (error) {
       return send(res, 502, { ok: false, error: "store_ranking_refresh_failed",
-        detail: String(error?.message || error),
-        note: "保存前の取得・検証に失敗した場合、既存のランキングデータは変更しません。" }, origin);
+        detail: String(error?.message || error),        note: "保存前の取得・検証に失敗した場合、既存のランキングデータは変更しません。" }, origin);
     }
   }
 
@@ -1074,7 +1072,8 @@ const server = http.createServer(async (req, res) => {
       { id: "fuzoku_repeat", label: "風俗じゃぱん・リピート順位", url: "https://fuzoku.jp/hiroshimacoco/girllist/ranking/" },
       { id: "bestcast", label: "BEST CAST DATA・最高キャスト選出人数", url: "https://bestcastdata.jp/hiroshima/hiroshima-city/" },
       { id: "fuzoku_roster", label: "風俗じゃぱん・現行在籍一覧", url: "https://fuzoku.jp/hiroshimacoco/girllist/" },
-      { id: "panecheck_reviews", label: "パネマジチェッカー・デリヘル口コミ数", url: "https://panecheck.com/ranking?area=hiroshima%2Fhiroshima&type=reviews" }
+      { id: "panecheck_reviews", label: "パネマジチェッカー・デリヘル口コミ数", url: "https://panecheck.com/ranking?area=hiroshima%2Fhiroshima&type=reviews" },
+      { id: "cvnk_casts", label: "CVNK・広島市デリヘルキャスト比較（発見・照合専用）", url: "https://cvnk.jp/hiroshima/hiroshima-city/delivery-health" }
     ];
     const normalizeName = value => String(value || "").normalize("NFKC")
       .replace(/\s*\(\d{1,2}\)\s*$/, "")
@@ -1209,6 +1208,42 @@ const server = http.createServer(async (req, res) => {
           records.forEach((record, index) => { record.rank = index + 1; });
           if (records.length < 3) throw new Error("panecheck_reviews_parser_validation_failed_" + records.length);
           sourceFresh = null;
+        } else if (source.id === "cvnk_casts") {
+          // CVNK's area page is Deli-only. Discovery and identity clues only;
+          // its editorial recommendations are not used as a popularity score.
+          const seen = new Set();
+          $("a[href*='girlid-']").each((_, el) => {
+            const a = $(el);
+            let absolute;
+            try { absolute = new URL(a.attr("href") || "", source.url); } catch { return; }
+            if (absolute.protocol !== "https:" || !/cityheaven\.net$/.test(absolute.hostname) ||
+                !/girlid-\d+/.test(absolute.pathname) || seen.has(absolute.href)) return;
+            let node = a, context = "";
+            for (let depth = 0; depth < 8 && node.length; depth++, node = node.parent()) {
+              const candidate = node.text().replace(/\s+/g, " ").trim();
+              if (candidate.length >= 10 && candidate.length <= 1200 &&
+                  /デリヘル/.test(candidate) && /口コミ\s*[:：]?\s*[0-9,]+件/.test(candidate)) {
+                context = candidate; break;
+              }
+            }
+            if (!context) return;
+            const rawName = a.text().replace(/\s+/g, " ").trim();
+            const name = rawName.replace(/^[☆★♡♥✦✨\s]+/, "")
+              .replace(/(?:\s|　)*(?:\d{1,2}歳|T\d{2,3}.*)$/i, "").trim();
+            if (!name || name.length > 40 || /口コミ|プロフィール|詳細/.test(name)) return;
+            const ageMatch = context.match(/(?:^|\s)(\d{1,2})歳/);
+            const bodyMatch = context.match(/T\d{2,3}\s*[･・/]\s*\d{2,3}\([A-Z]\)[･・/]\s*\d{2,3}[･・/]\s*\d{2,3}/i);
+            const reviewMatch = context.match(/口コミ\s*[:：]?\s*([0-9,]+)件/);
+            seen.add(absolute.href);
+            records.push({ name, href: absolute.href, rank: null,
+              age: ageMatch ? Number(ageMatch[1]) : null,
+              profile: bodyMatch ? bodyMatch[0] : null,
+              reviewCount: reviewMatch ? Number(reviewMatch[1].replace(/,/g, "")) : null,
+              metric: "キャスト発見・口コミ件数（順位評価には不使用）",
+              context: context.slice(0, 300) });
+          });
+          if (records.length < 3) throw new Error("cvnk_cast_parser_validation_failed_" + records.length);
+          sourceFresh = null;
         } else if (source.id === "fuzoku_roster") {
           const valid = /在籍一覧/.test(page.title + " " + bodyText);
           if (!valid) throw new Error("fuzoku_roster_title_validation_failed");
@@ -1327,6 +1362,8 @@ const server = http.createServer(async (req, res) => {
       }
     }
     for (const record of sourceById.fuzoku_roster?.records || []) add(record, "fuzoku_roster");
+    // CVNK is for cast discovery and identity cross-checking only.
+    for (const record of sourceById.cvnk_casts?.records || []) add(record, "cvnk_casts");
     // This endpoint serves the Deli-only page. BEST CAST DATA is city-wide and
     // does not reliably expose an industry classification, so it must not add
     // esthe/soap casts to this list or influence the Deli score.
@@ -1350,15 +1387,17 @@ const server = http.createServer(async (req, res) => {
       const score = scores.length >= 2 && totalWeight > 0
         ? Math.round(scores.reduce((sum, x) => sum + x.points * (rankingSources.find(s => s.id === x.sourceId).weight), 0) / totalWeight)
         : null;
+      const discoverySources = Object.keys(item.sources).filter(id => id === "cvnk_casts" || id === "fuzoku_roster");
       output.push({ ...item, industry: "deli", score, sourceCount: scores.length, sourceScores: scores,
-        status: score === null ? (item.roster ? "在籍確認・評価中" : "複数サイト照合待ち") : "複数サイト確認済み" });
+        discoverySources, discoveryCount: discoverySources.length,
+        status: score === null ? (item.roster ? "在籍確認・評価中" : discoverySources.length ? "比較情報あり・複数媒体照合待ち" : "複数サイト照合待ち") : "複数サイト確認済み" });
     }
     output.sort((a,b) => (b.score ?? -1) - (a.score ?? -1) || b.sourceCount - a.sourceCount || a.name.localeCompare(b.name, "ja"));
     const rankingCount = output.filter(x => x.score !== null).length;
     const payload = { ok: results.some(x => x.ok), mode: "live-multi-source",
       checkedAt: new Date().toISOString(), sourceStats: results.map(x => ({ id: x.id, label: x.label, ok: x.ok, fresh: x.fresh ?? null, sourceUpdatedAt: x.sourceUpdatedAt || null, recordCount: x.recordCount, advertisedTotal: x.advertisedTotal ?? null, pagesChecked: x.pagesChecked ?? null, error: x.error || null, url: x.url })),
       rankingCount, candidateCount: output.length, ambiguousNameGroups: ambiguousNames, records: output,
-      scoring: { industry: "deli", minimumSources: 2, weights: { delicon: 40, fuzoku_repeat: 30, panecheck_reviews: 30 }, excludedSources: { bestcast: "業種区分を確実に判定できないためデリヘルランキングから除外" },
+      scoring: { industry: "deli", minimumSources: 2, weights: { delicon: 40, fuzoku_repeat: 30, panecheck_reviews: 30 }, excludedSources: { bestcast: "業種区分を確実に判定できないためデリヘルランキングから除外", cvnk_casts: "おすすめ・口コミ情報は人気順位と比較不能のため発見・照合専用" },
         policy: "デリヘルリストの直近7日人気、風俗じゃぱんの店舗内リピート順位、パネマジチェッカーのデリヘル口コミ件数を別々の指標として照合。パネマジチェッカーは業種表示がデリヘルのキャストだけを採用し、ソープ・エステ等を除外。各媒体内で百分位換算し、2媒体以上で同一人物を確認できた場合のみ総合点を算出。公開更新日が不明な媒体は不明と表示し、取得失敗や欠測を0件扱いしない。在籍一覧は候補発見・在籍確認専用。" },
       note: "取得できなかった媒体は欠測扱い。0件・未掲載と同一視せず、既存データへの書き込みは行わない。"
     };
@@ -1497,8 +1536,7 @@ const server = http.createServer(async (req, res) => {
         note: "278件の店舗レコードと既存の店舗情報は保持し、個別確認・一括確認・重複照合などの監査メモだけを同期しました。"
       }, origin);
     } catch (error) {
-      return send(res, 502, { ok: false, error: "audit_sync_failed", detail: String(error?.message || error) }, origin);
-    }
+      return send(res, 502, { ok: false, error: "audit_sync_failed", detail: String(error?.message || error) }, origin);    }
   }
   if (pathname === "/api/storage/import-initial-stores" && req.method === "GET") {
     if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);
