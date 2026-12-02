@@ -497,8 +497,7 @@ const server = http.createServer(async (req, res) => {
     const results = [];
     for (let i = 0; i < targets.length; i += 6) {
       const batch = targets.slice(i, i + 6);
-      results.push(...(await Promise.all(batch.map(async target => {        const profile = await checkPage(target.profile);
-        const review = target.review ? await checkPage(target.review) : null;
+      results.push(...(await Promise.all(batch.map(async target => {        const profile = await checkPage(target.profile);        const review = target.review ? await checkPage(target.review) : null;
         return [{ group: target.group, name: target.name, type: "profile", ...profile },
           ...(review ? [{ group: target.group, name: target.name, type: "review", ...review }] : [])];
       }))).flat());
@@ -997,8 +996,7 @@ const server = http.createServer(async (req, res) => {
     } catch (error) {
       return send(res, 502, { ok: false, error: "store_ranking_refresh_failed",
         detail: String(error?.message || error),        note: "保存前の取得・検証に失敗した場合、既存のランキングデータは変更しません。" }, origin);
-    }
-  }
+    }  }
 
   if (pathname === "/api/casts/alternative-inspect" && req.method === "GET") {
     if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);
@@ -1310,11 +1308,45 @@ const server = http.createServer(async (req, res) => {
       }
     }));
     const sourceById = Object.fromEntries(results.map(x => [x.id, x]));
+    // Audit CVNK identity overlap against the live Delicon ranking without
+    // fuzzy-merging people or allowing CVNK editorial signals into scoring.
+    const identityNameKey = value => String(value || "").normalize("NFKC")
+      .replace(/^[☆★♡♥✦✨\\s]*(?:新人|新着|NEW)\\s*/i, "")
+      .replace(/^[☆★♡♥✦✨\\s]+/, "").replace(/[\\s　・･]/g, "").toLowerCase();
+    const cityHeavenGirlId = value => String(value || "").match(/girlid[-=](\\d+)/i)?.[1] || null;
+    const deliconRecords = sourceById.delicon?.records || [];
+    const cvnkRecords = sourceById.cvnk_casts?.records || [];
+    const deliconById = new Map(deliconRecords.map(record => [cityHeavenGirlId(record.href), record]).filter(([id]) => id));
+    const deliconByName = new Map();
+    for (const record of deliconRecords) {
+      const key = identityNameKey(record.name);
+      if (!key) continue;
+      if (!deliconByName.has(key)) deliconByName.set(key, []);
+      deliconByName.get(key).push(record);
+    }
+    const cvnkMatchAudit = cvnkRecords.map(record => {
+      const id = cityHeavenGirlId(record.href);
+      const nameMatches = deliconByName.get(identityNameKey(record.name)) || [];
+      const idMatch = id ? deliconById.get(id) || null : null;
+      return { cvnkName: record.name, cvnkGirlId: id,
+        matchType: idMatch ? "cityheaven_girlid" : nameMatches.length === 1 ? "exact_normalized_name_candidate" : nameMatches.length > 1 ? "ambiguous_name" : "not_found",
+        matchedDeliconName: idMatch?.name || (nameMatches.length === 1 ? nameMatches[0].name : null),
+        matchedDeliconGirlId: cityHeavenGirlId(idMatch?.href || (nameMatches.length === 1 ? nameMatches[0].href : "")) };
+    });
+    const cvnkMatchSummary = {
+      cvnkRecordCount: cvnkRecords.length,
+      matchedByProfileId: cvnkMatchAudit.filter(row => row.matchType === "cityheaven_girlid").length,
+      exactNameCandidates: cvnkMatchAudit.filter(row => row.matchType === "exact_normalized_name_candidate").length,
+      ambiguousNames: cvnkMatchAudit.filter(row => row.matchType === "ambiguous_name").length,
+      unmatched: cvnkMatchAudit.filter(row => row.matchType === "not_found").length,
+      matches: cvnkMatchAudit
+    };
     // Record source health in logs so live retrieval failures are distinguishable
     // from genuine zero-result sources during production verification.
     console.info(JSON.stringify({ event: "multi_source_ranking_sources",
       sources: results.map(x => ({ id: x.id, ok: x.ok, fresh: x.fresh ?? null,
-        recordCount: x.recordCount, pagesChecked: x.pagesChecked ?? null, error: x.error || null })) }));
+        recordCount: x.recordCount, pagesChecked: x.pagesChecked ?? null, error: x.error || null })),
+      cvnkMatchAudit: cvnkMatchSummary }));
     const candidates = new Map();
     const cleanDisplayName = value => String(value || "").normalize("NFKC")
       .replace(/^[☆★♡♥✦✨\s]*(?:新人|新着|NEW)\s*/i, "")
@@ -1396,7 +1428,8 @@ const server = http.createServer(async (req, res) => {
     const rankingCount = output.filter(x => x.score !== null).length;
     const payload = { ok: results.some(x => x.ok), mode: "live-multi-source",
       checkedAt: new Date().toISOString(), sourceStats: results.map(x => ({ id: x.id, label: x.label, ok: x.ok, fresh: x.fresh ?? null, sourceUpdatedAt: x.sourceUpdatedAt || null, recordCount: x.recordCount, advertisedTotal: x.advertisedTotal ?? null, pagesChecked: x.pagesChecked ?? null, error: x.error || null, url: x.url })),
-      rankingCount, candidateCount: output.length, ambiguousNameGroups: ambiguousNames, records: output,
+      rankingCount, candidateCount: output.length, ambiguousNameGroups: ambiguousNames,
+      cvnkMatchAudit: cvnkMatchSummary, records: output,
       scoring: { industry: "deli", minimumSources: 2, weights: { delicon: 40, fuzoku_repeat: 30, panecheck_reviews: 30 }, excludedSources: { bestcast: "業種区分を確実に判定できないためデリヘルランキングから除外", cvnk_casts: "おすすめ・口コミ情報は人気順位と比較不能のため発見・照合専用" },
         policy: "デリヘルリストの直近7日人気、風俗じゃぱんの店舗内リピート順位、パネマジチェッカーのデリヘル口コミ件数を別々の指標として照合。パネマジチェッカーは業種表示がデリヘルのキャストだけを採用し、ソープ・エステ等を除外。各媒体内で百分位換算し、2媒体以上で同一人物を確認できた場合のみ総合点を算出。公開更新日が不明な媒体は不明と表示し、取得失敗や欠測を0件扱いしない。在籍一覧は候補発見・在籍確認専用。" },
       note: "取得できなかった媒体は欠測扱い。0件・未掲載と同一視せず、既存データへの書き込みは行わない。"
@@ -1497,8 +1530,7 @@ const server = http.createServer(async (req, res) => {
       let updatedRecords = 0;
       let fieldsSynced = 0;
       const nextRecords = current.records.map(record => {
-        const sourceRecord = source.records.find(item => item.name === record.name);
-        if (!sourceRecord) return record;
+        const sourceRecord = source.records.find(item => item.name === record.name);        if (!sourceRecord) return record;
         const merged = { ...record };
         let changed = false;
         for (const field of auditFields) {
