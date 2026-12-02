@@ -8,6 +8,7 @@ const ALLOWED_ORIGINS = new Set([ALLOWED_ORIGIN, "https://hiroshima-cast-ranking
 let lastFetchAt = 0;
 let cachedInspection = null;
 let rankingLinkAuditJob = null;
+let cachedMultiSourceRanking = null;
 
 function send(res, status, body, origin) {
   res.writeHead(status, {
@@ -1065,6 +1066,9 @@ const server = http.createServer(async (req, res) => {
   // only for a composite score when a cast is confirmed by at least two ranking sources.
   if (pathname === "/api/casts/multi-source-ranking" && req.method === "GET") {
     if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);
+    if (cachedMultiSourceRanking && Date.now() - cachedMultiSourceRanking.cachedAtMs < 15 * 60 * 1000) {
+      return send(res, 200, { ...cachedMultiSourceRanking.payload, cached: true }, origin);
+    }
     const sources = [
       { id: "delicon", label: "デリヘルリスト・直近7日人気", url: "https://delicon.jp/hiroshima-city/ranking/" },
       { id: "fuzoku_repeat", label: "風俗じゃぱん・リピート順位", url: "https://fuzoku.jp/hiroshimacoco/girllist/ranking/" },
@@ -1225,13 +1229,15 @@ const server = http.createServer(async (req, res) => {
     }
     output.sort((a,b) => (b.score ?? -1) - (a.score ?? -1) || b.sourceCount - a.sourceCount || a.name.localeCompare(b.name, "ja"));
     const rankingCount = output.filter(x => x.score !== null).length;
-    return send(res, 200, { ok: results.some(x => x.ok), mode: "live-multi-source",
+    const payload = { ok: results.some(x => x.ok), mode: "live-multi-source",
       checkedAt: new Date().toISOString(), sourceStats: results.map(x => ({ id: x.id, label: x.label, ok: x.ok, recordCount: x.recordCount, error: x.error || null, url: x.url })),
       rankingCount, candidateCount: output.length, records: output,
       scoring: { minimumSources: 2, weights: { delicon: 40, fuzoku_repeat: 30, bestcast: 30 },
         policy: "各サイトの順位を各サイト内の掲載人数で百分位換算。2媒体以上で同一人物を照合できた場合だけ総合点を算出。在籍一覧は候補発見と在籍確認に使い、人気点には加算しない。媒体ごとの指標は個別表示。掲載プランの影響がある媒体はその旨を明示。" },
       note: "取得できなかった媒体は欠測扱い。0件・未掲載と同一視せず、既存データへの書き込みは行わない。"
-    }, origin);
+    };
+    if (payload.ok) cachedMultiSourceRanking = { cachedAtMs: Date.now(), payload };
+    return send(res, payload.ok ? 200 : 502, payload, origin);
   }
 
   if (pathname === "/api/fuzoku/list-inspect" && req.method === "GET") {
