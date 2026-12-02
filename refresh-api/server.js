@@ -1772,6 +1772,7 @@ const server = http.createServer(async (req, res) => {
       // Store-level rankings are exposed independently; never merged into cast scores.
       storeRankingSources: results.filter(x => x.id === "cityheaven_shop_ranking").map(x => ({
         id: x.id, label: x.label, url: x.url, ok: x.ok, recordCount: x.recordCount,
+        diagnostics: x.diagnostics || null,
         records: (x.records || []).map(r => ({ name: r.name, rank: r.rank, href: r.href,
           reviewCount: r.reviewCount ?? null, metric: r.metric }))
       })),
@@ -2281,6 +2282,8 @@ server.listen(PORT, "0.0.0.0", () => {
         httpStatus: response.status, ok: payload.ok, candidateCount: payload.candidateCount,
         rankingCount: payload.rankingCount, ambiguousNameGroups: payload.ambiguousNameGroups,
         sourceStats: payload.sourceStats,
+        cityheavenShopLinkAudit: payload.storeRankingSources?.find(x => x.id === "cityheaven_shop_ranking")?.diagnostics || null,
+        cityheavenShopSamples: payload.storeRankingSources?.find(x => x.id === "cityheaven_shop_ranking")?.records || [],
         sample: (payload.records || []).slice(0, 5).map(x => ({
           name: x.name, score: x.score, sourceCount: x.sourceCount,
           age: x.age, body: x.body, status: x.status
