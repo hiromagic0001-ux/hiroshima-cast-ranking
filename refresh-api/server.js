@@ -1452,8 +1452,11 @@ const server = http.createServer(async (req, res) => {
           // This city/industry page is a Deli-only directory, not a popularity
           // ranking. Use its explicit cast profile links only for discovery and
           // identity checks; never assign ranks or scoring points from it.
-          const valid = /広島・流川のデリヘル/.test(page.title + " " + bodyText) &&
-            /デリヘル\s*\d+店|デリヘル本日出勤/.test(bodyText);
+          // The directory's heading/count wording changes as its page is refreshed.
+          // Keep the source constrained to Hiroshima + Deli, then validate the
+          // actual cast-profile links below rather than requiring one exact phrase.
+          const valid = /広島|流川/.test(page.title + " " + bodyText) &&
+            /デリヘル/.test(page.title + " " + bodyText);
           if (!valid) throw new Error("nsnn_deli_page_validation_failed");
           const seen = new Set();
           $("a[href*='/cast/']").each((_, el) => {
@@ -1501,18 +1504,33 @@ const server = http.createServer(async (req, res) => {
             if (pageUrls.size >= requiredPages) break;
             try { pageUrls.add(new URL("page" + pageNo + "/", source.url).href); } catch {}
           }
-          const extraPages = [...pageUrls].slice(1, requiredPages);
-          const rosterPages = [page, ...(await Promise.all(extraPages.map(async url => {
+          // Fuzoku Japan uses /girllist/page2/ etc. Do not rely only on
+          // visible pagination labels: some page templates render them without
+          // a numeric anchor label.
+          for (let pageNo = 2; pageNo <= requiredPages; pageNo++) {
+            const url = new URL("page" + pageNo + "/", source.url).href;
+            pageUrls.add(url);
+          }
+          const rosterUrls = [...pageUrls].slice(0, requiredPages);
+          const rosterPages = [page];
+          for (const url of rosterUrls) {
+            if (url === source.url) continue;
             const p = await fetchPage({ ...source, url });
             const text = p.$("body").text().replace(/\s+/g, " ").trim();
-            if (!/在籍一覧/.test(p.title + " " + text)) throw new Error("fuzoku_roster_page_validation_failed");
-            return p;
-          })))];
+            if (!/在籍一覧/.test(p.title + " " + text)) throw new Error("fuzoku_roster_page_validation_failed_" + url);
+            rosterPages.push(p);
+          }
           pagesChecked = rosterPages.length;
+          const pageRecordCounts = [];
           for (const rosterPage of rosterPages) {
             const $page = rosterPage.$;
-            $page("a[href*='/hiroshimacoco/girl/']").each((_, el) => {
-              const a = $page(el), href = new URL(a.attr("href"), source.url).href;
+            const beforePageCount = records.length;
+            $page("a[href]").each((_, el) => {
+              const a = $page(el), rawHref = a.attr("href") || "";
+              if (!/\/hiroshimacoco\/girl\/\d+\/?(?:[?#].*)?$/.test(rawHref)) return;
+              let href;
+              try { href = new URL(rawHref, rosterPage.url || source.url).href; } catch { return; }
+              if (new URL(href).hostname !== "fuzoku.jp") return;
               const name = a.text().replace(/\*/g, "").replace(/\s+/g, " ").trim()
                 .replace(/\s+\(\d{1,2}\)\s*.*$/, "")
                 .replace(/\s+T\d{2,3}.*$/, "").trim();
@@ -1535,7 +1553,9 @@ const server = http.createServer(async (req, res) => {
                 reviewCount: reviewMatch ? Number(reviewMatch[1].replace(/,/g, "")) : null,
                 active: !/受付終了/.test(context), metric: "在籍確認・口コミ件数", context: context.slice(0, 220) });
             });
+            pageRecordCounts.push({ url: rosterPage.url || source.url, records: records.length - beforePageCount });
           }
+          console.info(JSON.stringify({ event: "fuzoku_roster_page_audit", advertisedTotal, pagesChecked, pageRecordCounts }));
           const unique = [...new Map(records.map(x => [x.href, x])).values()];
           records.length = 0; records.push(...unique);
           if (records.length < Math.max(100, advertisedTotal ? Math.ceil(advertisedTotal * 0.85) : 100))
