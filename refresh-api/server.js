@@ -1175,26 +1175,46 @@ const server = http.createServer(async (req, res) => {
         } else if (source.id === "fuzoku_roster") {
           const valid = /在籍一覧/.test(page.title + " " + bodyText);
           if (!valid) throw new Error("fuzoku_roster_title_validation_failed");
-          $("a[href*='/hiroshimacoco/girl/']").each((_, el) => {
-            const a = $(el), href = new URL(a.attr("href"), source.url).href;
-            const name = a.text().replace(/\s+/g, " ").trim();
-            if (!name || name.length > 40 || /口コミ|プロフィール|詳細/.test(name)) return;
-            let node = a, context = "";
-            for (let depth = 0; depth < 6 && node.length; depth++, node = node.parent()) {
-              const t = node.text().replace(/\s+/g, " ").trim();
-              if (t.length >= name.length && t.length < 500) { context = t; if (/口コミ/.test(t)) break; }
-            }
-            const ageMatch = context.match(/\((\d{1,2})\)/);
-            const sizeMatch = context.match(/T\d{2,3}\s*\/\s*B\d{2,3}\([A-Z]\)\s*\/\s*W\d{2,3}\s*\/\s*H\d{2,3}/i);
-            const reviewMatch = context.match(/口コミ\s*[:：]?\s*([0-9,]+)\s*件/);
-            records.push({ name, href, age: ageMatch ? Number(ageMatch[1]) : null,
-              profile: sizeMatch ? sizeMatch[0] : null,
-              reviewCount: reviewMatch ? Number(reviewMatch[1].replace(/,/g, "")) : null,
-              active: !/受付終了/.test(context), metric: "在籍確認・口コミ件数", context: context.slice(0, 220) });
+          // Follow the directory's own pagination links; the source advertises 193 active members, 50 per page.
+          const pageUrls = new Set([source.url]);
+          $("a[href]").each((_, el) => {
+            const a = $(el), label = a.text().replace(/\s+/g, " ").trim();
+            if (!/^(?:2|3|4|次のページ>?|次へ>?|›|»)$/.test(label)) return;
+            try {
+              const url = new URL(a.attr("href"), source.url);
+              if (url.hostname === new URL(source.url).hostname && url.pathname.includes("/hiroshimacoco/girllist")) pageUrls.add(url.href);
+            } catch {}
           });
+          const extraPages = [...pageUrls].slice(1, 4);
+          const rosterPages = [page, ...(await Promise.all(extraPages.map(async url => {
+            const p = await fetchPage({ ...source, url });
+            const text = p.$("body").text().replace(/\s+/g, " ").trim();
+            if (!/在籍一覧/.test(p.title + " " + text)) throw new Error("fuzoku_roster_page_validation_failed");
+            return p;
+          })))];
+          for (const rosterPage of rosterPages) {
+            const $page = rosterPage.$;
+            $page("a[href*='/hiroshimacoco/girl/']").each((_, el) => {
+              const a = $page(el), href = new URL(a.attr("href"), source.url).href;
+              const name = a.text().replace(/\s+/g, " ").trim();
+              if (!name || name.length > 40 || /口コミ|プロフィール|詳細/.test(name)) return;
+              let node = a, context = "";
+              for (let depth = 0; depth < 6 && node.length; depth++, node = node.parent()) {
+                const t = node.text().replace(/\s+/g, " ").trim();
+                if (t.length >= name.length && t.length < 500) { context = t; if (/口コミ/.test(t)) break; }
+              }
+              const ageMatch = context.match(/\((\d{1,2})\)/);
+              const sizeMatch = context.match(/T\d{2,3}\s*\/\s*B\d{2,3}\([A-Z]\)\s*\/\s*W\d{2,3}\s*\/\s*H\d{2,3}/i);
+              const reviewMatch = context.match(/口コミ\s*[:：]?\s*([0-9,]+)\s*件/);
+              records.push({ name, href, age: ageMatch ? Number(ageMatch[1]) : null,
+                profile: sizeMatch ? sizeMatch[0] : null,
+                reviewCount: reviewMatch ? Number(reviewMatch[1].replace(/,/g, "")) : null,
+                active: !/受付終了/.test(context), metric: "在籍確認・口コミ件数", context: context.slice(0, 220) });
+            });
+          }
           const unique = [...new Map(records.map(x => [x.href, x])).values()];
-          records.length = 0; records.push(...unique.slice(0, 60));
-          if (records.length < 20) throw new Error("fuzoku_roster_parser_validation_failed");
+          records.length = 0; records.push(...unique);
+          if (records.length < 100) throw new Error("fuzoku_roster_pagination_validation_failed_" + records.length);
         }
         return { id: source.id, label: source.label, url: source.url, ok: true, fresh: sourceFresh,
           sourceUpdatedAt, title: page.title, retrievedAt: new Date().toISOString(), recordCount: records.length, records };
@@ -1248,7 +1268,7 @@ const server = http.createServer(async (req, res) => {
       checkedAt: new Date().toISOString(), sourceStats: results.map(x => ({ id: x.id, label: x.label, ok: x.ok, fresh: x.fresh ?? null, sourceUpdatedAt: x.sourceUpdatedAt || null, recordCount: x.recordCount, error: x.error || null, url: x.url })),
       rankingCount, candidateCount: output.length, records: output,
       scoring: { minimumSources: 2, weights: { delicon: 40, fuzoku_repeat: 30, bestcast: 30 },
-        policy: "各サイトの順位を各サイト内の掲載人数で百分位換算。2媒体以上で同一人物を照合できた場合だけ総合点を算出。更新日が古い媒体は総合点から除外。在籍一覧は候補発見と在籍確認に使い、人気点には加算しない。媒体ごとの指標は個別表示。掲載プランの影響がある媒体はその旨を明示。" },
+        policy: "各サイトの順位を各サイト内の掲載人数で百分位換算。2媒体以上で同一人物を照合できた場合だけ総合点を算出。更新日が古い媒体は総合点から除外。在籍一覧は全ページ巡回で候補発見と在籍確認に使い、人気点には加算しない。媒体ごとの指標は個別表示。掲載プランの影響がある媒体はその旨を明示。" },
       note: "取得できなかった媒体は欠測扱い。0件・未掲載と同一視せず、既存データへの書き込みは行わない。"
     };
     if (payload.ok) cachedMultiSourceRanking = { cachedAtMs: Date.now(), payload };
