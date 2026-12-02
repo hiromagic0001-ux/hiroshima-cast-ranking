@@ -1458,6 +1458,25 @@ const server = http.createServer(async (req, res) => {
       }
     }));
     const sourceById = Object.fromEntries(results.map(x => [x.id, x]));
+    // Derive a separate review-volume metric from explicit review counts on the
+    // current Deli roster. This is not an additional publisher; the scoring gate
+    // below counts Fuzoku Japan as one publisher even when repeat + reviews both exist.
+    const fuzokuReviewRows = (sourceById.fuzoku_roster?.records || [])
+      .filter(record => Number.isFinite(record.reviewCount) && record.reviewCount > 0)
+      .sort((a, b) => b.reviewCount - a.reviewCount);
+    sourceById.fuzoku_reviews = {
+      id: "fuzoku_reviews", label: "風俗じゃぱん・キャスト別口コミ件数",
+      url: "https://fuzoku.jp/hiroshimacoco/girllist/",
+      ok: Boolean(sourceById.fuzoku_roster?.ok) && fuzokuReviewRows.length >= 5,
+      fresh: sourceById.fuzoku_roster?.fresh ?? null,
+      sourceUpdatedAt: sourceById.fuzoku_roster?.sourceUpdatedAt ?? null,
+      recordCount: fuzokuReviewRows.length,
+      records: fuzokuReviewRows.map((record, index) => ({
+        ...record, rank: index + 1, scorePopulation: fuzokuReviewRows.length,
+        count: record.reviewCount, metric: "風俗じゃぱん在籍一覧に表示されたキャスト別口コミ件数",
+        context: String(record.context || "") + " 口コミ " + record.reviewCount + "件"
+      }))
+    };
     // Audit CVNK identity overlap against the live Delicon ranking without
     // fuzzy-merging people or allowing CVNK editorial signals into scoring.
     const identityNameKey = value => String(value || "").normalize("NFKC")
@@ -1541,7 +1560,7 @@ const server = http.createServer(async (req, res) => {
         reviewCount: reviewMatch ? Number(reviewMatch[1].replace(/,/g, "")) : null
       };
     };
-    const rankingSourceIds = ["delicon", "fuzoku_repeat", "panecheck_reviews", "fucolle_casts", "cvnk_casts", "miss_heaven_2026"];
+    const rankingSourceIds = ["delicon", "fuzoku_repeat", "fuzoku_reviews", "panecheck_reviews", "fucolle_casts", "cvnk_casts", "miss_heaven_2026"];
     // Conservative cross-site identity signature: exact age + bust/cup + waist + hip.
     // Height is intentionally excluded because some sources omit or round it.
     const identitySignature = context => {
@@ -1611,16 +1630,18 @@ const server = http.createServer(async (req, res) => {
     for (const record of sourceById.fuzoku_roster?.records || []) add(record, "fuzoku_roster");
     // CVNK is for cast discovery and identity cross-checking only.
     for (const record of sourceById.cvnk_casts?.records || []) add(record, "cvnk_casts");
+    for (const record of sourceById.fuzoku_reviews?.records || []) add(record, "fuzoku_reviews");
     // This endpoint serves the Deli-only page. BEST CAST DATA is city-wide and
     // does not reliably expose an industry classification, so it must not add
     // esthe/soap casts to this list or influence the Deli score.
     const rankingSources = [
-      { id: "delicon", weight: 0.248 },
-      { id: "fuzoku_repeat", weight: 0.212 },
-      { id: "panecheck_reviews", weight: 0.202 },
-      { id: "fucolle_casts", weight: 0.166 },
-      { id: "cvnk_casts", weight: 0.092 },
-      { id: "miss_heaven_2026", weight: 0.08 }
+      { id: "delicon", weight: 0.22816 },
+      { id: "fuzoku_repeat", weight: 0.19504 },
+      { id: "fuzoku_reviews", weight: 0.08 },
+      { id: "panecheck_reviews", weight: 0.18584 },
+      { id: "fucolle_casts", weight: 0.15272 },
+      { id: "cvnk_casts", weight: 0.08464 },
+      { id: "miss_heaven_2026", weight: 0.0736 }
     ];
     const lengths = Object.fromEntries(rankingSources.map(x => [x.id, sourceById[x.id]?.records?.length || 0]));
     const output = [];
@@ -1633,12 +1654,14 @@ const server = http.createServer(async (req, res) => {
         const points = 100 * (total - Math.max(1, record.rank) + 1) / total;
         scores.push({ sourceId: source.id, label: sourceById[source.id].label, rank: record.rank, points: Math.max(0, Math.min(100, points)), metric: record.metric, count: record.count ?? null });
       }
+      const publisherFor = id => id === "fuzoku_repeat" || id === "fuzoku_reviews" ? "fuzoku_japan" : id;
+      const independentPublishers = new Set(scores.map(x => publisherFor(x.sourceId)));
       const totalWeight = scores.reduce((sum, x) => sum + (rankingSources.find(s => s.id === x.sourceId)?.weight || 0), 0);
-      const score = scores.length >= 2 && totalWeight > 0
+      const score = independentPublishers.size >= 2 && totalWeight > 0
         ? Math.round(scores.reduce((sum, x) => sum + x.points * (rankingSources.find(s => s.id === x.sourceId).weight), 0) / totalWeight)
         : null;
       const discoverySources = Object.keys(item.sources).filter(id => id === "cvnk_casts" || id === "fuzoku_roster");
-      output.push({ ...item, industry: "deli", score, sourceCount: scores.length, sourceScores: scores,
+      output.push({ ...item, industry: "deli", score, sourceCount: independentPublishers.size, sourceScores: scores,
         discoverySources, discoveryCount: discoverySources.length,
         status: score === null ? (item.roster ? "在籍確認・評価中" : discoverySources.length ? "比較情報あり・複数媒体照合待ち" : "複数サイト照合待ち") : "複数サイト確認済み" });
     }
@@ -1648,7 +1671,7 @@ const server = http.createServer(async (req, res) => {
       checkedAt: new Date().toISOString(), sourceStats: results.map(x => ({ id: x.id, label: x.label, ok: x.ok, fresh: x.fresh ?? null, sourceUpdatedAt: x.sourceUpdatedAt || null, recordCount: x.recordCount, advertisedTotal: x.advertisedTotal ?? null, pagesChecked: x.pagesChecked ?? null, error: x.error || null, url: x.url })),
       rankingCount, candidateCount: output.length, ambiguousNameGroups: ambiguousNames,
       cvnkMatchAudit: cvnkMatchSummary, sourceOverlapAudit, records: output,
-      scoring: { industry: "deli", minimumSources: 2, weights: { delicon: 24.8, fuzoku_repeat: 21.2, panecheck_reviews: 20.2, fucolle_casts: 16.6, cvnk_casts: 9.2, miss_heaven_2026: 8 }, excludedSources: { bestcast: "業種区分を確実に判定できないためデリヘルランキングから除外" },        policy: "デリヘルリストの直近7日人気、風俗じゃぱんの店舗内リピート順位、パネマジチェッカーのデリヘル口コミ件数、フーコレの広島デリヘル人気順位、CVNKのデリヘル口コミ件数、ミスヘブン総選挙2026広島予選のデリヘル所属キャスト順位を独立指標として照合。CVNKは口コミ件数だけを媒体内順位に換算して9.2%の参考ウェイトで使用し、編集部おすすめ等の評価は使用しない。ミスヘブン総選挙は2026年11月22日公表の単発結果として8%に限定し、デリヘル所属が確認できた店舗のみ採用。パネマジチェッカーは業種表示がデリヘルのキャストだけを採用し、ソープ・エステ等を除外。各媒体内で百分位換算し、2媒体以上で同一人物を確認できた場合のみ総合点を算出。公開更新日が不明な媒体は不明と表示し、取得失敗や欠測を0件扱いしない。在籍一覧は候補発見・在籍確認専用。" },
+      scoring: { industry: "deli", minimumSources: 2, weights: { delicon: 22.816, fuzoku_repeat: 19.504, fuzoku_reviews: 8, panecheck_reviews: 18.584, fucolle_casts: 15.272, cvnk_casts: 8.464, miss_heaven_2026: 7.36 }, excludedSources: { bestcast: "業種区分を確実に判定できないためデリヘルランキングから除外" },        policy: "デリヘルリストの直近7日人気、風俗じゃぱんの店舗内リピート順位とキャスト別口コミ件数（同一媒体のため独立媒体数は1として扱う）、パネマジチェッカーのデリヘル口コミ件数、フーコレの広島デリヘル人気順位、CVNKのデリヘル口コミ件数、ミスヘブン総選挙2026広島予選のデリヘル所属キャスト順位を独立指標として照合。CVNKは口コミ件数だけを媒体内順位に換算して9.2%の参考ウェイトで使用し、編集部おすすめ等の評価は使用しない。ミスヘブン総選挙は2026年11月22日公表の単発結果として8%に限定し、デリヘル所属が確認できた店舗のみ採用。パネマジチェッカーは業種表示がデリヘルのキャストだけを採用し、ソープ・エステ等を除外。各媒体内で百分位換算し、2媒体以上で同一人物を確認できた場合のみ総合点を算出。公開更新日が不明な媒体は不明と表示し、取得失敗や欠測を0件扱いしない。在籍一覧の明示的なキャスト別口コミ件数は参考順位として使用し、リピート順位と同一媒体にまとめて独立媒体数を二重計上しない。口コミ件数のない在籍情報は候補発見・在籍確認専用。" },
       note: "取得できなかった媒体は欠測扱い。0件・未掲載と同一視せず、既存データへの書き込みは行わない。"
     };    if (payload.ok) cachedMultiSourceRanking = { cachedAtMs: Date.now(), payload };
     return send(res, payload.ok ? 200 : 502, payload, origin);
