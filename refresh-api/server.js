@@ -602,6 +602,22 @@ const server = http.createServer(async (req, res) => {
       { id: "mensesthe_rank", label: "メンズエステ情報ランキング・アクセス順", url: "https://mensesthe-rank.jp/areas/hiroshima-hiroshima" },
       { id: "menes_note", label: "メンエスノート・口コミ情報", url: "https://men-esthe-review.com/area/%E5%BA%83%E5%B3%B6%E5%B8%82" }
     ];
+    const extractLinkedImage = (anchor, baseUrl, castName) => {
+      let found = null;
+      anchor.find("img").each((_, element) => {
+        if (found) return;
+        const image = anchor.find("img").eq(_);
+        const alt = (image.attr("alt") || "").replace(/^Image\\s*\\d*:\\s*/i, "").trim();
+        const raw = image.attr("data-src") || image.attr("data-original") || image.attr("src") || "";
+        if (!raw || /\\.svg(?:$|[?#])|(?:^|[/_-])(?:logo|icon|badge|rank|movie)(?:[/_.-]|$)/i.test(raw)) return;
+        if (alt && castName && !normalizeName(alt).includes(normalizeName(castName)) && !normalizeName(castName).includes(normalizeName(alt))) return;
+        try {
+          const url = new URL(raw, baseUrl);
+          if (url.protocol === "https:") found = url.href;
+        } catch {}
+      });
+      return found;
+    };
     const results = await Promise.all(sources.map(async source => {
       try {
         const controller = new AbortController();
@@ -1179,7 +1195,7 @@ const server = http.createServer(async (req, res) => {
             const parentText = a.parent().text().replace(/\s+/g, " ").trim();
             const ctx = [anchorText, parentText].filter(Boolean).join(" ");
             const detailMatch = anchorText.match(/(\d{1,2}歳.*|(?:\d{3}cm\s*)?B\d{2,3}\([A-Z]\)\s*W\d{2,3}\s*H\d{2,3})/i);
-            records.push({ name, rank: Number(m[1]), metric: "電話・お気に入り・口コミ・直近7日閲覧（掲載プラン加味）", href: absolute, context: (detailMatch ? detailMatch[0] + " " : "") + ctx.slice(0, 220) });
+            records.push({ name, rank: Number(m[1]), metric: "電話・お気に入り・口コミ・直近7日閲覧（掲載プラン加味）", href: absolute, imageUrl: extractLinkedImage(a, page.url || source.url, name), context: (detailMatch ? detailMatch[0] + " " : "") + ctx.slice(0, 220) });
           });
           const updateMatch = bodyText.match(/(20\d{2})年(\d{1,2})月(\d{1,2})日更新/);
           if (updateMatch) {
@@ -1337,7 +1353,7 @@ const server = http.createServer(async (req, res) => {
               name = name.split(/[〜～~]/)[0].replace(/[☆★♡♥✦✨「」『』【】]/g, "").trim();
               if (!rankMatch || !name || name.length > 40) return;
               records.push({ name, rank: Number(rankMatch[1]),
-                metric: "フーコレ広島デリヘル人気ランキング", href,
+                metric: "フーコレ広島デリヘル人気ランキング", href, imageUrl: extractLinkedImage(a, rankingPage.url || source.url, name),
                 age: ageMatch ? Number(ageMatch[1]) : null,
                 profile: bodyMatch ? bodyMatch[0] : null, context: context.slice(0, 280) });
             });
@@ -1381,7 +1397,7 @@ const server = http.createServer(async (req, res) => {
             const bodyMatch = context.match(/T\d{2,3}\s*[･・/]\s*\d{2,3}\([A-Z]\)[･・/]\s*\d{2,3}[･・/]\s*\d{2,3}/i);
             const reviewMatch = context.match(/口コミ\s*[:：]?\s*([0-9,]+)件/);
             seen.add(absolute.href);
-            records.push({ name, href: absolute.href, rank: null,
+            records.push({ name, href: absolute.href, rank: null, imageUrl: extractLinkedImage(a, page.url || source.url, name),
               age: ageMatch ? Number(ageMatch[1]) : null,
               profile: bodyMatch ? bodyMatch[0] : null,
               reviewCount: reviewMatch ? Number(reviewMatch[1].replace(/,/g, "")) : null,
@@ -1425,7 +1441,7 @@ const server = http.createServer(async (req, res) => {
           }
           for (const row of deliRows) {
             records.push({ name: row.name, rank: row.rank, scorePopulation: deliRows.length,
-              href: row.href, age: null, profile: null, store: row.store,
+              href: row.href, imageUrl: extractLinkedImage(deliSection.find("a[href]").filter((_, el) => $(el).attr("href") === row.href).first(), page.url || source.url, row.name), age: null, profile: null, store: row.store,
               metric: "CityHeaven公式・ミスヘブン2026広島予選デリヘル部門（ユーザー投票順位）",
               context: row.name + " " + row.store + " 2026年 ミスヘブン2026 広島予選 デリヘル部門 " + row.rank + "位" });
           }
@@ -2014,7 +2030,8 @@ const server = http.createServer(async (req, res) => {
       if (listingPhoto) {
         try {
           const photoUrl = new URL(listingPhoto);
-          if (photoUrl.hostname === "d33zyvzp273vlc.cloudfront.net") {
+          if (photoUrl.protocol === "https:" && !/\\.svg$/i.test(photoUrl.pathname) &&
+              !/(?:^|[/_-])(?:logo|icon|badge|rank|movie)(?:[/_.-]|$)/i.test(photoUrl.pathname)) {
             item.profileImageUrl = photoUrl.href;
             item.profileImageSource = sourceRecords.find(record => record.imageUrl === listingPhoto)?.href || profileUrl || null;
           }
