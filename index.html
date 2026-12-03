@@ -99,7 +99,13 @@ const popularityEvidence=[
  {names:["ジュン","ジュン～奇跡の煽情的Iカップ～"],category:"リピート支持",items:["広島で評判のお店はココです！の公開リピートランキングで1位（取得時点の順位）。"],source:"https://fuzoku.jp/hiroshimacoco/girllist/ranking/",label:"リピートランキング"},
  {names:["乙葉"],category:"口コミ評価",items:["シティヘブン口コミ5件、総合4.4/5・女の子評価4.6/5。","口コミ集計では「積極的」「癒され」「笑顔」「優しい」「会話」「丁寧」などが複数件に出現。"],source:"https://nsnn.jp/cast/59706997/",label:"口コミ集計・プロフィール照合"},
  {names:["紗月","紗月～さつき～","紗月～さつき"],category:"掲示板で語られる人気理由",items:["専用掲示板の調査記事で、予約困難・常連リピーター・施術技術・癒やし系の雰囲気が人気理由として記載。","同記事は2024年8月1日付の調査を含むため、現在の状況とは限らない。"],source:"https://twi.ore-aroma.jp/team?id=G75193789103791353",label:"個人専用掲示板の調査記事"},
- {names:["鈴","鈴～すず～","鈴～すず"],category:"掲示板で語られる人気理由",items:["専用掲示板の調査記事で、予約困難・完売率・ビジュアル評価・常連リピーターが言及されている。","同記事は2024年8月1日付の調査を含むため、現在の状況とは限らない。"],source:"https://twi.ore-aroma.jp/team?id=G75193789103791353",label:"個人専用掲示板の調査記事"}
+ {names:["鈴","鈴～すず～","鈴～すず"],category:"掲示板で語られる人気理由",items:["専用掲示板の調査記事で、予約困難・完売率・ビジュアル評価・常連リピーターが言及されている。","同記事は2024年8月1日付の調査を含むため、現在の状況とは限らない。"],source:"https://twi.ore-aroma.jp/team?id=G75193789103791353",label:"個人専用掲示板の調査記事"},
+ {names:["未来","未来-みらい-"],category:"口コミ・施術評価",items:["エステ魂の広島市人気セラピストランキングで1位。","2026年9〜10月の複数口コミで、丁寧なマッサージ、癒やし、親しみやすさ、再訪・リピートが評価されている。","口コミ投稿者は5回以上の利用を記載しており、リピーター評価の根拠がある。"],source:"https://estama.jp/shop/28377/cast/361411/",label:"エステ魂・本人口コミ"},
+ {names:["あや","あや（Kalon）"],category:"口コミ・施術評価",items:["2026年9月の口コミで、丁寧な対応、力加減を合わせたマッサージ、密着マッサージ、癒やしが評価されている。","本人メッセージでは密着が得意と紹介。"],source:"https://estama.jp/shop/43756/cast/795572/",label:"エステ魂・本人プロフィールと口コミ"},
+ {names:["赤羽るな","赤羽　るな"],category:"プロフィール・予約状況",items:["プロフィールに「リピート高確率」「好感度抜群」「癒し系」「愛嬌抜群」などの紹介がある。","VERDY公式系セラピスト一覧では「ご好評につき本日完売」の表示が確認できる日がある。","店舗紹介文の評価と予約完売表示は、人気の参考材料であり、独立した口コミ評価とは区別する。"],source:"https://estama.jp/shop/28719/cast/",label:"エステ魂・在籍／予約状況"},
+ {names:["柚木GOLD","柚木 GOLD","柚木"],category:"情報確認状況",items:["今回確認できた公開検索結果では、本人と確実に紐付く口コミ・予約実績を十分確認できなかった。","未確認を低評価とは扱わず、追加調査対象として残す。"],source:"https://estama.jp/etc/ranking/therapist/3401/",label:"広島市メンズエステランキング"},
+ {names:["ジュン","ジュン～奇跡の煽情的Iカップ～"],category:"リピート支持",items:["公開リピートランキングで1位（取得時点）。"],source:"https://fuzoku.jp/hiroshimacoco/girllist/ranking/",label:"リピートランキング"},
+ {names:["ルリア","ルリア～超絶ドMな未経験妻～"],category:"複数ランキングでの支持",items:["公開リピートランキングで5位。","BEST CAST DATAでは「最高キャスト」に選ばれた人数90人で1位（ランキング取得日9月27日）。","異なる仕組みのランキングで上位に入っており、支持の広がりを示す材料。"],source:"https://bestcastdata.jp/hiroshima/hiroshima-city/",label:"BEST CAST DATA・最高キャストランキング"}
 ];
 function findPopularityEvidence(name){const key=String(name||"").normalize("NFKC").replace(/[\s　・～〜ー☆♡]/g,"").toLocaleLowerCase();return popularityEvidence.find(x=>x.names.some(n=>key.includes(n.normalize("NFKC").replace(/[\s　・～〜ー☆♡]/g,"").toLocaleLowerCase())||n.normalize("NFKC").replace(/[\s　・～〜ー☆♡]/g,"").toLocaleLowerCase().includes(key)&&key.length>=2));}
 
