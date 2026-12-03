@@ -1254,6 +1254,7 @@ const server = http.createServer(async (req, res) => {
           records.length = 0; records.push(...unique.slice(0, 100));
           if (records.length < 5) throw new Error("bestcast_parser_validation_failed");
         } else if (source.id === "panecheck_reviews") {
+          console.log(JSON.stringify({ event: "panecheck_page_audit", url: page.url, title: page.title, bodyPreview: bodyText.slice(0, 1400) }));
           const reviewMarkerCount = (bodyText.match(/口コミ\s*[0-9,]+\s*件/g) || []).length;
           const pageHost = (() => { try { return new URL(page.url).hostname.replace(/^www\./, ""); } catch { return ""; } })();
           const valid = (/ランキング/.test(page.title + " " + bodyText) && /口コミ数/.test(bodyText)) ||
