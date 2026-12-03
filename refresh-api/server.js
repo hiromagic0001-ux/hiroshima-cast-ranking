@@ -2018,6 +2018,7 @@ const server = http.createServer(async (req, res) => {
         }
         if (!item.storeName && cached.storeName) item.storeName = cached.storeName;
         item.profileReasons = cached.profileReasons || [];
+        item.profilePageTitle = cached.pageTitle || null;
         if (item.storeName && item.profileReasons.length) return;
       }
       try {
@@ -2038,7 +2039,8 @@ const server = http.createServer(async (req, res) => {
           const src = image.attr("data-src") || image.attr("data-original") || image.attr("src") || "";
           if (castName && alt.includes(castName) && src) matchingImages.push(src);
         });
-        const rawImage = matchingImages[0] || null;
+        const titleMatchesCast = castName && normalizeName(ogTitle).includes(normalizeName(castName));
+        const rawImage = matchingImages[0] || (titleMatchesCast ? metaImage : null) || null;
         let imageUrl = null;
         if (rawImage) {
           try {
@@ -2047,8 +2049,11 @@ const server = http.createServer(async (req, res) => {
           } catch {}
         }
         const pageTitle = page("title").first().text().trim();
+        const ogTitle = page('meta[property="og:title"]').attr("content") || pageTitle;
         const storeFromProfile = page('a[href*="/shops/"]').first().text().replace(/\s+/g, " ").trim() || null;
-        const storeFromTitle = pageTitle.split(/[｜|]/)[0]?.trim().slice(0, 50) || null;
+        const quotedStore = pageTitle.match(/[「『【]([^」』】]{2,60})[」』】]/)?.[1]?.trim() || null;
+        const titleStoreCandidate = pageTitle.split(/[｜|]/)[0]?.trim().slice(0, 50) || null;
+        const storeFromTitle = quotedStore || (titleStoreCandidate && !titleStoreCandidate.includes(String(item.name || "")) ? titleStoreCandidate : null);
         const pageText = page("body").text().replace(/\s+/g, " ").trim();
         const extractProfileSection = (startLabel, endLabel) => {
           const start = pageText.indexOf(startLabel);
@@ -2063,7 +2068,7 @@ const server = http.createServer(async (req, res) => {
           { label: "容姿・雰囲気（店舗紹介文）", text: extractProfileSection("容姿（スタイル）について", "性格・雰囲気について") },
           { label: "性格・接客（店舗紹介文）", text: extractProfileSection("性格・雰囲気について", "総合評価") }
         ].filter(reason => reason.text);
-        const result = { at: Date.now(), imageUrl, storeName: item.storeName || storeFromProfile || storeFromTitle, profileReasons };
+        const result = { at: Date.now(), imageUrl, storeName: item.storeName || storeFromProfile || storeFromTitle, profileReasons, pageTitle };
         profileImageCache.set(profileUrl, result);
         if (imageUrl) {
           item.profileImageUrl = imageUrl;
@@ -2074,6 +2079,7 @@ const server = http.createServer(async (req, res) => {
           item.storeVerification = storeFromProfile ? "profile_store_link" : "profile_title_candidate";
         }
         item.profileReasons = result.profileReasons;
+        item.profilePageTitle = pageTitle;
       } catch {
         profileImageCache.set(profileUrl, { at: Date.now(), imageUrl: null, storeName: item.storeName || null });
       }
@@ -2088,7 +2094,8 @@ const server = http.createServer(async (req, res) => {
       targetCount: profileTargets.length, imageCount: imageItems.length, storeCount: storeItems.length,
       profileReasonCount: output.filter(item => item.profileReasons?.length).length,
       imageSamples: imageItems.slice(0, 8).map(item => ({ name: item.name, storeName: item.storeName, imageHost: (() => { try { return new URL(item.profileImageUrl).hostname; } catch { return null; } })() })),
-      storeSamples: storeItems.slice(0, 12).map(item => ({ name: item.name, storeName: item.storeName, verification: item.storeVerification })),
+      storeSamples: storeItems.slice(0, 12).map(item => ({ name: item.name, storeName: item.storeName, verification: item.storeVerification, pageTitle: item.profilePageTitle || null })),
+      missingStoreSamples: profileTargets.filter(item => !item.storeName).slice(0, 12).map(item => ({ name: item.name, profileHost: (() => { try { return new URL(item.profile || Object.values(item.sources || {}).find(record => record?.href)?.href).hostname; } catch { return null; } })(), pageTitle: item.profilePageTitle || null })),
       missingImageSamples: profileTargets.filter(item => !item.profileImageUrl).slice(0, 12).map(item => ({ name: item.name, profileHost: (() => { try { return new URL(item.profile || Object.values(item.sources || {}).find(record => record?.href)?.href).hostname; } catch { return null; } })() })),
       missingStoreSamples: profileTargets.filter(item => !item.storeName).slice(0, 12).map(item => ({ name: item.name, profileHost: (() => { try { return new URL(item.profile || Object.values(item.sources || {}).find(record => record?.href)?.href).hostname; } catch { return null; } })() })) }));
     const rankingCount = output.filter(x => x.score !== null).length;
