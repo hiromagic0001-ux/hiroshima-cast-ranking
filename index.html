@@ -100,7 +100,7 @@ function render(){const multiMode=sort.value==="multi";multiPanel.style.display=
 q.addEventListener('input',()=>{render();if(sort.value==="multi"){const qv=q.value.trim().toLowerCase();multiList.querySelectorAll(".item").forEach(el=>{el.style.display=el.textContent.toLowerCase().includes(qv)?"":"none";});}});storeFilter.addEventListener('change',render);sort.addEventListener('change',render);render();loadMultiSourceRanking();
 </script>
 <script>
-if ("serviceWorker" in navigator) { window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {})); }
+if ("serviceWorker" in navigator) { window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js?v=20261203-progress-live").catch(() => {})); }
 </script>
 
 <script>
