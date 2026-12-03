@@ -1998,10 +1998,8 @@ const server = http.createServer(async (req, res) => {
       const contextStore = record => {
         const context = String(record?.context || "").replace(/\s+/g, " ").trim();
         const recordHref = String(record?.href || "");
-        if (recordHref.includes("delicon.jp/cast/")) {
-          const match = context.match(/B\d{2,3}\([A-Z]\)\s*W\d{2,3}\s*H\d{2,3}\s+(.+?)\s+\d+位/);
-          return match?.[1]?.trim() || null;
-        }
+        // Delicon card context contains area labels, not a reliable cast-to-shop
+        // affiliation. Do not promote labels such as "中区デリヘル" to store names.
         return null;
       };
       const storeNames = [...new Set(sourceRecords.map(record => String(record?.store || record?.storeName || record?.shopName || contextStore(record) || "").trim()).filter(Boolean))];
@@ -2089,19 +2087,25 @@ const server = http.createServer(async (req, res) => {
         const nsnnTitleStore = parsed.hostname.endsWith("nsnn.jp")
           ? (pageTitle.split(/[｜|]/)[1] || "").replace(/[（(](?:広島|流川|薬研堀).*$/, "").replace(/のNN・NS情報.*$/, "").trim() || null
           : null;
+        const cityHeavenTitleStore = parsed.hostname.endsWith("cityheaven.net")
+          ? (pageTitle.match(/】\s*([^｜|]+?)\s*-\s*[^｜|]+(?:｜|$)/)?.[1] || "").trim() || null
+          : null;
         let cityHeavenStore = null;
         page('a[href*="/hiroshima/A3401/A340101/"]').each((_, element) => {
           const href = page(element).attr("href") || "";
           const label = page(element).text().replace(/\s+/g, " ").trim();
           try {
             const parts = new URL(href, profileUrl).pathname.split("/").filter(Boolean);
-            if (!cityHeavenStore && parts.length >= 4 && label.length >= 2 && !/girlid-|reviews|ranking/.test(href)) cityHeavenStore = label;
+            const genericArea = /(?:区|広島市)\s*(?:デリヘル|エステ|ソープ|ヘルス)/.test(label) || /^(?:広島市|中区|南区|西区|東区|安佐南区|安佐北区|佐伯区|安芸区|府中町)$/.test(label);
+            if (!cityHeavenStore && parts.length >= 4 && label.length >= 2 && !genericArea && !/girlid-|reviews|ranking/.test(href)) cityHeavenStore = label;
           } catch {}
         });
-        const storeFromProfile = nsnnTitleStore || fucolleStore || cityHeavenStore || page('a[href*="/shops/"]').first().text().replace(/\s+/g, " ").trim() || null;
-        const quotedStore = pageTitle.match(/[「『【]([^」』】]{2,60})[」』】]/)?.[1]?.trim() || null;
+        const storeFromProfile = nsnnTitleStore || fucolleStore || cityHeavenTitleStore || cityHeavenStore ||
+          page('a[href*="/shops/"]').first().text().replace(/\s+/g, " ").trim() || null;
+        const quotedStore = parsed.hostname.endsWith("cityheaven.net") ? null :
+          pageTitle.match(/[「『【]([^」』】]{2,60})[」』】]/)?.[1]?.trim() || null;
         // A generic page-title prefix is not proof of a store name.
-        const storeFromTitle = quotedStore;
+        const storeFromTitle = storeFromProfile || quotedStore;
         const pageText = page("body").text().replace(/\s+/g, " ").trim();
         const extractProfileSection = (startLabel, endLabel) => {
           const start = pageText.indexOf(startLabel);
