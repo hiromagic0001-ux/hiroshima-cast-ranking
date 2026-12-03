@@ -1075,7 +1075,7 @@ const server = http.createServer(async (req, res) => {
       { id: "cityheaven_shop_ranking", label: "CityHeaven・広島店舗ランキング（店舗指標／キャスト順位には不使用）", url: "https://www.cityheaven.net/hiroshima/shop-ranking-204976/",
         fallbackUrls: ["https://r.jina.ai/https://www.cityheaven.net/hiroshima/shop-ranking-204976/"] }
     ];
-    multiSourceProgress = { active: true, completed: 0, total: sources.length, percent: 0, stage: "10媒体の取得を開始", updatedAt: new Date().toISOString() };
+    multiSourceProgress = { active: true, completed: 0, started: 0, inFlight: 0, total: sources.length, percent: 1, stage: "10媒体の取得を開始", updatedAt: new Date().toISOString() };
     const normalizeName = value => String(value || "").normalize("NFKC")
       .replace(/\s*\(\d{1,2}\)\s*$/, "")
       // Parenthesized kana in Japanese cast names is usually a reading,
@@ -1085,7 +1085,20 @@ const server = http.createServer(async (req, res) => {
       .replace(/^(?:新人|新着|NEW)\s*/i, "")
       .replace(/(?:\s|　)*(?:\d{1,2}歳|T\d{2,3}.*|B\d{2}.*)$/i, "")
       .replace(/[\s　・～〜ー_]/g, "").toLowerCase();
+    let startedSources = 0;
+    let completedSources = 0;
+    const updateSourceProgress = (source, phase) => {
+      const percent = Math.min(90, Math.max(multiSourceProgress.percent || 1,
+        Math.round((completedSources + Math.min(0.75, startedSources - completedSources) * 0.35) / sources.length * 90)));
+      multiSourceProgress = { ...multiSourceProgress, active: true,
+        completed: completedSources, started: startedSources,
+        inFlight: Math.max(0, startedSources - completedSources),
+        percent, stage: source.label + "：" + phase,
+        updatedAt: new Date().toISOString() };
+    };
     const fetchPage = async source => {
+      startedSources += 1;
+      updateSourceProgress(source, "取得開始");
       const urls = [];
       try {
         const parsed = new URL(source.url);
@@ -1102,6 +1115,7 @@ const server = http.createServer(async (req, res) => {
       const errors = [];
       for (const url of uniqueUrls) {
         try {
+          updateSourceProgress(source, "接続中");
           const response = await fetch(url, { signal: AbortSignal.timeout(15000), redirect: "follow", headers: {
             "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
             "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
@@ -1681,10 +1695,14 @@ const server = http.createServer(async (req, res) => {
         return { id: source.id, label: source.label, url: source.url, ok: false,
           error: String(error?.message || error), recordCount: 0, records: [] };
       } finally {
-        multiSourceProgress.completed += 1;
-        multiSourceProgress.percent = Math.min(90, Math.round(multiSourceProgress.completed / sources.length * 90));
-        multiSourceProgress.stage = source.label + " の取得完了";
-        multiSourceProgress.updatedAt = new Date().toISOString();
+        completedSources += 1;
+        multiSourceProgress = { ...multiSourceProgress, active: true,
+          completed: completedSources, started: startedSources,
+          inFlight: Math.max(0, startedSources - completedSources),
+          percent: Math.max(multiSourceProgress.percent || 1,
+            Math.min(90, Math.round(completedSources / sources.length * 90))),
+          stage: source.label + " の取得完了",
+          updatedAt: new Date().toISOString() };
       }
     }));
     multiSourceProgress.percent = 93;
