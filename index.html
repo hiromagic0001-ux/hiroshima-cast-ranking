@@ -129,8 +129,8 @@ function renderMultiSource(){
     const info=document.createElement("div");
     const name=document.createElement("div");name.className="name";name.textContent=x.name;
     const sub=document.createElement("div");sub.className="sub";
-    const known=new Set(entries.map(v=>v[0].normalize("NFKC").replace(/[\\s　・～〜ー]/g,"")));
-    const isNew=!known.has(x.name.normalize("NFKC").replace(/[\\s　・～〜ー]/g,""));
+    const known=new Set(entries.map(v=>v[0].normalize("NFKC").replace(/[\s　・～〜ー]/g,"")));
+    const isNew=!known.has(x.name.normalize("NFKC").replace(/[\s　・～〜ー]/g,""));
     sub.textContent=(x.status||"評価データ不足")+(isNew?"｜新規検出":"")+(x.roster?"｜在籍一覧で確認":"");
     const details=document.createElement("div");details.className="details";
     details.textContent="年齢："+(x.age??"未確認")+"　スリーサイズ："+(x.body||"未確認")+"　口コミ："+(x.reviewCount===null?"未確認":x.reviewCount+"件");
