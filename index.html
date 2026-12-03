@@ -23,7 +23,7 @@ main{max-width:760px;margin:auto;padding:14px}.notice{background:#302a18;border:
 #multiProgress.is-complete #multiProgressFill{width:100%}
 #multiProgress.is-failed #multiProgressFill{transition:none}
 
-.item{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:12px}@media(max-width:520px){.item{grid-template-columns:36px minmax(0,1fr)}.count{grid-column:2;text-align:left}}
+.item{display:grid;grid-template-columns:44px 76px minmax(0,1fr) auto;align-items:start;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:12px}.cast-photo{width:76px;height:100px;object-fit:cover;object-position:center top;border-radius:9px;background:#263a32;border:1px solid var(--line)}.cast-photo-missing{width:76px;height:100px;display:flex;align-items:center;justify-content:center;text-align:center;padding:5px;border-radius:9px;background:#263a32;border:1px dashed #648c78;color:var(--muted);font-size:10px;line-height:1.5}.store-name{font-size:12px;color:#d7e6dd;margin-top:5px;font-weight:700}.reason-label{font-size:12px;font-weight:700;color:var(--green);margin-top:8px}@media(max-width:520px){.item{grid-template-columns:36px 66px minmax(0,1fr)}.cast-photo,.cast-photo-missing{width:66px;height:88px}.count{grid-column:3;text-align:left}}
 .rank{font-size:18px;font-weight:800;color:var(--green);text-align:center}.name{font-weight:700;font-size:15px;line-height:1.4;overflow-wrap:anywhere}.sub{font-size:11px;color:var(--muted);margin-top:5px;line-height:1.6}.details{font-size:12px;color:#d7e6dd;margin-top:6px;line-height:1.6}.count{font-size:12px;color:var(--green);white-space:nowrap;text-align:right}.profile-link,.forum-link{display:inline-block;margin:8px 6px 0 0;padding:7px 10px;border:1px solid #648c78;border-radius:8px;color:#c8f1d8;font-size:12px;text-decoration:none}.profile-link.disabled{border-color:#53665d;color:#a9b9b0;opacity:.8;cursor:default}.forum-link{border-color:#8a7650;color:#f1dfb6}
 a{color:#a5e2bd;text-decoration:underline;text-underline-offset:3px}.source{font-size:12px;margin-top:16px;line-height:1.9;color:var(--muted)}footer{padding:22px 0 35px;text-align:center;color:var(--muted);font-size:11px}
 
@@ -145,6 +145,11 @@ function renderMultiSource(){
     const rank=document.createElement("div");rank.className="rank";
     rank.textContent=eligible?"#"+(ranked.indexOf(x)+1):"評価対象外";
     const info=document.createElement("div");
+    const profileUrl=typeof x.profile==="string"?x.profile:"";
+    const imageCandidates=[x.imageUrl,x.photoUrl,x.image,x.photo,x.thumbnailUrl,x.thumbnail,...Object.values(x.sources||{}).flatMap(v=>[v?.imageUrl,v?.photoUrl,v?.image,v?.photo,v?.thumbnailUrl,v?.thumbnail])].filter(v=>typeof v==="string"&&/^https?:\\/\\//i.test(v));
+    const photoUrl=imageCandidates[0]||"";
+    if(photoUrl){const photo=document.createElement("img");photo.className="cast-photo";photo.loading="lazy";photo.decoding="async";photo.referrerPolicy="no-referrer";photo.src=photoUrl;photo.alt=x.name+"の掲載プロフィール写真";photo.onerror=()=>{const missing=document.createElement("div");missing.className="cast-photo-missing";missing.textContent="写真を\n表示できません";photo.replaceWith(missing);};el.append(photo);}
+    else {const missing=document.createElement("div");missing.className="cast-photo-missing";missing.textContent="写真\n未取得";el.append(missing);}
     const name=document.createElement("div");name.className="name";name.textContent=x.name;
     const sub=document.createElement("div");sub.className="sub";
     const known=new Set(entries.map(v=>v[0].normalize("NFKC").replace(/[\s　・～〜ー]/g,"")));
@@ -156,7 +161,10 @@ function renderMultiSource(){
     signals.textContent=x.sourceScores?.length?x.sourceScores.map(v=>v.label+"："+v.rank+"位（"+Math.round(v.points)+"点）"+(v.count!==null?"・選出"+v.count+"人":"")).join(" ／ "):"人気指標の複数媒体照合待ち";
     const coverage=document.createElement("div");coverage.className="sub";
     coverage.textContent="評価媒体："+(x.sourceCount??0)+"独立媒体（"+(x.evaluatedSourceCount??x.sourceScores?.length??0)+"指標）｜配点カバー率："+(x.scoreCoverage??0)+"%";
-    info.append(name,sub,details,signals,coverage);
+    const storeName=[x.storeName,x.shopName,x.store,...Object.values(x.sources||{}).map(v=>v?.storeName||v?.shopName||v?.store)].find(v=>typeof v==="string"&&v.trim())||"店舗名未確認";
+    const store=document.createElement("div");store.className="store-name";store.textContent="店舗："+storeName;
+    const reasonLabel=document.createElement("div");reasonLabel.className="reason-label";reasonLabel.textContent="人気理由";
+    info.append(name,store,sub,details,signals,coverage,reasonLabel);
     const popularity=findPopularityEvidence(x);
     if(popularity){
       const panel=document.createElement("div");panel.style.cssText="margin-top:8px;padding:9px 10px;border:1px solid #526b5e;border-radius:9px;background:#13231d";
@@ -166,7 +174,7 @@ function renderMultiSource(){
       const sourceLink=document.createElement("a");sourceLink.href=popularity.source;sourceLink.target="_blank";sourceLink.rel="noopener noreferrer";sourceLink.textContent="根拠："+popularity.label;sourceLink.style.cssText="font-size:11px;color:#a5e2bd";
       panel.append(heading,ul,sourceLink);info.append(panel);
     }
-    if(x.profile){const a=document.createElement("a");a.className="profile-link";a.href=x.profile;a.target="_blank";a.rel="noopener noreferrer";a.textContent="掲載元プロフィールを開く";info.append(a);}
+    if(popularity&&popularity.storeName&&!storeName.includes("未確認")){}else if(popularity&&popularity.storeName){store.textContent="店舗："+popularity.storeName;}\n    if(x.profile){const a=document.createElement("a");a.className="profile-link";a.href=x.profile;a.target="_blank";a.rel="noopener noreferrer";a.textContent=photoUrl?"写真・公式プロフィール":"写真を掲載元で確認";info.append(a);}
     const count=document.createElement("div");count.className="count";
     count.textContent=eligible?x.score+"点":"総合順位なし";
     el.append(rank,info,count);multiList.append(el);
