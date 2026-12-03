@@ -376,7 +376,7 @@ const server = http.createServer(async (req, res) => {
         }
       }
       pageFetches.sort((a, b) => a.page - b.page);
-      const posts = [...extractedPosts.values()].sort((a,b) => b.postNo-a.postNo).slice(0,20).map(({ postNo, date, excerpt }) => ({ postNo, date, excerpt }));
+      const posts = [...extractedPosts.values()].sort((a,b) => b.postNo-a.postNo).slice(0,20).map(({ postNo, date }) => ({ postNo, date }));
       // Count all public posts parsed from the fetched page, not only the 20 shown in the UI.
       // Use Japan-local calendar dates so the 365-day window matches the app audience.
       const nowJst = new Date(Date.now() + 9 * 60 * 60 * 1000);
@@ -392,14 +392,20 @@ const server = http.createServer(async (req, res) => {
       const recent30Cutoff = cutoff30Jst.toISOString().slice(0, 10);
       const recent30Count = datedPublicPosts.filter(post => post.date >= recent30Cutoff).length;
       const foldKana = value => String(value || "").normalize("NFKC").replace(/[ァ-ヶ]/g, character => String.fromCharCode(character.charCodeAt(0) - 0x60));
+      // Do not use anonymous-board posts that allege or imply private sexual conduct
+      // as popularity evidence. The post text is neither returned nor displayed.
+      const isSensitiveSexualClaimPost = post => {
+        const body = String(extractedPosts.get(post.postNo)?.fullText || extractedPosts.get(post.postNo)?.excerpt || "").normalize("NFKC");
+        return /本番|生中|中出し|ゴムなし|ゴム無し|挿入|スペサ|スペシャルサービス|裏オプション|裏メニュー|NN|NS/i.test(body);
+      };
       const countMentionsSince = cutoff => Object.fromEntries(mentionNames.map(name => {
         const foldedName = foldKana(name);
         const hits = datedPublicPosts.filter(post => {
-          if (post.date < cutoff) return false;
+          if (post.date < cutoff || isSensitiveSexualClaimPost(post)) return false;
           const excerpt = extractedPosts.get(post.postNo)?.fullText || extractedPosts.get(post.postNo)?.excerpt || "";
           return foldKana(excerpt).includes(foldedName);
         }).sort((a, b) => a.postNo - b.postNo);
-        return [name, { count: hits.length, postNumbers: hits.map(post => post.postNo), samples: hits.slice(0, 5).map(post => ({ postNo: post.postNo, excerpt: (extractedPosts.get(post.postNo)?.excerpt || "").slice(0, 160) })) }];
+        return [name, { count: hits.length, postNumbers: hits.map(post => post.postNo) }];
       }));
       const recent365Mentions = countMentionsSince(recent365Cutoff);
       const recent30Mentions = countMentionsSince(recent30Cutoff);
@@ -426,7 +432,7 @@ const server = http.createServer(async (req, res) => {
         /(?:スレ|個スレ|個人スレ).{0,12}(?:書き込むな|書き込みするな|レスするな|レスすんな)/i
       ];
       const bumpSuppressionPosts = datedPublicPosts.filter(post => {
-        if (post.date < recent365Cutoff) return false;
+        if (post.date < recent365Cutoff || isSensitiveSexualClaimPost(post)) return false;
         const body = String(extractedPosts.get(post.postNo)?.fullText || extractedPosts.get(post.postNo)?.excerpt || "").normalize("NFKC");
         // Exclude explicit requests about ranking position, ratings, prices, or sales;
         // the signal is specifically about avoiding a reply that bumps this thread.
