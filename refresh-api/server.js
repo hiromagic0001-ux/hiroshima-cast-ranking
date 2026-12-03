@@ -1505,12 +1505,12 @@ const server = http.createServer(async (req, res) => {
           // evidence only and are never used as cast popularity scores.
           const storeRosterRecords = [];
           const storeRosterAudit = [];
-          for (let offset = 0; offset < records.length; offset += 8) {
-            const batch = records.slice(offset, offset + 8);
+          for (let offset = 0; offset < records.length; offset += 4) {
+            const batch = records.slice(offset, offset + 4);
             const batches = await Promise.all(batch.map(async shop => {
               try {
                 const shopPage = await fetchPage({ id: "cityheaven_shop_roster",
-                  label: "CityHeaven店舗在籍一覧", url: shop.href, timeoutMs: 8000,
+                  label: "CityHeaven店舗在籍一覧", url: shop.href,
                   fallbackUrls: ["https://r.jina.ai/" + shop.href] });
                 const $shop = shopPage.$;
                 const found = [];
