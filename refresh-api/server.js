@@ -1582,8 +1582,10 @@ const server = http.createServer(async (req, res) => {
           for (const rosterPage of rosterPages) {
             const $page = rosterPage.$;
             // The roster page title explicitly names its owning shop.
-            const rosterStoreName = (rosterPage.title.match(/在籍一覧\s+(.+?)(?:\s*[-｜|]|$)/)?.[1] ||
-              rosterPage.title.match(/^(.*?)\s*-\s*広島\//)?.[1] || "").trim() || null;
+            const rosterTitleText = [rosterPage.title, ...String(rosterPage.markdown || "").split(/\r?\n/).slice(0, 8)].join(" ");
+            const rosterStoreName = (rosterTitleText.match(/在籍一覧\s+(.+?)(?:\s*[-｜|（(]|$)/)?.[1] ||
+              rosterTitleText.match(/(?:^|#\s*)在籍一覧\s+(.+?)(?:\s*[-｜|（(]|$)/)?.[1] ||
+              rosterTitleText.match(/^(.*?)\s*-\s*広島\//)?.[1] || "").trim() || null;
             const beforePageCount = records.length;
             $page("a[href]").each((_, el) => {
               const a = $page(el), rawHref = a.attr("href") || "";
