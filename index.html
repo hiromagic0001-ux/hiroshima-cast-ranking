@@ -79,7 +79,7 @@ function clearBoardCache(){boardChecks.clear();boardYearCounts.clear();try{local
 function loadBoardCount(url, target, name){
  if(boardChecks.has(url)){boardChecks.get(url).then(data=>showBoardCount(target,data,name));return;}
  const cached=readBoardCache(url);if(cached){const task=Promise.resolve(cached);boardChecks.set(url,task);task.then(data=>showBoardCount(target,data,name));return;}
- const task=fetch('https://hiroshima-cast-refresh-api.onrender.com/api/bakusai/thread-status?url='+encodeURIComponent(url))
+ const task=fetch('https://hiroshima-cast-refresh-api.onrender.com/api/bakusai/thread-status?url='+encodeURIComponent(url)+'&names='+encodeURIComponent(name||''))
   .then(r=>r.ok?r.json():Promise.reject(new Error('http_'+r.status)))
   .then(data=>{writeBoardCache(url,data);return data;})
   .catch(()=>({ok:false}));
@@ -92,6 +92,7 @@ function showBoardCount(target,data,name){
  const checked=data.checkedAt?'｜取得 '+new Date(data.checkedAt).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'}):'';target.textContent=data.recent365Complete
   ? '個人スレッド直近365日：'+data.recent365Count+'件（公開投稿・全範囲確認済み）'+checked
   : '個人スレッド直近365日：'+data.recent365Count+'件を確認（全範囲未確認・順位対象外）'+checked;
+ const signal=data.visibilitySuppression;if(signal){const note=document.createElement('div');note.className='sub';note.style.cssText='margin-top:5px;color:#f2d49b;line-height:1.55';note.textContent='露出を控える投稿傾向：'+signal.recent365Count+'件（'+(signal.complete?'直近365日・全範囲確認':'確認範囲内')+'）｜'+signal.interpretation;target.append(note);}
 }
 const storeOf=x=>{const u=x[4]||'';if(u.includes('fuzoku.jp/hiroshimacoco/')||u.includes('/hiroshima_hyoban/'))return 'coco';if(u.includes('/rush/')||u.includes('ranking-deli.jp/hiroshima/area151/style2/252/'))return 'rush';return 'unknown';};
 const normalizeStoreKey=value=>String(value||"").normalize("NFKC").replace(/[\s　（）()・～〜「」『』【】☆★]/g,"").toLowerCase();
