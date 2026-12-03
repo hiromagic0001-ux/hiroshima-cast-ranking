@@ -414,6 +414,28 @@ const server = http.createServer(async (req, res) => {
       const recent365Complete = Boolean(replyCount !== null && hasPostMarkers && allPostsDated && fetchedPagesParsed && (allPagesFetched || reached365Boundary));
       const reached30Boundary = Boolean(oldestParsedPostDate && oldestParsedPostDate <= recent30Cutoff);
       const recent30Complete = Boolean(replyCount !== null && hasPostMarkers && allPostsDated && fetchedPagesParsed && (allPagesFetched || reached30Boundary));
+      // Aggregate public-board posts that discourage mentioning or promoting a cast.
+      // This is only a visibility/mention pattern, not proof of hidden-favorite behavior.
+      const visibilitySuppressionTerms = [
+        /名前(?:を)?(?:出すな|書くな|載せるな)/,
+        /(?:上げるな|あげるな|載せるな|ランキングに(?:出すな|載せるな|上げるな))/,
+        /(?:晒すな|書くな|話題にするな)/
+      ];
+      const visibilitySuppressionPosts = datedPublicPosts.filter(post => {
+        if (post.date < recent365Cutoff) return false;
+        const body = String(extractedPosts.get(post.postNo)?.fullText || extractedPosts.get(post.postNo)?.excerpt || "").normalize("NFKC");
+        return visibilitySuppressionTerms.some(pattern => pattern.test(body));
+      });
+      const visibilitySuppression = {
+        recent365Count: visibilitySuppressionPosts.length,
+        complete: recent365Complete,
+        possibleFavoriteConcealment: recent365Complete && visibilitySuppressionPosts.length >= 2,
+        interpretation: recent365Complete && visibilitySuppressionPosts.length >= 2
+          ? "名前を出す・ランキングに載せることを控える投稿が複数確認されました。お気に入り隠しの可能性もありますが、投稿だけでは断定できません。"
+          : visibilitySuppressionPosts.length
+            ? "露出を控える趣旨の投稿を確認しました。件数が少ないため傾向の断定はできません。"
+            : "該当する投稿は確認できていません（投稿なしとは限りません）。"
+      };
       const switched = Boolean(replyCount !== null && replyCount >= 999 && successorUrl);
       const postNumberAnchors = $('[class*="res_rotundate"]').filter((_, el) => /^#\d{1,4}$/.test($(el).text().trim())).length;
       const paginationLinks = $('a[href*="tp="]').slice(0, 30).map((_, el) => ({ text: $(el).text().replace(/\s+/g, ' ').trim().slice(0, 50), href: $(el).attr('href') || '' })).get();
@@ -435,6 +457,7 @@ const server = http.createServer(async (req, res) => {
         activeUrl: switched ? successorUrl : target.toString(), successorUrl, switched,
         latestPostAt,
         recent365Count, recent365Complete, recent365Cutoff, recent30Count, recent30Complete, recent30Cutoff, oldestParsedPostDate, recent365Mentions, recent30Mentions,
+        visibilitySuppression,
         posts,
         postsAvailable: posts.length > 0,
         checkedAt: new Date().toISOString(),
