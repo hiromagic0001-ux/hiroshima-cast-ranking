@@ -146,7 +146,7 @@ function renderMultiSource(){
     rank.textContent=eligible?"#"+(ranked.indexOf(x)+1):"評価対象外";
     const info=document.createElement("div");
     const profileUrl=typeof x.profile==="string"?x.profile:"";
-    const imageCandidates=[x.imageUrl,x.photoUrl,x.image,x.photo,x.thumbnailUrl,x.thumbnail,...Object.values(x.sources||{}).flatMap(v=>[v?.imageUrl,v?.photoUrl,v?.image,v?.photo,v?.thumbnailUrl,v?.thumbnail])].filter(v=>typeof v==="string"&&(v.startsWith("https://")||v.startsWith("http://")));
+    const imageCandidates=[x.profileImageUrl,x.imageUrl,x.photoUrl,x.image,x.photo,x.thumbnailUrl,x.thumbnail,...Object.values(x.sources||{}).flatMap(v=>[v?.imageUrl,v?.photoUrl,v?.image,v?.photo,v?.thumbnailUrl,v?.thumbnail])].filter(v=>typeof v==="string"&&(v.startsWith("https://")||v.startsWith("http://")));
     const photoUrl=imageCandidates[0]||"";
     if(photoUrl){const photo=document.createElement("img");photo.className="cast-photo";photo.loading="lazy";photo.decoding="async";photo.referrerPolicy="no-referrer";photo.src=photoUrl;photo.alt=x.name+"の掲載プロフィール写真";photo.onerror=()=>{const missing=document.createElement("div");missing.className="cast-photo-missing";missing.textContent="写真を\n表示できません";photo.replaceWith(missing);};el.append(photo);}
     else {const missing=document.createElement("div");missing.className="cast-photo-missing";missing.textContent="写真\n未取得";el.append(missing);}
