@@ -2098,7 +2098,7 @@ const server = http.createServer(async (req, res) => {
       storeSamples: storeItems.slice(0, 12).map(item => ({ name: item.name, storeName: item.storeName, verification: item.storeVerification, pageTitle: item.profilePageTitle || null })),
       missingStoreSamples: profileTargets.filter(item => !item.storeName).slice(0, 12).map(item => ({ name: item.name, profileHost: (() => { try { return new URL(item.profile || Object.values(item.sources || {}).find(record => record?.href)?.href).hostname; } catch { return null; } })(), pageTitle: item.profilePageTitle || null })),
       missingImageSamples: profileTargets.filter(item => !item.profileImageUrl).slice(0, 12).map(item => ({ name: item.name, profileHost: (() => { try { return new URL(item.profile || Object.values(item.sources || {}).find(record => record?.href)?.href).hostname; } catch { return null; } })() })),
-      missingStoreSamples: profileTargets.filter(item => !item.storeName).slice(0, 12).map(item => ({ name: item.name, profileHost: (() => { try { return new URL(item.profile || Object.values(item.sources || {}).find(record => record?.href)?.href).hostname; } catch { return null; } })() })) }));
+      missingImageSamples: profileTargets.filter(item => !item.profileImageUrl).slice(0, 12).map(item => ({ name: item.name, profileHost: (() => { try { return new URL(item.profile || Object.values(item.sources || {}).find(record => record?.href)?.href).hostname; } catch { return null; } })() })) }));
     const rankingCount = output.filter(x => x.score !== null).length;
     // Cross-check only explicit cast-to-store affiliations against the CityHeaven
     // shop directory. This is an audit/discovery aid, never a cast ranking signal.
