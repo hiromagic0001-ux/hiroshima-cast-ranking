@@ -420,6 +420,7 @@ const server = http.createServer(async (req, res) => {
       const bumpSuppressionTerms = [
         /(?:スレッド|スレ|個スレ|個人スレ|このスレ|レス|書き込み|書込|投稿).{0,14}(?:上げるな|あげるな|上げんな|あげんな|ageるな|ageんな)/i,
         /(?:上げるな|あげるな|上げんな|あげんな|ageるな|ageんな).{0,14}(?:スレッド|スレ|個スレ|個人スレ|レス|書き込み|書込|投稿)/i,
+        /(?:^|[^ぁ-んァ-ヶ一-龠])(?:上げるな|あげるな|上げんな|あげんな|ageるな|ageんな)(?:$|[^ぁ-んァ-ヶ一-龠])/i,
         /(?:sage進行|sageで(?:頼む|お願いします|いい)|age禁止|スレを上げないで)/i,
         /(?:書き込むな|書き込みするな|レスするな|レスすんな).{0,12}(?:スレ|個スレ|個人スレ|上がる|上げ)/i,
         /(?:スレ|個スレ|個人スレ).{0,12}(?:書き込むな|書き込みするな|レスするな|レスすんな)/i
@@ -427,6 +428,9 @@ const server = http.createServer(async (req, res) => {
       const bumpSuppressionPosts = datedPublicPosts.filter(post => {
         if (post.date < recent365Cutoff) return false;
         const body = String(extractedPosts.get(post.postNo)?.fullText || extractedPosts.get(post.postNo)?.excerpt || "").normalize("NFKC");
+        // Exclude explicit requests about ranking position, ratings, prices, or sales;
+        // the signal is specifically about avoiding a reply that bumps this thread.
+        if (/(?:ランキング|順位|評価|点数|価格|売上)/.test(body)) return false;
         return bumpSuppressionTerms.some(pattern => pattern.test(body));
       });
       const visibilitySuppression = {
