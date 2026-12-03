@@ -1066,7 +1066,7 @@ const server = http.createServer(async (req, res) => {
         fallbackUrls: ["https://www.fuzoku.jp/hiroshimacoco/girllist/",
           "https://r.jina.ai/https://fuzoku.jp/hiroshimacoco/girllist/"] },
       { id: "panecheck_reviews", label: "パネマジチェッカー・デリヘル口コミ数", url: "https://panecheck.com/ranking?area=hiroshima%2Fhiroshima&type=reviews",
-        fallbackUrls: ["https://panecheck.com/hiroshima/hiroshima/girls", "https://www.panecheck.com/ranking?area=hiroshima%2Fhiroshima&type=reviews"] },
+        fallbackUrls: ["https://r.jina.ai/https://panecheck.com/ranking?area=hiroshima%2Fhiroshima%26type=reviews", "https://panecheck.com/hiroshima/hiroshima/girls", "https://www.panecheck.com/ranking?area=hiroshima%2Fhiroshima&type=reviews"] },
       { id: "fucolle_casts", label: "フーコレ・広島デリヘル人気キャスト順位", url: "https://www.fucolle.com/32/hiroshima/type1/cpv.php" },
       { id: "cvnk_casts", label: "CVNK・広島市デリヘル口コミ件数順位", url: "https://cvnk.jp/hiroshima/hiroshima-city/delivery-health" },
       { id: "miss_heaven_2026", label: "CityHeaven公式・ミスヘブン2026広島予選（ユーザー投票）", url: "https://www.cityheaven.net/hiroshima/missheaven-winners/", fallbackUrls: ["https://r.jina.ai/https://www.cityheaven.net/hiroshima/missheaven-winners/"] },
