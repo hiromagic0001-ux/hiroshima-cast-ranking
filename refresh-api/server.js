@@ -1526,7 +1526,7 @@ const server = http.createServer(async (req, res) => {
                   let node = a;
                   for (let depth = 0; depth < 7 && node.length; depth++, node = node.parent()) {
                     const candidate = node.text().replace(/\s+/g, " ").trim();
-                    if (candidate.length > context.length && candidate.length < 1400 &&
+                    if ((!context || candidate.length < context.length) && candidate.length < 1400 &&
                         /\d{1,2}歳/.test(candidate) && /T\d{2,3}/i.test(candidate)) context = candidate;
                   }
                   if (!context) context = a.parent().parent().text().replace(/\s+/g, " ").trim();
