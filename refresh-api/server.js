@@ -2027,9 +2027,7 @@ const server = http.createServer(async (req, res) => {
         const html = await response.text();
         if (html.length < 1000 || html.length > 4000000) throw new Error("profile_html_size_invalid");
         const page = cheerio.load(html);
-        const metaImage = page('meta[property="og:image"]').attr("content") ||
-          page('meta[name="twitter:image"]').attr("content") ||
-          page('meta[property="twitter:image"]').attr("content");
+        // Do not use generic social-preview images; only an image explicitly tied to the cast name is accepted.
         const castName = String(item.name || "").trim();
         const matchingImages = [];
         page("img").each((_, element) => {
@@ -2038,7 +2036,7 @@ const server = http.createServer(async (req, res) => {
           const src = image.attr("data-src") || image.attr("data-original") || image.attr("src") || "";
           if (castName && alt.includes(castName) && src) matchingImages.push(src);
         });
-        const rawImage = matchingImages[0] || metaImage || null;
+        const rawImage = matchingImages[0] || null;
         let imageUrl = null;
         if (rawImage) {
           try {
@@ -2080,6 +2078,13 @@ const server = http.createServer(async (req, res) => {
     for (let index = 0; index < profileTargets.length; index += 8) {
       await Promise.all(profileTargets.slice(index, index + 8).map(enrichProfile));
     }
+    const imageItems = output.filter(item => item.profileImageUrl);
+    const storeItems = output.filter(item => item.storeName);
+    console.info(JSON.stringify({ event: "multi_source_profile_enrichment",
+      targetCount: profileTargets.length, imageCount: imageItems.length, storeCount: storeItems.length,
+      profileReasonCount: output.filter(item => item.profileReasons?.length).length,
+      imageSamples: imageItems.slice(0, 8).map(item => ({ name: item.name, storeName: item.storeName, imageHost: (() => { try { return new URL(item.profileImageUrl).hostname; } catch { return null; } })() })),
+      missingImageSamples: profileTargets.filter(item => !item.profileImageUrl).slice(0, 8).map(item => item.name) }));
     const rankingCount = output.filter(x => x.score !== null).length;
     // Cross-check only explicit cast-to-store affiliations against the CityHeaven
     // shop directory. This is an audit/discovery aid, never a cast ranking signal.
