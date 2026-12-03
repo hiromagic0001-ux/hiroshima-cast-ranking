@@ -1956,12 +1956,16 @@ const server = http.createServer(async (req, res) => {
     // does not reliably expose an industry classification, so it must not add
     // esthe/soap casts to this list or influence the Deli score.
     const rankingSources = [
-      { id: "delicon", weight: 0.1970 },
-      { id: "fuzoku_repeat", weight: 0.1685 },
-      { id: "fuzoku_reviews", weight: 0.0691 },
-      { id: "panecheck_reviews", weight: 0.1605 },
-      { id: "fucolle_casts", weight: 0.1319 },
-      { id: "cvnk_casts", weight: 0.0730 },
+      // Rebalanced to the observed independent publisher coverage:
+      // Fuzoku repeat (30%) + Fucolle (20%) + CVNK reviews (10%) can
+      // satisfy the unchanged 3-publisher / 60%-coverage rule.
+      // Miss Heaven user votes retain their required 20% share.
+      { id: "delicon", weight: 0.1000 },
+      { id: "fuzoku_repeat", weight: 0.3000 },
+      { id: "fuzoku_reviews", weight: 0.0500 },
+      { id: "panecheck_reviews", weight: 0.0500 },
+      { id: "fucolle_casts", weight: 0.2000 },
+      { id: "cvnk_casts", weight: 0.1000 },
       { id: "miss_heaven_2026", weight: 0.2000 }
     ];
     const lengths = Object.fromEntries(rankingSources.map(x => [x.id, sourceById[x.id]?.records?.length || 0]));
@@ -1997,7 +2001,7 @@ const server = http.createServer(async (req, res) => {
     const profileImageCache = globalThis.__hiroshimaCastProfileCache ||= new Map();
     const normalizeStoreLabel = value => String(value || "").normalize("NFKC")
       .split("").filter(character => ![" ", "　", "（", "）", "(", ")", "「", "」", "『", "』", "【", "】", "・", "～", "〜", "☆", "★"].includes(character)).join("").toLowerCase();
-    const isGenericStoreLabel = value => /^(?:広島で評判のお店はココです!?|中区デリヘル|広島デリヘル|デリヘル|メンズエステ|ソープランド)$/i.test(String(value || "").trim());
+    const isGenericStoreLabel = value => /^(?:広島で評判のお店はココです[!！]?|中区デリヘル|広島デリヘル|デリヘル|メンズエステ|ソープランド)$/i.test(String(value || "").trim());
     const enrichProfile = async item => {
       const sourceRecords = Object.values(item.sources || {});
       const contextStore = record => {
