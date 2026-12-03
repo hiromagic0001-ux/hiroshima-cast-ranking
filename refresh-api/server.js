@@ -414,27 +414,31 @@ const server = http.createServer(async (req, res) => {
       const recent365Complete = Boolean(replyCount !== null && hasPostMarkers && allPostsDated && fetchedPagesParsed && (allPagesFetched || reached365Boundary));
       const reached30Boundary = Boolean(oldestParsedPostDate && oldestParsedPostDate <= recent30Cutoff);
       const recent30Complete = Boolean(replyCount !== null && hasPostMarkers && allPostsDated && fetchedPagesParsed && (allPagesFetched || reached30Boundary));
-      // Aggregate public-board posts that discourage mentioning or promoting a cast.
-      // This is only a visibility/mention pattern, not proof of hidden-favorite behavior.
-      const visibilitySuppressionTerms = [
-        /名前(?:を)?(?:出すな|書くな|載せるな)/,
-        /(?:上げるな|あげるな|載せるな|ランキングに(?:出すな|載せるな|上げるな))/,
-        /(?:晒すな|書くな|話題にするな)/
+      // In an individual cast thread, "上げるな" usually means "do not bump this thread":
+      // replies push the thread upward and make the cast more visible. Do not confuse this
+      // with a request to keep the cast out of a ranking.
+      const bumpSuppressionTerms = [
+        /(?:スレッド|スレ|個スレ|個人スレ|このスレ|レス|書き込み|書込|投稿).{0,14}(?:上げるな|あげるな|上げんな|あげんな|ageるな|ageんな)/i,
+        /(?:上げるな|あげるな|上げんな|あげんな|ageるな|ageんな).{0,14}(?:スレッド|スレ|個スレ|個人スレ|レス|書き込み|書込|投稿)/i,
+        /(?:sage進行|sageで(?:頼む|お願いします|いい)|age禁止|スレを上げないで)/i,
+        /(?:書き込むな|書き込みするな|レスするな|レスすんな).{0,12}(?:スレ|個スレ|個人スレ|上がる|上げ)/i,
+        /(?:スレ|個スレ|個人スレ).{0,12}(?:書き込むな|書き込みするな|レスするな|レスすんな)/i
       ];
-      const visibilitySuppressionPosts = datedPublicPosts.filter(post => {
+      const bumpSuppressionPosts = datedPublicPosts.filter(post => {
         if (post.date < recent365Cutoff) return false;
         const body = String(extractedPosts.get(post.postNo)?.fullText || extractedPosts.get(post.postNo)?.excerpt || "").normalize("NFKC");
-        return visibilitySuppressionTerms.some(pattern => pattern.test(body));
+        return bumpSuppressionTerms.some(pattern => pattern.test(body));
       });
       const visibilitySuppression = {
-        recent365Count: visibilitySuppressionPosts.length,
+        recent365Count: bumpSuppressionPosts.length,
         complete: recent365Complete,
-        possibleFavoriteConcealment: recent365Complete && visibilitySuppressionPosts.length >= 2,
-        interpretation: recent365Complete && visibilitySuppressionPosts.length >= 2
-          ? "名前を出す・ランキングに載せることを控える投稿が複数確認されました。お気に入り隠しの可能性もありますが、投稿だけでは断定できません。"
-          : visibilitySuppressionPosts.length
-            ? "露出を控える趣旨の投稿を確認しました。件数が少ないため傾向の断定はできません。"
-            : "該当する投稿は確認できていません（投稿なしとは限りません）。"
+        signalType: "thread_bump_suppression",
+        possibleFavoriteConcealment: recent365Complete && bumpSuppressionPosts.length >= 2,
+        interpretation: recent365Complete && bumpSuppressionPosts.length >= 2
+          ? "個人掲示板への書き込みでスレッドが上位に上がり目立つことを避ける投稿が複数確認されました。お気に入り隠し・高人気の可能性を示す兆候ですが、人気の断定材料ではありません。"
+          : bumpSuppressionPosts.length
+            ? "スレッドを上げない・書き込まない趣旨の投稿を確認しました。件数が少ないため人気傾向の断定はできません。"
+            : "スレッドを上げない趣旨の投稿は確認できていません（投稿なしとは限りません）。"
       };
       const switched = Boolean(replyCount !== null && replyCount >= 999 && successorUrl);
       const postNumberAnchors = $('[class*="res_rotundate"]').filter((_, el) => /^#\d{1,4}$/.test($(el).text().trim())).length;
