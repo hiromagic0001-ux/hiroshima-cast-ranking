@@ -1993,6 +1993,7 @@ const server = http.createServer(async (req, res) => {
     const profileImageCache = globalThis.__hiroshimaCastProfileCache ||= new Map();
     const normalizeStoreLabel = value => String(value || "").normalize("NFKC")
       .split("").filter(character => ![" ", "　", "（", "）", "(", ")", "「", "」", "『", "』", "【", "】", "・", "～", "〜", "☆", "★"].includes(character)).join("").toLowerCase();
+    const isGenericStoreLabel = value => /^(?:広島で評判のお店はココです!?|中区デリヘル|広島デリヘル|デリヘル|メンズエステ|ソープランド)$/i.test(String(value || "").trim());
     const enrichProfile = async item => {
       const sourceRecords = Object.values(item.sources || {});
       const contextStore = record => {
@@ -2002,7 +2003,7 @@ const server = http.createServer(async (req, res) => {
         // affiliation. Do not promote labels such as "中区デリヘル" to store names.
         return null;
       };
-      const storeNames = [...new Set(sourceRecords.map(record => String(record?.store || record?.storeName || record?.shopName || contextStore(record) || "").trim()).filter(Boolean))];
+      const storeNames = [...new Set(sourceRecords.map(record => String(record?.store || record?.storeName || record?.shopName || contextStore(record) || "").trim()).filter(value => value && !isGenericStoreLabel(value)))];
       const normalizedStores = [...new Set(storeNames.map(normalizeStoreLabel))];
       item.storeName = normalizedStores.length === 1 ? storeNames[0] : null;
       item.storeVerification = normalizedStores.length === 1 ? "source_explicit" : normalizedStores.length > 1 ? "conflicting_sources" : "not_found";
@@ -2100,12 +2101,13 @@ const server = http.createServer(async (req, res) => {
             if (!cityHeavenStore && parts.length >= 4 && label.length >= 2 && !genericArea && !/girlid-|reviews|ranking/.test(href)) cityHeavenStore = label;
           } catch {}
         });
-        const storeFromProfile = nsnnTitleStore || fucolleStore || cityHeavenTitleStore || cityHeavenStore ||
-          page('a[href*="/shops/"]').first().text().replace(/\s+/g, " ").trim() || null;
+        const storeFromProfile = [nsnnTitleStore, fucolleStore, cityHeavenTitleStore, cityHeavenStore,
+          page('a[href*="/shops/"]').first().text().replace(/\s+/g, " ").trim()]
+          .find(value => value && !isGenericStoreLabel(value)) || null;
         const quotedStore = parsed.hostname.endsWith("cityheaven.net") ? null :
           pageTitle.match(/[「『【]([^」』】]{2,60})[」』】]/)?.[1]?.trim() || null;
         // A generic page-title prefix is not proof of a store name.
-        const storeFromTitle = storeFromProfile || quotedStore;
+        const storeFromTitle = [storeFromProfile, quotedStore].find(value => value && !isGenericStoreLabel(value)) || null;
         const pageText = page("body").text().replace(/\s+/g, " ").trim();
         const extractProfileSection = (startLabel, endLabel) => {
           const start = pageText.indexOf(startLabel);
