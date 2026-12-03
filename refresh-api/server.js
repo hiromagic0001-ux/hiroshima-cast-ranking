@@ -1538,7 +1538,7 @@ const server = http.createServer(async (req, res) => {
                     .replace(/^.*?\d{1,2}:\d{2}\s*[〜～~–—-]\s*\d{1,2}:\d{2}\s*/, "")
                     .replace(/^(?:(?:店長オススメ|情報|新人|新着|本日出勤)\s*)+/, "")
                     .replace(/[（(]+$/, "").trim() : "";
-                  let name = beforeAge.split(/\s+/)[0] || label.split(/[｜|／/])[0];
+                  let name = beforeAge.split(/\s+/)[0] || label.split(/[｜|／])[0];
                   name = name.replace(/^[ー―—–-]+|[ー―—–-]+$/g, "").trim();
                   if (!name || /^(?:店長オススメ|情報|動画|写メ日記|出勤情報)$/.test(name) ||
                       /^\d+$/.test(name) || name.length > 40 ||
