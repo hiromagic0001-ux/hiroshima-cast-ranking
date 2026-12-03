@@ -2167,7 +2167,7 @@ const server = http.createServer(async (req, res) => {
         profileImageCache.set(profileUrl, { at: Date.now(), imageUrl: null, storeName: item.storeName || null });
       }
     };
-    const profileTargets = output.filter(item => item.profile || Object.values(item.sources || {}).some(record => record?.href)).slice(0, 100);
+    const profileTargets = output.filter(item => item.profile || Object.values(item.sources || {}).some(record => record?.href)).slice(0, 300);
     for (let index = 0; index < profileTargets.length; index += 8) {
       await Promise.all(profileTargets.slice(index, index + 8).map(enrichProfile));
     }
