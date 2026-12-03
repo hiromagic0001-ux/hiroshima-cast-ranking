@@ -1500,8 +1500,57 @@ const server = http.createServer(async (req, res) => {
               context: cardText.slice(0, 700) });
           });
           if (records.length < 3) throw new Error("cityheaven_shop_ranking_cards_validation_failed_" + records.length);
+          // Visit each ranked Hiroshima shop's public page and collect only linked
+          // CityHeaven cast profiles. These records are discovery/store-affiliation
+          // evidence only and are never used as cast popularity scores.
+          const storeRosterRecords = [];
+          const storeRosterAudit = [];
+          for (let offset = 0; offset < records.length; offset += 4) {
+            const batch = records.slice(offset, offset + 4);
+            const batches = await Promise.all(batch.map(async shop => {
+              try {
+                const shopPage = await fetchPage({ id: "cityheaven_shop_roster",
+                  label: "CityHeaven店舗在籍一覧", url: shop.href,
+                  fallbackUrls: ["https://r.jina.ai/" + shop.href] });
+                const $shop = shopPage.$;
+                const found = [];
+                $shop("a[href]").each((_, element) => {
+                  const a = $shop(element), rawHref = a.attr("href") || "";
+                  let profileUrl;
+                  try { profileUrl = new URL(rawHref, shopPage.url || shop.href); } catch { return; }
+                  if (!/^(?:www\.)?cityheaven\.net$/i.test(profileUrl.hostname) ||
+                      !/girlid-\d+/i.test(profileUrl.pathname) ||
+                      !profileUrl.pathname.startsWith(new URL(shop.href).pathname.replace(/\/+$/, "") + "/")) return;
+                  const image = a.find("img").first();
+                  const context = a.parent().parent().text().replace(/\s+/g, " ").trim();
+                  const label = (a.text() || image.attr("alt") || a.attr("title") || "")
+                    .replace(/^Image\s*\d*:\s*/i, "").replace(/\s+/g, " ").trim();
+                  const name = label.split(/[｜|／/]/)[0].replace(/(?:新着|新人|本日出勤)/g, "").trim();
+                  if (!name || name.length > 40 || /プロフィール|詳細|口コミ|ランキング|出勤情報|予約/.test(name)) return;
+                  const imageRaw = image.attr("data-src") || image.attr("data-original") || image.attr("src") || "";
+                  let imageUrl = null;
+                  try { const parsedImage = new URL(imageRaw, shopPage.url || shop.href); if (parsedImage.protocol === "https:" && !/\.svg(?:$|[?#])/i.test(parsedImage.href)) imageUrl = parsedImage.href; } catch {}
+                  found.push({ name, store: shop.name, href: profileUrl.href, imageUrl,
+                    rank: null, metric: "CityHeaven店舗公式プロフィール（在籍・所属確認専用／人気順位には不使用）",
+                    context: context.slice(0, 500) });
+                });
+                return { shop: shop.name, ok: true, title: shopPage.title, count: found.length,
+                  profileLinks: found.slice(0, 4).map(x => ({ name: x.name, href: x.href })), records: found };
+              } catch (error) {
+                return { shop: shop.name, ok: false, error: String(error?.message || error).slice(0, 160), count: 0, records: [] };
+              }
+            }));
+            for (const result of batches) {
+              storeRosterAudit.push({ shop: result.shop, ok: result.ok, title: result.title || null,
+                count: result.count, error: result.error || null, profileLinks: result.profileLinks || [] });
+              storeRosterRecords.push(...result.records);
+            }
+          }
+          const uniqueStoreRoster = [...new Map(storeRosterRecords.map(record => [record.href, record])).values()];
           sourceFresh = null;
-          sourceCityHeavenLinkAudit = cityheavenLinkAudit;
+          sourceCityHeavenLinkAudit = { ...cityheavenLinkAudit,
+            storeRosterAudit, storeRosterRecordCount: uniqueStoreRoster.length };
+          source.storeRosterRecords = uniqueStoreRoster;
         } else if (source.id === "nsnn_deli_discovery") {
           // This city/industry page is a Deli-only directory, not a popularity
           // ranking. Use its explicit cast profile links only for discovery and
@@ -1749,6 +1798,18 @@ const server = http.createServer(async (req, res) => {
     multiSourceProgress.stage = "媒体間のキャスト照合・重複確認";
     multiSourceProgress.updatedAt = new Date().toISOString();
     const sourceById = Object.fromEntries(results.map(x => [x.id, x]));
+    const cityHeavenShopRosterRecords = results.flatMap(result => result.storeRosterRecords || []);
+    sourceById.cityheaven_shop_rosters = {
+      id: "cityheaven_shop_rosters", label: "CityHeaven広島17店舗・公式在籍プロフィール",
+      url: sourceById.cityheaven_shop_ranking?.url || null,
+      ok: Boolean(sourceById.cityheaven_shop_ranking?.ok),
+      fresh: null, recordCount: cityHeavenShopRosterRecords.length,
+      records: cityHeavenShopRosterRecords
+    };
+    console.info(JSON.stringify({ event: "cityheaven_shop_roster_discovery",
+      shopCount: sourceById.cityheaven_shop_ranking?.records?.length || 0,
+      profileCount: cityHeavenShopRosterRecords.length,
+      shops: sourceById.cityheaven_shop_ranking?.diagnostics?.storeRosterAudit || [] }));
     // Derive a separate review-volume metric from explicit review counts on the
     // current Deli roster. This is not an additional publisher; the scoring gate
     // below counts Fuzoku Japan as one publisher even when repeat + reviews both exist.
@@ -1887,7 +1948,7 @@ const server = http.createServer(async (req, res) => {
     const bodySignatureCountsBySource = {};
     // Include discovery-only sources in identity matching too; otherwise their
     // unique profile measurements can never merge aliases into ranked candidates.
-    const identitySourceIds = [...new Set([...rankingSourceIds, "fuzoku_roster", "nsnn_deli_discovery"])];
+    const identitySourceIds = [...new Set([...rankingSourceIds, "fuzoku_roster", "nsnn_deli_discovery", "cityheaven_shop_rosters"])];
     for (const id of identitySourceIds) {
       const counts = new Map();
       const bodyCounts = new Map();
@@ -1955,6 +2016,9 @@ const server = http.createServer(async (req, res) => {
     for (const record of sourceById.cvnk_casts?.records || []) add(record, "cvnk_casts");
     for (const record of sourceById.fuzoku_reviews?.records || []) add(record, "fuzoku_reviews");
     for (const record of sourceById.nsnn_deli_discovery?.records || []) add(record, "nsnn_deli_discovery");
+    // Official shop-profile discovery adds cast/store/image evidence only.
+    // It is intentionally absent from rankingSourceIds and cannot change scores.
+    for (const record of sourceById.cityheaven_shop_rosters?.records || []) add(record, "cityheaven_shop_rosters");
     // This endpoint serves the Deli-only page. BEST CAST DATA is city-wide and
     // does not reliably expose an industry classification, so it must not add
     // esthe/soap casts to this list or influence the Deli score.
