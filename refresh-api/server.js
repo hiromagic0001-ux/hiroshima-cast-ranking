@@ -2050,6 +2050,7 @@ const server = http.createServer(async (req, res) => {
         }
         const pageTitle = page("title").first().text().trim();
         const ogTitle = page('meta[property="og:title"]').attr("content") || pageTitle;
+        const metaImage = page('meta[property="og:image"]').attr("content") || page('meta[name="twitter:image"]').attr("content") || page('meta[property="twitter:image"]').attr("content");
         const storeFromProfile = page('a[href*="/shops/"]').first().text().replace(/\s+/g, " ").trim() || null;
         const quotedStore = pageTitle.match(/[「『【]([^」』】]{2,60})[」』】]/)?.[1]?.trim() || null;
         const titleStoreCandidate = pageTitle.split(/[｜|]/)[0]?.trim().slice(0, 50) || null;
