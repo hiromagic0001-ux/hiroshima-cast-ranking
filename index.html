@@ -174,7 +174,8 @@ function renderMultiSource(){
       const sourceLink=document.createElement("a");sourceLink.href=popularity.source;sourceLink.target="_blank";sourceLink.rel="noopener noreferrer";sourceLink.textContent="根拠："+popularity.label;sourceLink.style.cssText="font-size:11px;color:#a5e2bd";
       panel.append(heading,ul,sourceLink);info.append(panel);
     }
-    if(popularity&&popularity.storeName&&!storeName.includes("未確認")){}else if(popularity&&popularity.storeName){store.textContent="店舗："+popularity.storeName;}\n    if(x.profile){const a=document.createElement("a");a.className="profile-link";a.href=x.profile;a.target="_blank";a.rel="noopener noreferrer";a.textContent=photoUrl?"写真・公式プロフィール":"写真を掲載元で確認";info.append(a);}
+    if(popularity&&popularity.storeName&&!storeName.includes("未確認")){}else if(popularity&&popularity.storeName){store.textContent="店舗："+popularity.storeName;}
+    if(x.profile){const a=document.createElement("a");a.className="profile-link";a.href=x.profile;a.target="_blank";a.rel="noopener noreferrer";a.textContent=photoUrl?"写真・公式プロフィール":"写真を掲載元で確認";info.append(a);}
     const count=document.createElement("div");count.className="count";
     count.textContent=eligible?x.score+"点":"総合順位なし";
     el.append(rank,info,count);multiList.append(el);
