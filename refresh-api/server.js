@@ -1779,7 +1779,8 @@ const server = http.createServer(async (req, res) => {
           sourceUpdatedAt, title: page.title, retrievedAt: new Date().toISOString(), recordCount: records.length,
           advertisedTotal: source.id === "fuzoku_roster" ? advertisedTotal : null,
           pagesChecked: ["fuzoku_roster", "fucolle_casts"].includes(source.id) ? pagesChecked : 1,
-          diagnostics: sourceCityHeavenLinkAudit, records };
+          diagnostics: sourceCityHeavenLinkAudit, records,
+          storeRosterRecords: source.storeRosterRecords || [] };
       } catch (error) {
         return { id: source.id, label: source.label, url: source.url, ok: false,
           error: String(error?.message || error), recordCount: 0, records: [] };
