@@ -1545,6 +1545,8 @@ const server = http.createServer(async (req, res) => {
                   name = name.replace(/^[ー―—–-]+|[ー―—–-]+$/g, "").trim();
                   if (!name || /^(?:店長オススメ|情報|動画|写メ日記|出勤情報)$/.test(name) ||
                       /^\d+$/.test(name) || name.length > 24 ||
+                      /^\d{1,2}[\/／月]\d{1,2}日?(?:入店|デビュー|出勤)?$/.test(name) ||
+                      /(?:入店|デビュー|出勤日)$/.test(name) ||
                       /プロフィール|詳細|口コミ|ランキング|出勤情報|予約|^\d{1,2}:\d{2}/.test(name)) return;
                   const imageRaw = image.attr("data-src") || image.attr("data-original") || image.attr("src") || "";
                   let imageUrl = null;
