@@ -2018,15 +2018,31 @@ const server = http.createServer(async (req, res) => {
           } catch {}
         }
         const pageTitle = page("title").first().text().trim();
+        const storeFromProfile = page('a[href*="/shops/"]').first().text().replace(/\\s+/g, " ").trim() || null;
         const storeFromTitle = pageTitle.split(/[｜|]/)[0]?.trim().slice(0, 50) || null;
-        const result = { at: Date.now(), imageUrl, storeName: item.storeName || storeFromTitle };
+        const pageText = page("body").text().replace(/\\s+/g, " ").trim();
+        const extractProfileSection = (startLabel, endLabel) => {
+          const start = pageText.indexOf(startLabel);
+          if (start < 0) return null;
+          const from = start + startLabel.length;
+          const end = pageText.indexOf(endLabel, from);
+          const value = pageText.slice(from, end < 0 ? from + 180 : end).trim().slice(0, 150);
+          if (!value || /プレイ|性感|サービス|性器|性交|挿入/.test(value)) return null;
+          return value;
+        };
+        const profileReasons = [
+          { label: "容姿・雰囲気（店舗紹介文）", text: extractProfileSection("容姿（スタイル）について", "性格・雰囲気について") },
+          { label: "性格・接客（店舗紹介文）", text: extractProfileSection("性格・雰囲気について", "総合評価") }
+        ].filter(reason => reason.text);
+        const result = { at: Date.now(), imageUrl, storeName: item.storeName || storeFromProfile || storeFromTitle, profileReasons };
         profileImageCache.set(profileUrl, result);
         item.profileImageUrl = imageUrl;
         item.profileImageSource = imageUrl ? profileUrl : null;
         if (!item.storeName && result.storeName) {
           item.storeName = result.storeName;
-          item.storeVerification = "profile_title_candidate";
+          item.storeVerification = storeFromProfile ? "profile_store_link" : "profile_title_candidate";
         }
+        item.profileReasons = result.profileReasons;
       } catch {
         profileImageCache.set(profileUrl, { at: Date.now(), imageUrl: null, storeName: item.storeName || null });
       }
