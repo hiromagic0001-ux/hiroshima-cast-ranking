@@ -1991,7 +1991,21 @@ const server = http.createServer(async (req, res) => {
       const normalizedStores = [...new Set(storeNames.map(normalizeStoreLabel))];
       item.storeName = normalizedStores.length === 1 ? storeNames[0] : null;
       item.storeVerification = normalizedStores.length === 1 ? "source_explicit" : normalizedStores.length > 1 ? "conflicting_sources" : "not_found";
-      const profileUrl = item.profile || sourceRecords.find(record => typeof record?.href === "string" && (record.href.startsWith("https://") || record.href.startsWith("http://")))?.href || null;
+      const profileUrls = [...new Set([item.profile, ...sourceRecords.map(record => record?.href)]
+        .filter(value => typeof value === "string" && (value.startsWith("https://") || value.startsWith("http://"))))];
+      const profileHostPriority = url => {
+        try {
+          const host = new URL(url).hostname;
+          if (host.endsWith("cityheaven.net")) return 1;
+          if (host.endsWith("fucolle.com")) return 2;
+          if (host.endsWith("delicon.jp")) return 3;
+          if (host.endsWith("fuzoku.jp")) return 4;
+          if (host.endsWith("nsnn.jp")) return 5;
+          return 6;
+        } catch { return 9; }
+      };
+      profileUrls.sort((a, b) => profileHostPriority(a) - profileHostPriority(b));
+      const profileUrl = profileUrls[0] || null;
       item.profileImageUrl = null;
       item.profileImageSource = null;
       const listingPhoto = sourceRecords.find(record => typeof record?.imageUrl === "string" && record.imageUrl.startsWith("https://"))?.imageUrl;
@@ -2051,7 +2065,17 @@ const server = http.createServer(async (req, res) => {
         const pageTitle = page("title").first().text().trim();
         const ogTitle = page('meta[property="og:title"]').attr("content") || pageTitle;
         const metaImage = page('meta[property="og:image"]').attr("content") || page('meta[name="twitter:image"]').attr("content") || page('meta[property="twitter:image"]').attr("content");
-        const storeFromProfile = page('a[href*="/shops/"]').first().text().replace(/\s+/g, " ").trim() || null;
+        const fucolleStore = page('a[href*="/shop/shop"]').first().text().replace(/\s+/g, " ").trim() || null;
+        let cityHeavenStore = null;
+        page('a[href*="/hiroshima/A3401/A340101/"]').each((_, element) => {
+          const href = page(element).attr("href") || "";
+          const label = page(element).text().replace(/\s+/g, " ").trim();
+          try {
+            const parts = new URL(href, profileUrl).pathname.split("/").filter(Boolean);
+            if (!cityHeavenStore && parts.length >= 4 && label.length >= 2 && !/girlid-|reviews|ranking/.test(href)) cityHeavenStore = label;
+          } catch {}
+        });
+        const storeFromProfile = fucolleStore || cityHeavenStore || page('a[href*="/shops/"]').first().text().replace(/\s+/g, " ").trim() || null;
         const quotedStore = pageTitle.match(/[「『【]([^」』】]{2,60})[」』】]/)?.[1]?.trim() || null;
         const titleStoreCandidate = pageTitle.split(/[｜|]/)[0]?.trim().slice(0, 50) || null;
         const storeFromTitle = quotedStore || (titleStoreCandidate && !titleStoreCandidate.includes(String(item.name || "")) ? titleStoreCandidate : null);
