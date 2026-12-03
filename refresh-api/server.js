@@ -2006,7 +2006,7 @@ const server = http.createServer(async (req, res) => {
       .split("").filter(character => ![" ", "　", "（", "）", "(", ")", "「", "」", "『", "』", "【", "】", "・", "～", "〜", "☆", "★"].includes(character)).join("").toLowerCase();
     const cleanStoreLabel = value => String(value || "").normalize("NFKC")
       .replace(/^【[^】]*(?:デリヘル|メンズエステ|エステ|ソープ|ヘルス)[^】]*】\s*/, "").trim();
-    const isGenericStoreLabel = value => { const normalized = cleanStoreLabel(value).normalize("NFKC").replace(/[\\s　!！。、・]/g, "").toLowerCase(); return /^(?:中区デリヘル|広島デリヘル|デリヘル|メンズエステ|ソープランド|広島で評判のお店はココです)$/.test(normalized); };
+    const isGenericStoreLabel = value => { const normalized = cleanStoreLabel(value).normalize("NFKC").replace(/[\s　!！。、・]/g, "").toLowerCase(); return /^(?:中区デリヘル|広島デリヘル|デリヘル|メンズエステ|ソープランド|広島で評判のお店はココです)$/.test(normalized); };
     const enrichProfile = async item => {
       const sourceRecords = Object.values(item.sources || {});
       const contextStore = record => {
@@ -2021,11 +2021,11 @@ const server = http.createServer(async (req, res) => {
       const cityHeavenDirectory = sourceById.cityheaven_shop_ranking?.records || [];
       const cityHeavenStoreFromUrl = value => {
         try {
-          const pathname = new URL(value).pathname.replace(/\\/+$/, "");
-          const match = pathname.match(/^(\\/hiroshima\\/A\\d+\\/A\\d+\\/[^/]+)(?:\\/|$)/i);
+          const pathname = new URL(value).pathname.replace(/\/+$/, "");
+          const match = pathname.match(/^(\/hiroshima\/A\d+\/A\d+\/[^/]+)(?:\/|$)/i);
           if (!match) return null;
           const shop = cityHeavenDirectory.find(candidate => {
-            try { return new URL(candidate.href).pathname.replace(/\\/+$/, "") === match[1]; } catch { return false; }
+            try { return new URL(candidate.href).pathname.replace(/\/+$/, "") === match[1]; } catch { return false; }
           });
           return shop?.name || null;
         } catch { return null; }
