@@ -1580,6 +1580,9 @@ const server = http.createServer(async (req, res) => {
           // and the nested-image fallback below need to inspect the same page.
           for (const rosterPage of rosterPages) {
             const $page = rosterPage.$;
+            // The roster page title explicitly names its owning shop.
+            const rosterStoreName = (rosterPage.title.match(/在籍一覧\s+(.+?)(?:\s*[-｜|]|$)/)?.[1] ||
+              rosterPage.title.match(/^(.*?)\s*-\s*広島\//)?.[1] || "").trim() || null;
             const beforePageCount = records.length;
             $page("a[href]").each((_, el) => {
               const a = $page(el), rawHref = a.attr("href") || "";
@@ -1609,7 +1612,7 @@ const server = http.createServer(async (req, res) => {
               const rawProfileImage = profileImage.attr("data-src") || profileImage.attr("data-original") || profileImage.attr("src") || "";
               const profileImageUrl = profileImageAlt && normalizeName(profileImageAlt) === normalizeName(name) && rawProfileImage
                 ? new URL(rawProfileImage, rosterPage.url || source.url).href : null;
-              records.push({ name, href, age: ageMatch ? Number(ageMatch[1]) : null,
+              records.push({ name, href, store: rosterStoreName, age: ageMatch ? Number(ageMatch[1]) : null,
                 profile: sizeMatch ? sizeMatch[0] : null, imageUrl: profileImageUrl,
                 reviewCount: reviewMatch ? Number(reviewMatch[1].replace(/,/g, "")) : null,
                 active: !/受付終了/.test(context), metric: "在籍確認・口コミ件数", context: context.slice(0, 220) });
@@ -1641,11 +1644,12 @@ const server = http.createServer(async (req, res) => {
                   const reviewCount = reviewMatch ? Number(reviewMatch[1].replace(/,/g, "")) : null;
                   if (existing) {
                     if (existing.reviewCount === null && reviewCount !== null) existing.reviewCount = reviewCount;
+                    if (!existing.store && rosterStoreName) existing.store = rosterStoreName;
                     if (!existing.profile && sizeMatch) existing.profile = sizeMatch[0];
                     if (!existing.age && ageMatch) existing.age = Number(ageMatch[1]);
                     if (reviewCount !== null) existing.context = block.slice(0, 220);
                   } else {
-                    records.push({ name, href, age: ageMatch ? Number(ageMatch[1]) : null,
+                    records.push({ name, href, store: rosterStoreName, age: ageMatch ? Number(ageMatch[1]) : null,
                       profile: sizeMatch ? sizeMatch[0] : null, reviewCount,
                       active: !/受付終了/.test(block), metric: "在籍確認・口コミ件数", context: block.slice(0, 220) });
                   }
@@ -1674,7 +1678,7 @@ const server = http.createServer(async (req, res) => {
                 if (!existingRecord.imageUrl && imageUrl && normalizeName(name) === normalizeName(existingRecord.name)) existingRecord.imageUrl = imageUrl;
                 continue;
               }
-              records.push({ name, href: profileUrl.href, age: null, profile: null, imageUrl, reviewCount: null,
+              records.push({ name, href: profileUrl.href, store: rosterStoreName, age: null, profile: null, imageUrl, reviewCount: null,
                 active: !line.includes("受付終了"), metric: "在籍確認・口コミ件数", context: line.slice(0, 220) });
             }
             // Review badges are separate links (/girl/{id}/girlreview/),
