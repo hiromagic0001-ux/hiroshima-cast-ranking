@@ -95,6 +95,14 @@ const list=document.getElementById('list'),q=document.getElementById('q'),sort=d
 const multiPanel=document.getElementById("multiPanel"),multiList=document.getElementById("multiList"),multiMeta=document.getElementById("multiMeta"),legacyTitle=document.getElementById("legacyTitle");
 const cityheavenStores=document.getElementById("cityheavenStores"),cityheavenStoreNote=document.getElementById("cityheavenStoreNote"),cityheavenStoreList=document.getElementById("cityheavenStoreList"),cityheavenCastAuditNote=document.getElementById("cityheavenCastAuditNote"),cityheavenCastAuditList=document.getElementById("cityheavenCastAuditList");
 let multiStoreSources=[];let multiRecords=[];let cityheavenCastAudit=null;let multiLoadError=null;
+const popularityEvidence=[
+ {names:["ジュン","ジュン～奇跡の煽情的Iカップ～"],category:"リピート支持",items:["広島で評判のお店はココです！の公開リピートランキングで1位（取得時点の順位）。"],source:"https://fuzoku.jp/hiroshimacoco/girllist/ranking/",label:"リピートランキング"},
+ {names:["乙葉"],category:"口コミ評価",items:["シティヘブン口コミ5件、総合4.4/5・女の子評価4.6/5。","口コミ集計では「積極的」「癒され」「笑顔」「優しい」「会話」「丁寧」などが複数件に出現。"],source:"https://nsnn.jp/cast/59706997/",label:"口コミ集計・プロフィール照合"},
+ {names:["紗月","紗月～さつき～","紗月～さつき"],category:"掲示板で語られる人気理由",items:["専用掲示板の調査記事で、予約困難・常連リピーター・施術技術・癒やし系の雰囲気が人気理由として記載。","同記事は2024年8月1日付の調査を含むため、現在の状況とは限らない。"],source:"https://twi.ore-aroma.jp/team?id=G75193789103791353",label:"個人専用掲示板の調査記事"},
+ {names:["鈴","鈴～すず～","鈴～すず"],category:"掲示板で語られる人気理由",items:["専用掲示板の調査記事で、予約困難・完売率・ビジュアル評価・常連リピーターが言及されている。","同記事は2024年8月1日付の調査を含むため、現在の状況とは限らない。"],source:"https://twi.ore-aroma.jp/team?id=G75193789103791353",label:"個人専用掲示板の調査記事"}
+];
+function findPopularityEvidence(name){const key=String(name||"").normalize("NFKC").replace(/[\s　・～〜ー☆♡]/g,"").toLocaleLowerCase();return popularityEvidence.find(x=>x.names.some(n=>key.includes(n.normalize("NFKC").replace(/[\s　・～〜ー☆♡]/g,"").toLocaleLowerCase())||n.normalize("NFKC").replace(/[\s　・～〜ー☆♡]/g,"").toLocaleLowerCase().includes(key)&&key.length>=2));}
+
 function renderCityHeavenStores(){cityheavenStoreList.replaceChildren();cityheavenCastAuditList.replaceChildren();const audit=cityheavenCastAudit;if(audit){cityheavenCastAuditNote.textContent="所属明記 "+audit.explicitStoreCastRecordCount+"名｜一致 "+audit.matchedCount+"名｜不一致 "+audit.unmatchedCount+"名｜曖昧 "+audit.ambiguousCount+"名。曖昧・未一致は店舗を断定していません。";(audit.matches||[]).forEach(x=>{const row=document.createElement("div");row.style.cssText="display:flex;gap:8px;align-items:flex-start;padding:5px 0;border-top:1px solid #2b4438;font-size:11px";const cast=document.createElement("span");cast.style.cssText="min-width:52px;color:#f4f7f5";cast.textContent=x.castName;const result=document.createElement("span");result.style.cssText="color:#aebeb4;flex:1";result.textContent=x.matchStatus==="ambiguous"?"所属「"+x.reportedStore+"」：候補複数（"+(x.candidateShops||[]).map(v=>v.name).join("／")+"）":x.matchStatus==="unmatched"?"所属「"+x.reportedStore+"」：CityHeaven掲載17店舗内で未確認":"所属「"+x.reportedStore+"」→ "+x.cityheavenShop+"（店舗"+x.cityheavenShopRank+"位）";row.append(cast,result);cityheavenCastAuditList.append(row);});}else{cityheavenCastAuditNote.textContent="所属照合データは未取得です。";}const source=multiStoreSources.find(x=>x.id==="cityheaven_shop_ranking");if(!source||!source.ok||!Array.isArray(source.records)||!source.records.length){cityheavenStores.style.display="none";return;}cityheavenStores.style.display="block";cityheavenStoreNote.textContent="取得 "+source.recordCount+"店舗。店舗掲載順位・口コミ件数の参考情報です。キャスト個人の総合点には加算していません。";source.records.forEach(x=>{const row=document.createElement("div");row.style.cssText="display:flex;gap:9px;align-items:center;padding:7px 0;border-top:1px solid #2b4438;font-size:12px";const rank=document.createElement("b");rank.style.cssText="min-width:25px;color:#a5e2bd";rank.textContent=String(x.rank)+"位";const a=document.createElement("a");a.href=x.href;a.target="_blank";a.rel="noopener noreferrer";a.textContent=x.name;a.style.cssText="color:#f4f7f5;text-decoration:underline;flex:1";const count=document.createElement("span");count.style.cssText="color:#aebeb4;white-space:nowrap";count.textContent=x.reviewCount===null?"口コミ未確認":x.reviewCount.toLocaleString("ja-JP")+"件";row.append(rank,a,count);cityheavenStoreList.append(row);});}
 function renderMultiSource(){
   multiList.replaceChildren();
@@ -139,6 +147,15 @@ function renderMultiSource(){
     const coverage=document.createElement("div");coverage.className="sub";
     coverage.textContent="評価媒体："+(x.sourceCount??0)+"独立媒体（"+(x.evaluatedSourceCount??x.sourceScores?.length??0)+"指標）｜配点カバー率："+(x.scoreCoverage??0)+"%";
     info.append(name,sub,details,signals,coverage);
+    const popularity=findPopularityEvidence(x.name);
+    if(popularity){
+      const panel=document.createElement("div");panel.style.cssText="margin-top:8px;padding:9px 10px;border:1px solid #526b5e;border-radius:9px;background:#13231d";
+      const heading=document.createElement("div");heading.style.cssText="font-size:12px;font-weight:700;color:#a5e2bd;margin-bottom:5px";heading.textContent="人気の理由（公開情報）｜"+popularity.category;
+      const ul=document.createElement("ul");ul.style.cssText="margin:0 0 6px 17px;padding:0;font-size:11px;line-height:1.65;color:#e8eee9";
+      popularity.items.forEach(item=>{const li=document.createElement("li");li.textContent=item;ul.append(li);});
+      const sourceLink=document.createElement("a");sourceLink.href=popularity.source;sourceLink.target="_blank";sourceLink.rel="noopener noreferrer";sourceLink.textContent="根拠："+popularity.label;sourceLink.style.cssText="font-size:11px;color:#a5e2bd";
+      panel.append(heading,ul,sourceLink);info.append(panel);
+    }
     if(x.profile){const a=document.createElement("a");a.className="profile-link";a.href=x.profile;a.target="_blank";a.rel="noopener noreferrer";a.textContent="掲載元プロフィールを開く";info.append(a);}
     const count=document.createElement("div");count.className="count";
     count.textContent=eligible?x.score+"点":"総合順位なし";
