@@ -2072,9 +2072,9 @@ const server = http.createServer(async (req, res) => {
         const matchingImages = [];
         page("img").each((_, element) => {
           const image = page(element);
-          const alt = image.attr("alt") || "";
+          const alt = (image.attr("alt") || "").replace(/^Image\s*\d*:\s*/i, "").trim();
           const src = image.attr("data-src") || image.attr("data-original") || image.attr("src") || "";
-          if (castName && alt.includes(castName) && src) matchingImages.push(src);
+          if (castName && alt && normalizeName(alt).includes(normalizeName(castName)) && src) matchingImages.push(src);
         });
         const titleMatchesCast = castName && normalizeName(ogTitle).includes(normalizeName(castName));
         const rawImage = matchingImages[0] || (titleMatchesCast ? metaImage : null) || null;
@@ -2097,8 +2097,11 @@ const server = http.createServer(async (req, res) => {
         });
         const storeFromProfile = fucolleStore || cityHeavenStore || page('a[href*="/shops/"]').first().text().replace(/\s+/g, " ").trim() || null;
         const quotedStore = pageTitle.match(/[「『【]([^」』】]{2,60})[」』】]/)?.[1]?.trim() || null;
+        // Do not treat a cast-containing page title as a store name.
         const titleStoreCandidate = pageTitle.split(/[｜|]/)[0]?.trim().slice(0, 50) || null;
-        const storeFromTitle = quotedStore || (titleStoreCandidate && !titleStoreCandidate.includes(String(item.name || "")) ? titleStoreCandidate : null);
+        const storeFromTitle = quotedStore || (titleStoreCandidate &&
+          !normalizeName(titleStoreCandidate).includes(normalizeName(item.name || "")) &&
+          !/プロフィール|キャスト|在籍|ランキング/.test(titleStoreCandidate) ? titleStoreCandidate : null);
         const pageText = page("body").text().replace(/\s+/g, " ").trim();
         const extractProfileSection = (startLabel, endLabel) => {
           const start = pageText.indexOf(startLabel);
