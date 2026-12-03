@@ -1987,6 +1987,7 @@ const server = http.createServer(async (req, res) => {
         item.profileImageUrl = cached.imageUrl;
         item.profileImageSource = cached.imageUrl ? profileUrl : null;
         if (!item.storeName && cached.storeName) item.storeName = cached.storeName;
+        item.profileReasons = cached.profileReasons || [];
         return;
       }
       try {
