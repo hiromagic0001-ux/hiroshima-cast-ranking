@@ -1966,15 +1966,14 @@ const server = http.createServer(async (req, res) => {
     // and explicit store affiliations. Missing/blocked images remain null.
     const profileImageCache = globalThis.__hiroshimaCastProfileCache ||= new Map();
     const normalizeStoreLabel = value => String(value || "").normalize("NFKC")
-      .replace(/[\\s　（）()「」『』【】・～〜☆★]/g, "").toLowerCase();
+      .split("").filter(character => ![" ", "　", "（", "）", "(", ")", "「", "」", "『", "』", "【", "】", "・", "～", "〜", "☆", "★"].includes(character)).join("").toLowerCase();
     const enrichProfile = async item => {
       const sourceRecords = Object.values(item.sources || {});
-      const storeNames = [...new Set(sourceRecords.map(record => String(record?.store || record?.storeName || record?.shopName || "").trim())
-        .filter(Boolean))];
+      const storeNames = [...new Set(sourceRecords.map(record => String(record?.store || record?.storeName || record?.shopName || "").trim()).filter(Boolean))];
       const normalizedStores = [...new Set(storeNames.map(normalizeStoreLabel))];
       item.storeName = normalizedStores.length === 1 ? storeNames[0] : null;
       item.storeVerification = normalizedStores.length === 1 ? "source_explicit" : normalizedStores.length > 1 ? "conflicting_sources" : "not_found";
-      const profileUrl = item.profile || sourceRecords.find(record => typeof record?.href === "string" && /^https?:\\/\\//i.test(record.href))?.href || null;
+      const profileUrl = item.profile || sourceRecords.find(record => typeof record?.href === "string" && (record.href.startsWith("https://") || record.href.startsWith("http://")))?.href || null;
       item.profileImageUrl = null;
       item.profileImageSource = null;
       if (!profileUrl) return;
@@ -2018,8 +2017,8 @@ const server = http.createServer(async (req, res) => {
             if (["http:", "https:"].includes(candidate.protocol)) imageUrl = candidate.href;
           } catch {}
         }
-        const pageTitle = page("title").first().text().replace(/\\s+/g, " ").trim();
-        const storeFromTitle = pageTitle.match(/^(.{2,50}?)(?:\\s*[｜|\-–—]\\s*|\s+)(?:.+)$/)?.[1] || null;
+        const pageTitle = page("title").first().text().trim();
+        const storeFromTitle = pageTitle.split(/[｜|]/)[0]?.trim().slice(0, 50) || null;
         const result = { at: Date.now(), imageUrl, storeName: item.storeName || storeFromTitle };
         profileImageCache.set(profileUrl, result);
         item.profileImageUrl = imageUrl;
