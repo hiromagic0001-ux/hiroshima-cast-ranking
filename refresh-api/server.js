@@ -2054,8 +2054,9 @@ const server = http.createServer(async (req, res) => {
         item.profilePageTitle = cached.pageTitle || null;
         if (item.storeName && item.profileReasons.length) return;
       }
+      if (item.profileImageUrl && item.storeName) return;
       try {
-        const response = await fetch(profileUrl, { signal: AbortSignal.timeout(9000), headers: {
+        const response = await fetch(profileUrl, { signal: AbortSignal.timeout(6000), headers: {
           "user-agent": "Mozilla/5.0 (compatible; HiroshimaCastRefresh/1.0)",
           "accept": "text/html,application/xhtml+xml"
         }});
