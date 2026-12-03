@@ -607,9 +607,9 @@ const server = http.createServer(async (req, res) => {
       anchor.find("img").each((_, element) => {
         if (found) return;
         const image = anchor.find("img").eq(_);
-        const alt = (image.attr("alt") || "").replace(/^Image\\s*\\d*:\\s*/i, "").trim();
+        const alt = (image.attr("alt") || "").replace(/^Image\s*\d*:\s*/i, "").trim();
         const raw = image.attr("data-src") || image.attr("data-original") || image.attr("src") || "";
-        if (!raw || /\\.svg(?:$|[?#])|(?:^|[/_-])(?:logo|icon|badge|rank|movie)(?:[/_.-]|$)/i.test(raw)) return;
+        if (!raw || /\.svg(?:$|[?#])|(?:^|[/_-])(?:logo|icon|badge|rank|movie)(?:[/_.-]|$)/i.test(raw)) return;
         if (alt && castName && !normalizeName(alt).includes(normalizeName(castName)) && !normalizeName(castName).includes(normalizeName(alt))) return;
         try {
           const url = new URL(raw, baseUrl);
@@ -2030,7 +2030,7 @@ const server = http.createServer(async (req, res) => {
       if (listingPhoto) {
         try {
           const photoUrl = new URL(listingPhoto);
-          if (photoUrl.protocol === "https:" && !/\\.svg$/i.test(photoUrl.pathname) &&
+          if (photoUrl.protocol === "https:" && !/\.svg$/i.test(photoUrl.pathname) &&
               !/(?:^|[/_-])(?:logo|icon|badge|rank|movie)(?:[/_.-]|$)/i.test(photoUrl.pathname)) {
             item.profileImageUrl = photoUrl.href;
             item.profileImageSource = sourceRecords.find(record => record.imageUrl === listingPhoto)?.href || profileUrl || null;
