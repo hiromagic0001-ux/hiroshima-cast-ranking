@@ -1981,7 +1981,9 @@ const server = http.createServer(async (req, res) => {
       const sourceRecords = Object.values(item.sources || {});
       const contextStore = record => {
         const context = String(record?.context || "").replace(/\s+/g, " ").trim();
-        if (String(record?.href || "").includes("delicon.jp/cast/")) {
+        const recordHref = String(record?.href || "");
+        if (recordHref.includes("fuzoku.jp/hiroshimacoco/")) return "広島で評判のお店はココです！";
+        if (recordHref.includes("delicon.jp/cast/")) {
           const match = context.match(/B\d{2,3}\([A-Z]\)\s*W\d{2,3}\s*H\d{2,3}\s+(.+?)\s+\d+位/);
           return match?.[1]?.trim() || null;
         }
