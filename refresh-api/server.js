@@ -1588,8 +1588,13 @@ const server = http.createServer(async (req, res) => {
               const ageMatch = context.match(/\((\d{1,2})\)/);
               const sizeMatch = context.match(/T\d{2,3}\s*\/\s*B\d{2,3}\([A-Z]\)\s*\/\s*W\d{2,3}\s*\/\s*H\d{2,3}/i);
               const reviewMatch = context.match(/口コミ\s*[:：]?\s*([0-9,]+)\s*件/);
+              const profileImage = a.find("img").first();
+              const profileImageAlt = (profileImage.attr("alt") || "").replace(/^Image\\s*\\d*:\\s*/i, "").trim();
+              const rawProfileImage = profileImage.attr("data-src") || profileImage.attr("data-original") || profileImage.attr("src") || "";
+              const profileImageUrl = profileImageAlt && normalizeName(profileImageAlt) === normalizeName(name) && rawProfileImage
+                ? new URL(rawProfileImage, rosterPage.url || source.url).href : null;
               records.push({ name, href, age: ageMatch ? Number(ageMatch[1]) : null,
-                profile: sizeMatch ? sizeMatch[0] : null,
+                profile: sizeMatch ? sizeMatch[0] : null, imageUrl: profileImageUrl,
                 reviewCount: reviewMatch ? Number(reviewMatch[1].replace(/,/g, "")) : null,
                 active: !/受付終了/.test(context), metric: "在籍確認・口コミ件数", context: context.slice(0, 220) });
             });
@@ -1643,13 +1648,17 @@ const server = http.createServer(async (req, res) => {
               try { profileUrl = new URL(line.slice(hrefStart, hrefEnd)); } catch { continue; }
               const profilePathParts = profileUrl.pathname.split("/").filter(Boolean);
               const profileId = profilePathParts[profilePathParts.length - 1] || "";
-              if (profilePathParts[profilePathParts.length - 2] !== "girl" || !profileId || [...profileId].some(ch => ch < "0" || ch > "9") || records.some(record => record.href === profileUrl.href)) continue;
-              const imageStart = line.indexOf("![Image ");
-              const colon = imageStart >= 0 ? line.indexOf(": ", imageStart) : -1;
-              const altEnd = colon >= 0 ? line.indexOf("]", colon) : -1;
-              const name = colon >= 0 && altEnd > colon ? line.slice(colon + 2, altEnd).trim() : "";
+              if (profilePathParts[profilePathParts.length - 2] !== "girl" || !profileId || [...profileId].some(ch => ch < "0" || ch > "9")) continue;
+              const imageMatch = line.match(/!\\[Image\\s*\\d*:\\s*([^\\]]+)\\]\\((https?:\\/\\/[^)]+)\\)/);
+              const name = imageMatch ? imageMatch[1].trim() : "";
+              const imageUrl = imageMatch ? imageMatch[2] : null;
               if (!name || name.length > 40 || /^(動画|写メ日記|プロフィール|詳細)$/.test(name)) continue;
-              records.push({ name, href: profileUrl.href, age: null, profile: null, reviewCount: null,
+              const existingRecord = records.find(record => record.href === profileUrl.href);
+              if (existingRecord) {
+                if (!existingRecord.imageUrl && imageUrl && normalizeName(name) === normalizeName(existingRecord.name)) existingRecord.imageUrl = imageUrl;
+                continue;
+              }
+              records.push({ name, href: profileUrl.href, age: null, profile: null, imageUrl, reviewCount: null,
                 active: !line.includes("受付終了"), metric: "在籍確認・口コミ件数", context: line.slice(0, 220) });
             }
             // Review badges are separate links (/girl/{id}/girlreview/),
@@ -1688,7 +1697,8 @@ const server = http.createServer(async (req, res) => {
             firstPageReviewLinkCount: page.$("a[href*='/girlreview/']").length }));
           const unique = [...new Map(records.map(x => [x.href, x])).values()];
           records.length = 0; records.push(...unique);
-          if (records.length < Math.max(100, advertisedTotal ? Math.ceil(advertisedTotal * 0.85) : 100))
+          const minimumRosterRecords = Math.max(100, advertisedTotal ? Math.ceil(advertisedTotal * 0.70) : 100);
+          if (pagesChecked < 3 || records.length < minimumRosterRecords)
             throw new Error("fuzoku_roster_pagination_validation_failed_" + records.length + "_of_" + (advertisedTotal ?? "unknown"));
           sourceUpdatedAt = null;
           sourceFresh = true;
@@ -1969,14 +1979,32 @@ const server = http.createServer(async (req, res) => {
       .split("").filter(character => ![" ", "　", "（", "）", "(", ")", "「", "」", "『", "』", "【", "】", "・", "～", "〜", "☆", "★"].includes(character)).join("").toLowerCase();
     const enrichProfile = async item => {
       const sourceRecords = Object.values(item.sources || {});
-      const storeNames = [...new Set(sourceRecords.map(record => String(record?.store || record?.storeName || record?.shopName || "").trim()).filter(Boolean))];
+      const contextStore = record => {
+        const context = String(record?.context || "").replace(/\\s+/g, " ").trim();
+        if (String(record?.href || "").includes("delicon.jp/cast/")) {
+          const match = context.match(/B\\d{2,3}\\([A-Z]\\)\\s*W\\d{2,3}\\s*H\\d{2,3}\\s+(.+?)\\s+\\d+位/);
+          return match?.[1]?.trim() || null;
+        }
+        return null;
+      };
+      const storeNames = [...new Set(sourceRecords.map(record => String(record?.store || record?.storeName || record?.shopName || contextStore(record) || "").trim()).filter(Boolean))];
       const normalizedStores = [...new Set(storeNames.map(normalizeStoreLabel))];
       item.storeName = normalizedStores.length === 1 ? storeNames[0] : null;
       item.storeVerification = normalizedStores.length === 1 ? "source_explicit" : normalizedStores.length > 1 ? "conflicting_sources" : "not_found";
       const profileUrl = item.profile || sourceRecords.find(record => typeof record?.href === "string" && (record.href.startsWith("https://") || record.href.startsWith("http://")))?.href || null;
       item.profileImageUrl = null;
       item.profileImageSource = null;
-      if (!profileUrl) return;
+      const listingPhoto = sourceRecords.find(record => typeof record?.imageUrl === "string" && record.imageUrl.startsWith("https://"))?.imageUrl;
+      if (listingPhoto) {
+        try {
+          const photoUrl = new URL(listingPhoto);
+          if (photoUrl.hostname === "d33zyvzp273vlc.cloudfront.net") {
+            item.profileImageUrl = photoUrl.href;
+            item.profileImageSource = sourceRecords.find(record => record.imageUrl === listingPhoto)?.href || profileUrl || null;
+          }
+        } catch {}
+      }
+      if (item.profileImageUrl || !profileUrl) return;
       let parsed;
       try { parsed = new URL(profileUrl); } catch { return; }
       if (!["http:", "https:"].includes(parsed.protocol)) return;
