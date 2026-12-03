@@ -1125,6 +1125,9 @@ const server = http.createServer(async (req, res) => {
           }});
           if (!response.ok) throw new Error("source_http_" + response.status);
           const body = await response.text();
+          if (/Performing security verification|Just a moment\.\.\.|challenges\.cloudflare\.com/i.test(body)) {
+            throw new Error("source_anti_bot_challenge");
+          }
           if (body.length < 300 || body.length > 5000000) throw new Error("unexpected_html_size");
           const isJina = new URL(url).hostname === "r.jina.ai";
           const originalUrl = isJina ? url.slice("https://r.jina.ai/".length) : url;
