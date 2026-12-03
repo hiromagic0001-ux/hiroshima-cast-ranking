@@ -9,6 +9,7 @@ let lastFetchAt = 0;
 let cachedInspection = null;
 let rankingLinkAuditJob = null;
 let cachedMultiSourceRanking = null;
+let multiSourceProgress = { active: false, completed: 0, total: 10, percent: 0, stage: "未開始", updatedAt: new Date().toISOString() };
 
 function send(res, status, body, origin) {
   res.writeHead(status, {
@@ -1042,11 +1043,17 @@ const server = http.createServer(async (req, res) => {
       note: "診断専用。既存ランキングの公開・上書きは行いません。" }, origin);
   }
 
+  if (pathname === "/api/casts/multi-source-ranking/progress" && req.method === "GET") {
+    if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);
+    return send(res, 200, { ok: true, ...multiSourceProgress }, origin);
+  }
+
   // Live multi-source cast ranking. Metrics stay source-specific and are normalized
   // only for a composite score when a cast is confirmed by at least two ranking sources.
   if (pathname === "/api/casts/multi-source-ranking" && req.method === "GET") {
     if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);
     if (cachedMultiSourceRanking && Date.now() - cachedMultiSourceRanking.cachedAtMs < 15 * 60 * 1000) {
+      multiSourceProgress = { active: false, completed: 10, total: 10, percent: 100, stage: "キャッシュ済みデータを表示", updatedAt: new Date().toISOString() };
       return send(res, 200, { ...cachedMultiSourceRanking.payload, cached: true }, origin);
     }
     const sources = [
@@ -1068,6 +1075,7 @@ const server = http.createServer(async (req, res) => {
       { id: "cityheaven_shop_ranking", label: "CityHeaven・広島店舗ランキング（店舗指標／キャスト順位には不使用）", url: "https://www.cityheaven.net/hiroshima/shop-ranking-204976/",
         fallbackUrls: ["https://r.jina.ai/https://www.cityheaven.net/hiroshima/shop-ranking-204976/"] }
     ];
+    multiSourceProgress = { active: true, completed: 0, total: sources.length, percent: 0, stage: "10媒体の取得を開始", updatedAt: new Date().toISOString() };
     const normalizeName = value => String(value || "").normalize("NFKC")
       .replace(/\s*\(\d{1,2}\)\s*$/, "")
       // Parenthesized kana in Japanese cast names is usually a reading,
@@ -1672,8 +1680,16 @@ const server = http.createServer(async (req, res) => {
       } catch (error) {
         return { id: source.id, label: source.label, url: source.url, ok: false,
           error: String(error?.message || error), recordCount: 0, records: [] };
+      } finally {
+        multiSourceProgress.completed += 1;
+        multiSourceProgress.percent = Math.min(90, Math.round(multiSourceProgress.completed / sources.length * 90));
+        multiSourceProgress.stage = source.label + " の取得完了";
+        multiSourceProgress.updatedAt = new Date().toISOString();
       }
     }));
+    multiSourceProgress.percent = 93;
+    multiSourceProgress.stage = "媒体間のキャスト照合・重複確認";
+    multiSourceProgress.updatedAt = new Date().toISOString();
     const sourceById = Object.fromEntries(results.map(x => [x.id, x]));
     // Derive a separate review-volume metric from explicit review counts on the
     // current Deli roster. This is not an additional publisher; the scoring gate
@@ -1951,6 +1967,9 @@ const server = http.createServer(async (req, res) => {
       matches: cityheavenStoreCastMatches
     };
     console.info(JSON.stringify({ event: "cityheaven_store_cast_audit", ...cityheavenStoreCastAudit }));
+    multiSourceProgress.percent = 97;
+    multiSourceProgress.stage = "総合評価・ランキングを集計中";
+    multiSourceProgress.updatedAt = new Date().toISOString();
     const payload = { ok: results.some(x => x.ok), mode: "live-multi-source",
       checkedAt: new Date().toISOString(), sourceStats: results.map(x => ({ id: x.id, label: x.label, ok: x.ok, fresh: x.fresh ?? null, sourceUpdatedAt: x.sourceUpdatedAt || null, recordCount: x.recordCount, advertisedTotal: x.advertisedTotal ?? null, pagesChecked: x.pagesChecked ?? null, error: x.error || null, url: x.url })),
       rankingCount, candidateCount: output.length, ambiguousNameGroups: ambiguousNames,
@@ -1964,7 +1983,10 @@ const server = http.createServer(async (req, res) => {
       cvnkMatchAudit: cvnkMatchSummary, cityheavenStoreCastAudit, sourceOverlapAudit, records: output,
       scoring: { industry: "deli", minimumSources: 2, weights: { delicon: 19.7, fuzoku_repeat: 16.85, fuzoku_reviews: 6.91, panecheck_reviews: 16.05, fucolle_casts: 13.19, cvnk_casts: 7.3, miss_heaven_2026: 20 }, excludedSources: { bestcast: "業種区分を確実に判定できないためデリヘルランキングから除外" }, policy: "CityHeaven公式ミスヘブン総選挙2026のユーザー投票結果を最重要の独立指標（20%）として採用し、店舗側が作成する掲載ランキングとは別種の評価として扱う。公式結果の個人順位のみを使用し、店舗順位はキャスト得点に使用しない。デリヘル所属が公式結果上で明示確認できるキャストだけをデリヘルページへ反映し、ソープ・エステを混在させない。その他にデリヘルリストの直近7日人気、風俗じゃぱんの店舗内リピート順位とキャスト別口コミ件数（同一媒体のため独立媒体数は1として扱う）、パネマジチェッカーのデリヘル口コミ件数、フーコレの広島デリヘル人気順位、CVNKのデリヘル口コミ件数を照合。CVNKは口コミ件数を媒体内順位に換算して使用し、編集部おすすめ等の評価は使用しない。各媒体内で百分位換算し、2媒体以上で同一人物を確認できた場合のみ総合点を算出。公開更新日が不明な媒体は不明と表示し、取得失敗や欠測を0件扱いしない。在籍一覧の口コミ件数は参考順位として使用し、リピート順位と同一媒体にまとめて独立媒体数を二重計上しない。口コミ件数のない在籍情報は候補発見・在籍確認専用。" },
       note: "取得できなかった媒体は欠測扱い。0件・未掲載と同一視せず、既存データへの書き込みは行わない。"
-    };    if (payload.ok) cachedMultiSourceRanking = { cachedAtMs: Date.now(), payload };
+    };
+    multiSourceProgress = { active: false, completed: sources.length, total: sources.length, percent: 100,
+      stage: payload.ok ? "取得・照合・集計が完了" : "一部取得に失敗・確認完了", updatedAt: new Date().toISOString() };
+    if (payload.ok) cachedMultiSourceRanking = { cachedAtMs: Date.now(), payload };
     return send(res, payload.ok ? 200 : 502, payload, origin);
   }
 
