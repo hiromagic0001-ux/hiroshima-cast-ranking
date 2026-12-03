@@ -1962,6 +1962,80 @@ const server = http.createServer(async (req, res) => {
         status: scoreEligible ? "複数サイト確認済み" : item.roster ? "在籍確認・評価中（評価データ不足）" : discoverySources.length ? "比較情報あり・評価データ不足" : "評価データ不足（総合順位対象外）" });
     }
     output.sort((a,b) => (b.score ?? -1) - (a.score ?? -1) || b.sourceCount - a.sourceCount || a.name.localeCompare(b.name, "ja"));
+    // Enrich the first 100 ranked candidates with publicly displayed profile photos
+    // and explicit store affiliations. Missing/blocked images remain null.
+    const profileImageCache = globalThis.__hiroshimaCastProfileCache ||= new Map();
+    const normalizeStoreLabel = value => String(value || "").normalize("NFKC")
+      .replace(/[\\s　（）()「」『』【】・～〜☆★]/g, "").toLowerCase();
+    const enrichProfile = async item => {
+      const sourceRecords = Object.values(item.sources || {});
+      const storeNames = [...new Set(sourceRecords.map(record => String(record?.store || record?.storeName || record?.shopName || "").trim())
+        .filter(Boolean))];
+      const normalizedStores = [...new Set(storeNames.map(normalizeStoreLabel))];
+      item.storeName = normalizedStores.length === 1 ? storeNames[0] : null;
+      item.storeVerification = normalizedStores.length === 1 ? "source_explicit" : normalizedStores.length > 1 ? "conflicting_sources" : "not_found";
+      const profileUrl = item.profile || sourceRecords.find(record => typeof record?.href === "string" && /^https?:\\/\\//i.test(record.href))?.href || null;
+      item.profileImageUrl = null;
+      item.profileImageSource = null;
+      if (!profileUrl) return;
+      let parsed;
+      try { parsed = new URL(profileUrl); } catch { return; }
+      if (!["http:", "https:"].includes(parsed.protocol)) return;
+      const allowedHosts = ["cityheaven.net", "fuzoku.jp", "nsnn.jp", "delicon.jp", "estama.jp", "fucolle.com", "cvnk.jp", "bestcastdata.jp"];
+      if (!allowedHosts.some(host => parsed.hostname === host || parsed.hostname.endsWith("." + host))) return;
+      const cached = profileImageCache.get(profileUrl);
+      if (cached && Date.now() - cached.at < 60 * 60 * 1000) {
+        item.profileImageUrl = cached.imageUrl;
+        item.profileImageSource = cached.imageUrl ? profileUrl : null;
+        if (!item.storeName && cached.storeName) item.storeName = cached.storeName;
+        return;
+      }
+      try {
+        const response = await fetch(profileUrl, { signal: AbortSignal.timeout(9000), headers: {
+          "user-agent": "Mozilla/5.0 (compatible; HiroshimaCastRefresh/1.0)",
+          "accept": "text/html,application/xhtml+xml"
+        }});
+        if (!response.ok) throw new Error("profile_http_" + response.status);
+        const html = await response.text();
+        if (html.length < 1000 || html.length > 4000000) throw new Error("profile_html_size_invalid");
+        const page = cheerio.load(html);
+        const metaImage = page('meta[property="og:image"]').attr("content") ||
+          page('meta[name="twitter:image"]').attr("content") ||
+          page('meta[property="twitter:image"]').attr("content");
+        const castName = String(item.name || "").trim();
+        const matchingImages = [];
+        page("img").each((_, element) => {
+          const image = page(element);
+          const alt = image.attr("alt") || "";
+          const src = image.attr("data-src") || image.attr("data-original") || image.attr("src") || "";
+          if (castName && alt.includes(castName) && src) matchingImages.push(src);
+        });
+        const rawImage = matchingImages[0] || metaImage || null;
+        let imageUrl = null;
+        if (rawImage) {
+          try {
+            const candidate = new URL(rawImage, profileUrl);
+            if (["http:", "https:"].includes(candidate.protocol)) imageUrl = candidate.href;
+          } catch {}
+        }
+        const pageTitle = page("title").first().text().replace(/\\s+/g, " ").trim();
+        const storeFromTitle = pageTitle.match(/^(.{2,50}?)(?:\\s*[｜|\-–—]\\s*|\s+)(?:.+)$/)?.[1] || null;
+        const result = { at: Date.now(), imageUrl, storeName: item.storeName || storeFromTitle };
+        profileImageCache.set(profileUrl, result);
+        item.profileImageUrl = imageUrl;
+        item.profileImageSource = imageUrl ? profileUrl : null;
+        if (!item.storeName && result.storeName) {
+          item.storeName = result.storeName;
+          item.storeVerification = "profile_title_candidate";
+        }
+      } catch {
+        profileImageCache.set(profileUrl, { at: Date.now(), imageUrl: null, storeName: item.storeName || null });
+      }
+    };
+    const profileTargets = output.filter(item => item.profile || Object.values(item.sources || {}).some(record => record?.href)).slice(0, 100);
+    for (let index = 0; index < profileTargets.length; index += 8) {
+      await Promise.all(profileTargets.slice(index, index + 8).map(enrichProfile));
+    }
     const rankingCount = output.filter(x => x.score !== null).length;
     // Cross-check only explicit cast-to-store affiliations against the CityHeaven
     // shop directory. This is an audit/discovery aid, never a cast ranking signal.
