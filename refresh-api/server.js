@@ -2192,7 +2192,7 @@ const server = http.createServer(async (req, res) => {
     })).filter(shop => shop.normalized.length >= 3);
     const explicitStoreCastRecords = [
       ...results.flatMap(source => (source.records || [])
-        .filter(record => typeof record.store === "string" && record.store.trim())
+        .filter(record => typeof record.store === "string" && record.store.trim() && !isGenericStoreLabel(record.store))
         .map(record => ({ sourceId: source.id, name: record.name, store: record.store, href: record.href || null }))),
       ...output.filter(item => item.storeVerification === "profile_store_path" && item.storeName)
         .map(item => ({ sourceId: "cityheaven_profile_url", name: item.name, store: item.storeName, href: item.profile || Object.values(item.sources || {}).find(record => record?.href)?.href || null }))
