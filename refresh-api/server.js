@@ -1589,7 +1589,7 @@ const server = http.createServer(async (req, res) => {
               const sizeMatch = context.match(/T\d{2,3}\s*\/\s*B\d{2,3}\([A-Z]\)\s*\/\s*W\d{2,3}\s*\/\s*H\d{2,3}/i);
               const reviewMatch = context.match(/口コミ\s*[:：]?\s*([0-9,]+)\s*件/);
               const profileImage = a.find("img").first();
-              const profileImageAlt = (profileImage.attr("alt") || "").replace(/^Image\\s*\\d*:\\s*/i, "").trim();
+              const profileImageAlt = (profileImage.attr("alt") || "").replace(/^Image\s*\d*:\s*/i, "").trim();
               const rawProfileImage = profileImage.attr("data-src") || profileImage.attr("data-original") || profileImage.attr("src") || "";
               const profileImageUrl = profileImageAlt && normalizeName(profileImageAlt) === normalizeName(name) && rawProfileImage
                 ? new URL(rawProfileImage, rosterPage.url || source.url).href : null;
@@ -1649,7 +1649,7 @@ const server = http.createServer(async (req, res) => {
               const profilePathParts = profileUrl.pathname.split("/").filter(Boolean);
               const profileId = profilePathParts[profilePathParts.length - 1] || "";
               if (profilePathParts[profilePathParts.length - 2] !== "girl" || !profileId || [...profileId].some(ch => ch < "0" || ch > "9")) continue;
-              const imageMatch = line.match(/!\\[Image\\s*\\d*:\\s*([^\\]]+)\\]\\((https?:\\/\\/[^)]+)\\)/);
+              const imageMatch = line.match(/!\[Image\s*\d*:\s*([^\]]+)\]\((https?:\/\/[^)]+)\)/);
               const name = imageMatch ? imageMatch[1].trim() : "";
               const imageUrl = imageMatch ? imageMatch[2] : null;
               if (!name || name.length > 40 || /^(動画|写メ日記|プロフィール|詳細)$/.test(name)) continue;
@@ -1980,9 +1980,9 @@ const server = http.createServer(async (req, res) => {
     const enrichProfile = async item => {
       const sourceRecords = Object.values(item.sources || {});
       const contextStore = record => {
-        const context = String(record?.context || "").replace(/\\s+/g, " ").trim();
+        const context = String(record?.context || "").replace(/\s+/g, " ").trim();
         if (String(record?.href || "").includes("delicon.jp/cast/")) {
-          const match = context.match(/B\\d{2,3}\\([A-Z]\\)\\s*W\\d{2,3}\\s*H\\d{2,3}\\s+(.+?)\\s+\\d+位/);
+          const match = context.match(/B\d{2,3}\([A-Z]\)\s*W\d{2,3}\s*H\d{2,3}\s+(.+?)\s+\d+位/);
           return match?.[1]?.trim() || null;
         }
         return null;
@@ -2047,9 +2047,9 @@ const server = http.createServer(async (req, res) => {
           } catch {}
         }
         const pageTitle = page("title").first().text().trim();
-        const storeFromProfile = page('a[href*="/shops/"]').first().text().replace(/\\s+/g, " ").trim() || null;
+        const storeFromProfile = page('a[href*="/shops/"]').first().text().replace(/\s+/g, " ").trim() || null;
         const storeFromTitle = pageTitle.split(/[｜|]/)[0]?.trim().slice(0, 50) || null;
-        const pageText = page("body").text().replace(/\\s+/g, " ").trim();
+        const pageText = page("body").text().replace(/\s+/g, " ").trim();
         const extractProfileSection = (startLabel, endLabel) => {
           const start = pageText.indexOf(startLabel);
           if (start < 0) return null;
