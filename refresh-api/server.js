@@ -1941,13 +1941,18 @@ const server = http.createServer(async (req, res) => {
       const publisherFor = id => id === "fuzoku_repeat" || id === "fuzoku_reviews" ? "fuzoku_japan" : id;
       const independentPublishers = new Set(scores.map(x => publisherFor(x.sourceId)));
       const totalWeight = scores.reduce((sum, x) => sum + (rankingSources.find(s => s.id === x.sourceId)?.weight || 0), 0);
-      const score = independentPublishers.size >= 2 && totalWeight > 0
+      // A formal overall rank requires broad enough coverage; never inflate a
+      // two-source partial score by renormalizing only the available weights.
+      const scoreCoverage = Math.round(totalWeight * 1000) / 10;
+      const scoreEligible = independentPublishers.size >= 3 && totalWeight >= 0.60;
+      const score = scoreEligible
         ? Math.round(scores.reduce((sum, x) => sum + x.points * (rankingSources.find(s => s.id === x.sourceId).weight), 0) / totalWeight)
         : null;
       const discoverySources = Object.keys(item.sources).filter(id => id === "cvnk_casts" || id === "fuzoku_roster" || id === "nsnn_deli_discovery");
-      output.push({ ...item, industry: "deli", score, sourceCount: independentPublishers.size, sourceScores: scores,
+      output.push({ ...item, industry: "deli", score, scoreEligible, scoreCoverage, sourceCount: independentPublishers.size,
+        evaluatedSourceCount: scores.length, sourceScores: scores,
         discoverySources, discoveryCount: discoverySources.length,
-        status: score === null ? (item.roster ? "在籍確認・評価中" : discoverySources.length ? "比較情報あり・複数媒体照合待ち" : "複数サイト照合待ち") : "複数サイト確認済み" });
+        status: scoreEligible ? "複数サイト確認済み" : item.roster ? "在籍確認・評価中（評価データ不足）" : discoverySources.length ? "比較情報あり・評価データ不足" : "評価データ不足（総合順位対象外）" });
     }
     output.sort((a,b) => (b.score ?? -1) - (a.score ?? -1) || b.sourceCount - a.sourceCount || a.name.localeCompare(b.name, "ja"));
     const rankingCount = output.filter(x => x.score !== null).length;
@@ -1999,7 +2004,7 @@ const server = http.createServer(async (req, res) => {
           reviewCount: r.reviewCount ?? null, metric: r.metric }))
       })),
       cvnkMatchAudit: cvnkMatchSummary, cityheavenStoreCastAudit, sourceOverlapAudit, records: output,
-      scoring: { industry: "deli", minimumSources: 2, weights: { delicon: 19.7, fuzoku_repeat: 16.85, fuzoku_reviews: 6.91, panecheck_reviews: 16.05, fucolle_casts: 13.19, cvnk_casts: 7.3, miss_heaven_2026: 20 }, excludedSources: { bestcast: "業種区分を確実に判定できないためデリヘルランキングから除外" }, policy: "CityHeaven公式ミスヘブン総選挙2026のユーザー投票結果を最重要の独立指標（20%）として採用し、店舗側が作成する掲載ランキングとは別種の評価として扱う。公式結果の個人順位のみを使用し、店舗順位はキャスト得点に使用しない。デリヘル所属が公式結果上で明示確認できるキャストだけをデリヘルページへ反映し、ソープ・エステを混在させない。その他にデリヘルリストの直近7日人気、風俗じゃぱんの店舗内リピート順位とキャスト別口コミ件数（同一媒体のため独立媒体数は1として扱う）、パネマジチェッカーのデリヘル口コミ件数、フーコレの広島デリヘル人気順位、CVNKのデリヘル口コミ件数を照合。CVNKは口コミ件数を媒体内順位に換算して使用し、編集部おすすめ等の評価は使用しない。各媒体内で百分位換算し、2媒体以上で同一人物を確認できた場合のみ総合点を算出。公開更新日が不明な媒体は不明と表示し、取得失敗や欠測を0件扱いしない。在籍一覧の口コミ件数は参考順位として使用し、リピート順位と同一媒体にまとめて独立媒体数を二重計上しない。口コミ件数のない在籍情報は候補発見・在籍確認専用。" },
+      scoring: { industry: "deli", minimumSources: 3, minimumCoverage: 60, weights: { delicon: 19.7, fuzoku_repeat: 16.85, fuzoku_reviews: 6.91, panecheck_reviews: 16.05, fucolle_casts: 13.19, cvnk_casts: 7.3, miss_heaven_2026: 20 }, excludedSources: { bestcast: "業種区分を確実に判定できないためデリヘルランキングから除外" }, policy: "CityHeaven公式ミスヘブン総選挙2026のユーザー投票結果を最重要の独立指標（20%）として採用し、店舗側が作成する掲載ランキングとは別種の評価として扱う。公式結果の個人順位のみを使用し、店舗順位はキャスト得点に使用しない。デリヘル所属が公式結果上で明示確認できるキャストだけをデリヘルページへ反映し、ソープ・エステを混在させない。その他にデリヘルリストの直近7日人気、風俗じゃぱんの店舗内リピート順位とキャスト別口コミ件数（同一媒体のため独立媒体数は1として扱う）、パネマジチェッカーのデリヘル口コミ件数、フーコレの広島デリヘル人気順位、CVNKのデリヘル口コミ件数を照合。CVNKは口コミ件数を媒体内順位に換算して使用し、編集部おすすめ等の評価は使用しない。各媒体内で百分位換算し、独立3媒体以上かつ配点カバー率60%以上を満たす場合のみ正式な総合点を算出。基準未満は総合順位対象外とし、取得済み媒体だけで重みを再正規化した部分点を表示しない。公開更新日が不明な媒体は不明と表示し、取得失敗や欠測を0件扱いしない。在籍一覧の口コミ件数は参考順位として使用し、リピート順位と同一媒体にまとめて独立媒体数を二重計上しない。口コミ件数のない在籍情報は候補発見・在籍確認専用。" },
       note: "取得できなかった媒体は欠測扱い。0件・未掲載と同一視せず、既存データへの書き込みは行わない。"
     };
     multiSourceProgress = { active: false, completed: sources.length, total: sources.length, percent: 100,
