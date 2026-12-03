@@ -2004,7 +2004,7 @@ const server = http.createServer(async (req, res) => {
           }
         } catch {}
       }
-      if (item.profileImageUrl || !profileUrl) return;
+      if (!profileUrl) return;
       let parsed;
       try { parsed = new URL(profileUrl); } catch { return; }
       if (!["http:", "https:"].includes(parsed.protocol)) return;
@@ -2012,11 +2012,13 @@ const server = http.createServer(async (req, res) => {
       if (!allowedHosts.some(host => parsed.hostname === host || parsed.hostname.endsWith("." + host))) return;
       const cached = profileImageCache.get(profileUrl);
       if (cached && Date.now() - cached.at < 60 * 60 * 1000) {
-        item.profileImageUrl = cached.imageUrl;
-        item.profileImageSource = cached.imageUrl ? profileUrl : null;
+        if (cached.imageUrl) {
+          item.profileImageUrl = cached.imageUrl;
+          item.profileImageSource = profileUrl;
+        }
         if (!item.storeName && cached.storeName) item.storeName = cached.storeName;
         item.profileReasons = cached.profileReasons || [];
-        return;
+        if (item.storeName && item.profileReasons.length) return;
       }
       try {
         const response = await fetch(profileUrl, { signal: AbortSignal.timeout(9000), headers: {
@@ -2063,8 +2065,10 @@ const server = http.createServer(async (req, res) => {
         ].filter(reason => reason.text);
         const result = { at: Date.now(), imageUrl, storeName: item.storeName || storeFromProfile || storeFromTitle, profileReasons };
         profileImageCache.set(profileUrl, result);
-        item.profileImageUrl = imageUrl;
-        item.profileImageSource = imageUrl ? profileUrl : null;
+        if (imageUrl) {
+          item.profileImageUrl = imageUrl;
+          item.profileImageSource = profileUrl;
+        }
         if (!item.storeName && result.storeName) {
           item.storeName = result.storeName;
           item.storeVerification = storeFromProfile ? "profile_store_link" : "profile_title_candidate";
@@ -2084,7 +2088,9 @@ const server = http.createServer(async (req, res) => {
       targetCount: profileTargets.length, imageCount: imageItems.length, storeCount: storeItems.length,
       profileReasonCount: output.filter(item => item.profileReasons?.length).length,
       imageSamples: imageItems.slice(0, 8).map(item => ({ name: item.name, storeName: item.storeName, imageHost: (() => { try { return new URL(item.profileImageUrl).hostname; } catch { return null; } })() })),
-      missingImageSamples: profileTargets.filter(item => !item.profileImageUrl).slice(0, 8).map(item => item.name) }));
+      storeSamples: storeItems.slice(0, 12).map(item => ({ name: item.name, storeName: item.storeName, verification: item.storeVerification })),
+      missingImageSamples: profileTargets.filter(item => !item.profileImageUrl).slice(0, 12).map(item => ({ name: item.name, profileHost: (() => { try { return new URL(item.profile || Object.values(item.sources || {}).find(record => record?.href)?.href).hostname; } catch { return null; } })() })),
+      missingStoreSamples: profileTargets.filter(item => !item.storeName).slice(0, 12).map(item => ({ name: item.name, profileHost: (() => { try { return new URL(item.profile || Object.values(item.sources || {}).find(record => record?.href)?.href).hostname; } catch { return null; } })() })) }));
     const rankingCount = output.filter(x => x.score !== null).length;
     // Cross-check only explicit cast-to-store affiliations against the CityHeaven
     // shop directory. This is an audit/discovery aid, never a cast ranking signal.
