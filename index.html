@@ -87,7 +87,7 @@ function showBoardCount(target,data,name){
   : '個人スレッド直近365日：'+data.recent365Count+'件を確認（全範囲未確認・順位対象外）'+checked;
 }
 const storeOf=x=>{const u=x[4]||'';if(u.includes('fuzoku.jp/hiroshimacoco/')||u.includes('/hiroshima_hyoban/'))return 'coco';if(u.includes('/rush/')||u.includes('ranking-deli.jp/hiroshima/area151/style2/252/'))return 'rush';return 'unknown';};
-const normalizeStoreKey=value=>String(value||"").normalize("NFKC").replace(/[\\s　（）()・～〜「」『』【】☆★]/g,"").toLowerCase();
+const normalizeStoreKey=value=>String(value||"").normalize("NFKC").replace(/[\s　（）()・～〜「」『』【】☆★]/g,"").toLowerCase();
 const cityHeavenStoreKey=shop=>"cityheaven:"+shop.href;
 const multiStoreOf=x=>{
  const values=[x.store,x.shopName,x.storeName,...Object.values(x.sources||{}).map(v=>v?.store||v?.shopName||v?.storeName)].filter(v=>typeof v==="string"&&v.trim()&&!/広島で評判のお店はココです/.test(v));
@@ -98,7 +98,7 @@ const multiStoreOf=x=>{
  const auditStores=[...new Map(auditMatches.map(m=>[normalizeStoreKey(m.cityheavenShop),m.cityheavenShop])).values()];
  if(auditStores.length===1){const matched=multiStoreSources.flatMap(s=>s.records||[]).find(shop=>normalizeStoreKey(shop.name)===normalizeStoreKey(auditStores[0]));if(matched)return cityHeavenStoreKey(matched);}
  const urls=[x.profile,...Object.values(x.sources||{}).map(v=>v?.href)].filter(v=>typeof v==="string");
- for(const raw of urls){try{const path=new URL(raw).pathname;const shop=multiStoreSources.flatMap(s=>s.records||[]).find(item=>{try{const shopPath=new URL(item.href).pathname.replace(/\\/$/,"");return path.startsWith(shopPath+"/");}catch{return false;}});if(shop)return cityHeavenStoreKey(shop);}catch{}}
+ for(const raw of urls){try{const path=new URL(raw).pathname;const shop=multiStoreSources.flatMap(s=>s.records||[]).find(item=>{try{const shopPath=new URL(item.href).pathname.replace(/\/$/,"");return path.startsWith(shopPath+"/");}catch{return false;}});if(shop)return cityHeavenStoreKey(shop);}catch{}}
  if(urls.some(u=>u.includes("fuzoku.jp/hiroshimacoco/")||u.includes("/hiroshima_hyoban/")))return "coco";
  if(urls.some(u=>u.includes("/rush/")))return "rush";
  return "unknown";
