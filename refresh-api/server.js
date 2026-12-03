@@ -2253,9 +2253,19 @@ const server = http.createServer(async (req, res) => {
         profileImageCache.set(profileUrl, { at: Date.now(), imageUrl: null, storeName: item.storeName || null });
       }
     };
-    const profileTargets = output.filter(item => item.profile || Object.values(item.sources || {}).some(record => record?.href)).slice(0, 100);
-    for (let index = 0; index < profileTargets.length; index += 8) {
-      await Promise.all(profileTargets.slice(index, index + 8).map(enrichProfile));
+    // Keep the live API response within the browser's 90-second request budget.
+    // The output is already sorted by score, so enrich the highest-priority 40 candidates first.
+    const profileTargets = output.filter(item => item.profile || Object.values(item.sources || {}).some(record => record?.href)).slice(0, 40);
+    multiSourceProgress.percent = 91;
+    multiSourceProgress.stage = `上位${profileTargets.length}件の写真・店舗情報を補完中`;
+    multiSourceProgress.updatedAt = new Date().toISOString();
+    for (let index = 0; index < profileTargets.length; index += 20) {
+      const batch = profileTargets.slice(index, index + 20);
+      await Promise.all(batch.map(enrichProfile));
+      multiSourceProgress.percent = profileTargets.length
+        ? 91 + Math.round((index + batch.length) / profileTargets.length * 5) : 96;
+      multiSourceProgress.stage = `写真・店舗情報を補完中（${Math.min(index + batch.length, profileTargets.length)}/${profileTargets.length}件）`;
+      multiSourceProgress.updatedAt = new Date().toISOString();
     }
     const imageItems = output.filter(item => item.profileImageUrl);
     const storeItems = output.filter(item => item.storeName);
