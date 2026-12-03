@@ -1207,6 +1207,7 @@ const server = http.createServer(async (req, res) => {
         } else if (source.id === "fuzoku_repeat") {
           const valid = /リピートランキング/.test(page.title + " " + bodyText);
           if (!valid) throw new Error("fuzoku_repeat_title_validation_failed");
+          const fuzokuRepeatStore = (page.title.match(/[｜|]\s*([^｜|]+?)(?:（広島|\\(広島|のリピートランキング|$)/)?.[1] || "").trim() || null;
           const markdown = page.markdown || "";
           // Only the profile-name anchor carries an age; its sibling
           // "出勤情報を見る" anchor points to the same URL but has no age.
@@ -1227,7 +1228,7 @@ const server = http.createServer(async (req, res) => {
             const after = markdown.slice(nameAt, nameAt + 360);
             const profileMatch = after.match(/T\d{2,3}\s*\/\s*B\d{2,3}\([A-Z]\)\s*\/\s*W\d{2,3}\s*\/\s*H\d{2,3}/i);
             if (!profileMatch) return;
-            records.push({ name, rank, age: Number(ageMatch[1]),
+            records.push({ name, rank, age: Number(ageMatch[1]), store: fuzokuRepeatStore,
               profile: profileMatch[0].replace(/\s+/g, ""),
               metric: "店舗公式掲載のリピートランキング",
               href: new URL(a.attr("href"), source.url).href,
