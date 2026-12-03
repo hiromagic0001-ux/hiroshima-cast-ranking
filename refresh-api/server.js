@@ -1531,18 +1531,21 @@ const server = http.createServer(async (req, res) => {
                   }
                   if (!context) context = a.parent().parent().text().replace(/\s+/g, " ").trim();
                   const label = (a.text() || image.attr("alt") || a.attr("title") || "")
-                    .replace(/^Image\s*\d*:\s*/i, "").replace(/\s+/g, " ").trim();
-                  const nameSource = /\d{1,2}歳/.test(label) && /T\d{2,3}/i.test(label) ? label : context;
-                  const agePosition = nameSource.search(/\d{1,2}歳/);
-                  const beforeAge = agePosition >= 0 ? nameSource.slice(0, agePosition)
-                    .replace(/^.*?\d{1,2}:\d{2}\s*[〜～~–—-]\s*\d{1,2}:\d{2}\s*/, "")
-                    .replace(/^(?:(?:店長オススメ|情報|新人|新着|本日出勤)\s*)+/, "")
-                    .replace(/[（(]+$/, "").trim() : "";
-                  let name = beforeAge.split(/\s+/)[0] || label.split(/[｜|／])[0];
+                    .replace(/^Image\\s*\\d*:\\s*/i, "").replace(/\\s+/g, " ").trim();
+                  // Require actual profile-card text with age and measurements;
+                  // navigation labels and image alt text are never cast names.
+                  if (!/\\d{1,2}歳/.test(context) || !/T\\d{2,3}/i.test(context)) return;
+                  const agePosition = context.search(/\\d{1,2}歳/);
+                  let beforeAge = context.slice(0, agePosition)
+                    .replace(/^.*?\\d{1,2}:\\d{2}\\s*[〜～~–—-]\\s*\\d{1,2}:\\d{2}\\s*/, "")
+                    .replace(/^(?:(?:店長オススメ|情報|新人|新着|本日出勤)\\s*)+/, "")
+                    .replace(/[（(]+$/, "").trim();
+                  beforeAge = beforeAge.split(/[★☆⭐◆◇]/)[0].trim();
+                  let name = beforeAge.split(/\\s+/)[0] || "";
                   name = name.replace(/^[ー―—–-]+|[ー―—–-]+$/g, "").trim();
                   if (!name || /^(?:店長オススメ|情報|動画|写メ日記|出勤情報)$/.test(name) ||
-                      /^\d+$/.test(name) || name.length > 40 ||
-                      /プロフィール|詳細|口コミ|ランキング|出勤情報|予約|^\d{1,2}:\d{2}/.test(name)) return;
+                      /^\\d+$/.test(name) || name.length > 24 ||
+                      /プロフィール|詳細|口コミ|ランキング|出勤情報|予約|^\\d{1,2}:\\d{2}/.test(name)) return;
                   const imageRaw = image.attr("data-src") || image.attr("data-original") || image.attr("src") || "";
                   let imageUrl = null;
                   try { const parsedImage = new URL(imageRaw, shopPage.url || shop.href); if (parsedImage.protocol === "https:" && !/\.svg(?:$|[?#])/i.test(parsedImage.href)) imageUrl = parsedImage.href; } catch {}
