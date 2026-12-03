@@ -1522,11 +1522,24 @@ const server = http.createServer(async (req, res) => {
                       !/girlid-\d+/i.test(profileUrl.pathname) ||
                       !profileUrl.pathname.startsWith(new URL(shop.href).pathname.replace(/\/+$/, "") + "/")) return;
                   const image = a.find("img").first();
-                  const context = a.parent().parent().text().replace(/\s+/g, " ").trim();
+                  let context = "";
+                  let node = a;
+                  for (let depth = 0; depth < 7 && node.length; depth++, node = node.parent()) {
+                    const candidate = node.text().replace(/\s+/g, " ").trim();
+                    if (candidate.length > context.length && candidate.length < 1400 &&
+                        /\d{1,2}歳/.test(candidate) && /T\d{2,3}/i.test(candidate)) context = candidate;
+                  }
+                  if (!context) context = a.parent().parent().text().replace(/\s+/g, " ").trim();
                   const label = (a.text() || image.attr("alt") || a.attr("title") || "")
                     .replace(/^Image\s*\d*:\s*/i, "").replace(/\s+/g, " ").trim();
-                  const name = label.split(/[｜|／/]/)[0].replace(/(?:新着|新人|本日出勤)/g, "").trim();
-                  if (!name || name.length > 40 || /プロフィール|詳細|口コミ|ランキング|出勤情報|予約/.test(name)) return;
+                  const agePosition = context.search(/\d{1,2}歳/);
+                  const beforeAge = agePosition >= 0 ? context.slice(0, agePosition)
+                    .replace(/^.*?\d{1,2}:\d{2}\s*[〜～~–—-]\s*\d{1,2}:\d{2}\s*/, "")
+                    .replace(/^(?:新人|新着|本日出勤)\s*/, "").trim() : "";
+                  let name = beforeAge.split(/\s+/)[0] || label.split(/[｜|／/]/)[0];
+                  name = name.replace(/^[ー―—–-]+|[ー―—–-]+$/g, "").trim();
+                  if (!name || /^\d+$/.test(name) || name.length > 40 ||
+                      /プロフィール|詳細|口コミ|ランキング|出勤情報|予約|^\d{1,2}:\d{2}/.test(name)) return;
                   const imageRaw = image.attr("data-src") || image.attr("data-original") || image.attr("src") || "";
                   let imageUrl = null;
                   try { const parsedImage = new URL(imageRaw, shopPage.url || shop.href); if (parsedImage.protocol === "https:" && !/\.svg(?:$|[?#])/i.test(parsedImage.href)) imageUrl = parsedImage.href; } catch {}
@@ -2260,7 +2273,9 @@ const server = http.createServer(async (req, res) => {
         .filter(record => typeof record.store === "string" && record.store.trim() && !isGenericStoreLabel(record.store))
         .map(record => ({ sourceId: source.id, name: record.name, store: record.store, href: record.href || null }))),
       ...output.filter(item => item.storeVerification === "profile_store_path" && item.storeName)
-        .map(item => ({ sourceId: "cityheaven_profile_url", name: item.name, store: item.storeName, href: item.profile || Object.values(item.sources || {}).find(record => record?.href)?.href || null }))
+        .map(item => ({ sourceId: "cityheaven_profile_url", name: item.name, store: item.storeName, href: item.profile || Object.values(item.sources || {}).find(record => record?.href)?.href || null })),
+      ...(sourceById.cityheaven_shop_rosters?.records || []).map(record =>
+        ({ sourceId: "cityheaven_shop_rosters", name: record.name, store: record.store, href: record.href || null }))
     ];
     const cityheavenStoreCastMatches = explicitStoreCastRecords.map(cast => {
       const key = normalizeStoreForMatch(cast.store);
