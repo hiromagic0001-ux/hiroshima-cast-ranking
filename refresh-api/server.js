@@ -1532,13 +1532,16 @@ const server = http.createServer(async (req, res) => {
                   if (!context) context = a.parent().parent().text().replace(/\s+/g, " ").trim();
                   const label = (a.text() || image.attr("alt") || a.attr("title") || "")
                     .replace(/^Image\s*\d*:\s*/i, "").replace(/\s+/g, " ").trim();
-                  const agePosition = context.search(/\d{1,2}歳/);
-                  const beforeAge = agePosition >= 0 ? context.slice(0, agePosition)
+                  const nameSource = /\d{1,2}歳/.test(label) && /T\d{2,3}/i.test(label) ? label : context;
+                  const agePosition = nameSource.search(/\d{1,2}歳/);
+                  const beforeAge = agePosition >= 0 ? nameSource.slice(0, agePosition)
                     .replace(/^.*?\d{1,2}:\d{2}\s*[〜～~–—-]\s*\d{1,2}:\d{2}\s*/, "")
-                    .replace(/^(?:新人|新着|本日出勤)\s*/, "").trim() : "";
-                  let name = beforeAge.split(/\s+/)[0] || label.split(/[｜|／/]/)[0];
+                    .replace(/^(?:(?:店長オススメ|情報|新人|新着|本日出勤)\s*)+/, "")
+                    .replace(/[（(]+$/, "").trim() : "";
+                  let name = beforeAge.split(/\s+/)[0] || label.split(/[｜|／/])[0];
                   name = name.replace(/^[ー―—–-]+|[ー―—–-]+$/g, "").trim();
-                  if (!name || /^\d+$/.test(name) || name.length > 40 ||
+                  if (!name || /^(?:店長オススメ|情報|動画|写メ日記|出勤情報)$/.test(name) ||
+                      /^\d+$/.test(name) || name.length > 40 ||
                       /プロフィール|詳細|口コミ|ランキング|出勤情報|予約|^\d{1,2}:\d{2}/.test(name)) return;
                   const imageRaw = image.attr("data-src") || image.attr("data-original") || image.attr("src") || "";
                   let imageUrl = null;
