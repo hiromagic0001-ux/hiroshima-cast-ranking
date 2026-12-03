@@ -602,22 +602,6 @@ const server = http.createServer(async (req, res) => {
       { id: "mensesthe_rank", label: "メンズエステ情報ランキング・アクセス順", url: "https://mensesthe-rank.jp/areas/hiroshima-hiroshima" },
       { id: "menes_note", label: "メンエスノート・口コミ情報", url: "https://men-esthe-review.com/area/%E5%BA%83%E5%B3%B6%E5%B8%82" }
     ];
-    const extractLinkedImage = (anchor, baseUrl, castName) => {
-      let found = null;
-      anchor.find("img").each((_, element) => {
-        if (found) return;
-        const image = anchor.find("img").eq(_);
-        const alt = (image.attr("alt") || "").replace(/^Image\s*\d*:\s*/i, "").trim();
-        const raw = image.attr("data-src") || image.attr("data-original") || image.attr("src") || "";
-        if (!raw || /\.svg(?:$|[?#])|(?:^|[/_-])(?:logo|icon|badge|rank|movie)(?:[/_.-]|$)/i.test(raw)) return;
-        if (alt && castName && !normalizeName(alt).includes(normalizeName(castName)) && !normalizeName(castName).includes(normalizeName(alt))) return;
-        try {
-          const url = new URL(raw, baseUrl);
-          if (url.protocol === "https:") found = url.href;
-        } catch {}
-      });
-      return found;
-    };
     const results = await Promise.all(sources.map(async source => {
       try {
         const controller = new AbortController();
@@ -1164,6 +1148,22 @@ const server = http.createServer(async (req, res) => {
         }
       }
       throw new Error(errors.join("|") || "source_fetch_failed");
+    };
+    const extractLinkedImage = (anchor, baseUrl, castName) => {
+      let found = null;
+      anchor.find("img").each((_, element) => {
+        if (found) return;
+        const image = anchor.find("img").eq(_);
+        const alt = (image.attr("alt") || "").replace(/^Image\s*\d*:\s*/i, "").trim();
+        const raw = image.attr("data-src") || image.attr("data-original") || image.attr("src") || "";
+        if (!raw || /\.svg(?:$|[?#])|(?:^|[/_-])(?:logo|icon|badge|rank|movie)(?:[/_.-]|$)/i.test(raw)) return;
+        if (alt && castName && !normalizeName(alt).includes(normalizeName(castName)) && !normalizeName(castName).includes(normalizeName(alt))) return;
+        try {
+          const url = new URL(raw, baseUrl);
+          if (url.protocol === "https:") found = url.href;
+        } catch {}
+      });
+      return found;
     };
     const results = await Promise.all(sources.map(async source => {
       try {
