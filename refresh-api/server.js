@@ -1116,7 +1116,7 @@ const server = http.createServer(async (req, res) => {
       for (const url of uniqueUrls) {
         try {
           updateSourceProgress(source, "接続中");
-          const response = await fetch(url, { signal: AbortSignal.timeout(15000), redirect: "follow", headers: {
+          const response = await fetch(url, { signal: AbortSignal.timeout(source.timeoutMs || 15000), redirect: "follow", headers: {
             "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
             "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
             "accept-language": "ja-JP,ja;q=0.9,en-US;q=0.7,en;q=0.6",
@@ -1505,12 +1505,12 @@ const server = http.createServer(async (req, res) => {
           // evidence only and are never used as cast popularity scores.
           const storeRosterRecords = [];
           const storeRosterAudit = [];
-          for (let offset = 0; offset < records.length; offset += 4) {
-            const batch = records.slice(offset, offset + 4);
+          for (let offset = 0; offset < records.length; offset += 8) {
+            const batch = records.slice(offset, offset + 8);
             const batches = await Promise.all(batch.map(async shop => {
               try {
                 const shopPage = await fetchPage({ id: "cityheaven_shop_roster",
-                  label: "CityHeaven店舗在籍一覧", url: shop.href,
+                  label: "CityHeaven店舗在籍一覧", url: shop.href, timeoutMs: 8000,
                   fallbackUrls: ["https://r.jina.ai/" + shop.href] });
                 const $shop = shopPage.$;
                 const found = [];
