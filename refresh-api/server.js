@@ -2006,7 +2006,7 @@ const server = http.createServer(async (req, res) => {
       .split("").filter(character => ![" ", "　", "（", "）", "(", ")", "「", "」", "『", "』", "【", "】", "・", "～", "〜", "☆", "★"].includes(character)).join("").toLowerCase();
     const cleanStoreLabel = value => String(value || "").normalize("NFKC")
       .replace(/^【[^】]*(?:デリヘル|メンズエステ|エステ|ソープ|ヘルス)[^】]*】\s*/, "").trim();
-    const isGenericStoreLabel = value => /^(?:中区デリヘル|広島デリヘル|デリヘル|メンズエステ|ソープランド)$/i.test(cleanStoreLabel(value));
+    const isGenericStoreLabel = value => { const normalized = cleanStoreLabel(value).normalize("NFKC").replace(/[\\s　!！。、・]/g, "").toLowerCase(); return /^(?:中区デリヘル|広島デリヘル|デリヘル|メンズエステ|ソープランド|広島で評判のお店はココです)$/.test(normalized); };
     const enrichProfile = async item => {
       const sourceRecords = Object.values(item.sources || {});
       const contextStore = record => {
@@ -2016,12 +2016,28 @@ const server = http.createServer(async (req, res) => {
         // affiliation. Do not promote labels such as "中区デリヘル" to store names.
         return null;
       };
-      const storeNames = [...new Set(sourceRecords.map(record => cleanStoreLabel(record?.store || record?.storeName || record?.shopName || contextStore(record))).filter(value => value && !isGenericStoreLabel(value)))];
-      const normalizedStores = [...new Set(storeNames.map(normalizeStoreLabel))];
-      item.storeName = normalizedStores.length === 1 ? storeNames[0] : null;
-      item.storeVerification = normalizedStores.length === 1 ? "source_explicit" : normalizedStores.length > 1 ? "conflicting_sources" : "not_found";
       const profileUrls = [...new Set([item.profile, ...sourceRecords.map(record => record?.href)]
-        .filter(value => typeof value === "string" && (value.startsWith("https://") || value.startsWith("http://"))))];
+        .filter(value => typeof value === "string" && (value.startsWith("https://") || value.startsWith("http://"))) )];
+      const cityHeavenDirectory = sourceById.cityheaven_shop_ranking?.records || [];
+      const cityHeavenStoreFromUrl = value => {
+        try {
+          const pathname = new URL(value).pathname.replace(/\\/+$/, "");
+          const match = pathname.match(/^(\\/hiroshima\\/A\\d+\\/A\\d+\\/[^/]+)(?:\\/|$)/i);
+          if (!match) return null;
+          const shop = cityHeavenDirectory.find(candidate => {
+            try { return new URL(candidate.href).pathname.replace(/\\/+$/, "") === match[1]; } catch { return false; }
+          });
+          return shop?.name || null;
+        } catch { return null; }
+      };
+      const storeNames = [...new Set([
+        ...sourceRecords.map(record => cleanStoreLabel(record?.store || record?.storeName || record?.shopName || contextStore(record))),
+        ...profileUrls.map(cityHeavenStoreFromUrl)
+      ].map(value => value ? cleanStoreLabel(value) : null).filter(value => value && !isGenericStoreLabel(value)))];
+      const normalizedStores = [...new Set(storeNames.map(normalizeStoreLabel))];
+      const pathStore = profileUrls.map(cityHeavenStoreFromUrl).find(Boolean) || null;
+      item.storeName = normalizedStores.length === 1 ? storeNames[0] : null;
+      item.storeVerification = pathStore && normalizedStores.length === 1 ? "profile_store_path" : normalizedStores.length === 1 ? "source_explicit" : normalizedStores.length > 1 ? "conflicting_sources" : "not_found";
       const profileHostPriority = url => {
         try {
           const host = new URL(url).hostname;
@@ -2174,9 +2190,13 @@ const server = http.createServer(async (req, res) => {
     const cityShops = (sourceById.cityheaven_shop_ranking?.records || []).map(shop => ({
       ...shop, normalized: normalizeStoreForMatch(shop.name)
     })).filter(shop => shop.normalized.length >= 3);
-    const explicitStoreCastRecords = results.flatMap(source => (source.records || [])
-      .filter(record => typeof record.store === "string" && record.store.trim())
-      .map(record => ({ sourceId: source.id, name: record.name, store: record.store, href: record.href || null })));
+    const explicitStoreCastRecords = [
+      ...results.flatMap(source => (source.records || [])
+        .filter(record => typeof record.store === "string" && record.store.trim())
+        .map(record => ({ sourceId: source.id, name: record.name, store: record.store, href: record.href || null }))),
+      ...output.filter(item => item.storeVerification === "profile_store_path" && item.storeName)
+        .map(item => ({ sourceId: "cityheaven_profile_url", name: item.name, store: item.storeName, href: item.profile || Object.values(item.sources || {}).find(record => record?.href)?.href || null }))
+    ];
     const cityheavenStoreCastMatches = explicitStoreCastRecords.map(cast => {
       const key = normalizeStoreForMatch(cast.store);
       if (key.length < 3) return null;
