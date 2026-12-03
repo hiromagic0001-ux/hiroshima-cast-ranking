@@ -2002,7 +2002,9 @@ const server = http.createServer(async (req, res) => {
     const profileImageCache = globalThis.__hiroshimaCastProfileCache ||= new Map();
     const normalizeStoreLabel = value => String(value || "").normalize("NFKC")
       .split("").filter(character => ![" ", "　", "（", "）", "(", ")", "「", "」", "『", "』", "【", "】", "・", "～", "〜", "☆", "★"].includes(character)).join("").toLowerCase();
-    const isGenericStoreLabel = value => /^(?:広島で評判のお店はココです[!！]?|中区デリヘル|広島デリヘル|デリヘル|メンズエステ|ソープランド)$/i.test(String(value || "").trim());
+    const cleanStoreLabel = value => String(value || "").normalize("NFKC")
+      .replace(/^【[^】]*(?:デリヘル|メンズエステ|エステ|ソープ|ヘルス)[^】]*】\s*/, "").trim();
+    const isGenericStoreLabel = value => /^(?:中区デリヘル|広島デリヘル|デリヘル|メンズエステ|ソープランド)$/i.test(cleanStoreLabel(value));
     const enrichProfile = async item => {
       const sourceRecords = Object.values(item.sources || {});
       const contextStore = record => {
@@ -2012,7 +2014,7 @@ const server = http.createServer(async (req, res) => {
         // affiliation. Do not promote labels such as "中区デリヘル" to store names.
         return null;
       };
-      const storeNames = [...new Set(sourceRecords.map(record => String(record?.store || record?.storeName || record?.shopName || contextStore(record) || "").trim()).filter(value => value && !isGenericStoreLabel(value)))];
+      const storeNames = [...new Set(sourceRecords.map(record => cleanStoreLabel(record?.store || record?.storeName || record?.shopName || contextStore(record))).filter(value => value && !isGenericStoreLabel(value)))];
       const normalizedStores = [...new Set(storeNames.map(normalizeStoreLabel))];
       item.storeName = normalizedStores.length === 1 ? storeNames[0] : null;
       item.storeVerification = normalizedStores.length === 1 ? "source_explicit" : normalizedStores.length > 1 ? "conflicting_sources" : "not_found";
@@ -2112,11 +2114,11 @@ const server = http.createServer(async (req, res) => {
         });
         const storeFromProfile = [nsnnTitleStore, fucolleStore, cityHeavenTitleStore, cityHeavenStore,
           page('a[href*="/shops/"]').first().text().replace(/\s+/g, " ").trim()]
-          .find(value => value && !isGenericStoreLabel(value)) || null;
+          .map(cleanStoreLabel).find(value => value && !isGenericStoreLabel(value)) || null;
         const quotedStore = parsed.hostname.endsWith("cityheaven.net") ? null :
           pageTitle.match(/[「『【]([^」』】]{2,60})[」』】]/)?.[1]?.trim() || null;
         // A generic page-title prefix is not proof of a store name.
-        const storeFromTitle = [storeFromProfile, quotedStore].find(value => value && !isGenericStoreLabel(value)) || null;
+        const storeFromTitle = [storeFromProfile, quotedStore].map(cleanStoreLabel).find(value => value && !isGenericStoreLabel(value)) || null;
         const pageText = page("body").text().replace(/\s+/g, " ").trim();
         const extractProfileSection = (startLabel, endLabel) => {
           const start = pageText.indexOf(startLabel);
@@ -2210,7 +2212,7 @@ const server = http.createServer(async (req, res) => {
           reviewCount: r.reviewCount ?? null, metric: r.metric }))
       })),
       cvnkMatchAudit: cvnkMatchSummary, cityheavenStoreCastAudit, sourceOverlapAudit, records: output,
-      scoring: { industry: "deli", minimumSources: 3, minimumCoverage: 60, weights: { delicon: 19.7, fuzoku_repeat: 16.85, fuzoku_reviews: 6.91, panecheck_reviews: 16.05, fucolle_casts: 13.19, cvnk_casts: 7.3, miss_heaven_2026: 20 }, excludedSources: { bestcast: "業種区分を確実に判定できないためデリヘルランキングから除外" }, policy: "CityHeaven公式ミスヘブン総選挙2026のユーザー投票結果を最重要の独立指標（20%）として採用し、店舗側が作成する掲載ランキングとは別種の評価として扱う。公式結果の個人順位のみを使用し、店舗順位はキャスト得点に使用しない。デリヘル所属が公式結果上で明示確認できるキャストだけをデリヘルページへ反映し、ソープ・エステを混在させない。その他にデリヘルリストの直近7日人気、風俗じゃぱんの店舗内リピート順位とキャスト別口コミ件数（同一媒体のため独立媒体数は1として扱う）、パネマジチェッカーのデリヘル口コミ件数、フーコレの広島デリヘル人気順位、CVNKのデリヘル口コミ件数を照合。CVNKは口コミ件数を媒体内順位に換算して使用し、編集部おすすめ等の評価は使用しない。各媒体内で百分位換算し、独立3媒体以上かつ配点カバー率60%以上を満たす場合のみ正式な総合点を算出。基準未満は総合順位対象外とし、取得済み媒体だけで重みを再正規化した部分点を表示しない。公開更新日が不明な媒体は不明と表示し、取得失敗や欠測を0件扱いしない。在籍一覧の口コミ件数は参考順位として使用し、リピート順位と同一媒体にまとめて独立媒体数を二重計上しない。口コミ件数のない在籍情報は候補発見・在籍確認専用。" },
+      scoring: { industry: "deli", minimumSources: 3, minimumCoverage: 60, weights: { delicon: 10, fuzoku_repeat: 30, fuzoku_reviews: 5, panecheck_reviews: 5, fucolle_casts: 20, cvnk_casts: 10, miss_heaven_2026: 20 }, excludedSources: { bestcast: "業種区分を確実に判定できないためデリヘルランキングから除外" }, policy: "CityHeaven公式ミスヘブン総選挙2026のユーザー投票結果を最重要の独立指標（20%）として採用し、店舗側が作成する掲載ランキングとは別種の評価として扱う。公式結果の個人順位のみを使用し、店舗順位はキャスト得点に使用しない。デリヘル所属が公式結果上で明示確認できるキャストだけをデリヘルページへ反映し、ソープ・エステを混在させない。その他にデリヘルリストの直近7日人気、風俗じゃぱんの店舗内リピート順位とキャスト別口コミ件数（同一媒体のため独立媒体数は1として扱う）、パネマジチェッカーのデリヘル口コミ件数、フーコレの広島デリヘル人気順位、CVNKのデリヘル口コミ件数を照合。CVNKは口コミ件数を媒体内順位に換算して使用し、編集部おすすめ等の評価は使用しない。各媒体内で百分位換算し、独立3媒体以上かつ配点カバー率60%以上を満たす場合のみ正式な総合点を算出。基準未満は総合順位対象外とし、取得済み媒体だけで重みを再正規化した部分点を表示しない。公開更新日が不明な媒体は不明と表示し、取得失敗や欠測を0件扱いしない。在籍一覧の口コミ件数は参考順位として使用し、リピート順位と同一媒体にまとめて独立媒体数を二重計上しない。口コミ件数のない在籍情報は候補発見・在籍確認専用。" },
       note: "取得できなかった媒体は欠測扱い。0件・未掲載と同一視せず、既存データへの書き込みは行わない。"
     };
     multiSourceProgress = { active: false, completed: sources.length, total: sources.length, percent: 100,
