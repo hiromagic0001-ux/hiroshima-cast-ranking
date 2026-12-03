@@ -2064,6 +2064,9 @@ const server = http.createServer(async (req, res) => {
         const html = await response.text();
         if (html.length < 1000 || html.length > 4000000) throw new Error("profile_html_size_invalid");
         const page = cheerio.load(html);
+        const pageTitle = page("title").first().text().trim();
+        const ogTitle = page('meta[property="og:title"]').attr("content") || pageTitle;
+        const metaImage = page('meta[property="og:image"]').attr("content") || page('meta[name="twitter:image"]').attr("content") || page('meta[property="twitter:image"]').attr("content");
         // Do not use generic social-preview images; only an image explicitly tied to the cast name is accepted.
         const castName = String(item.name || "").trim();
         const matchingImages = [];
@@ -2082,9 +2085,6 @@ const server = http.createServer(async (req, res) => {
             if (["http:", "https:"].includes(candidate.protocol)) imageUrl = candidate.href;
           } catch {}
         }
-        const pageTitle = page("title").first().text().trim();
-        const ogTitle = page('meta[property="og:title"]').attr("content") || pageTitle;
-        const metaImage = page('meta[property="og:image"]').attr("content") || page('meta[name="twitter:image"]').attr("content") || page('meta[property="twitter:image"]').attr("content");
         const fucolleStore = page('a[href*="/shop/shop"]').first().text().replace(/\s+/g, " ").trim() || null;
         let cityHeavenStore = null;
         page('a[href*="/hiroshima/A3401/A340101/"]').each((_, element) => {
