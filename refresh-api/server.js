@@ -1254,10 +1254,10 @@ const server = http.createServer(async (req, res) => {
           records.length = 0; records.push(...unique.slice(0, 100));
           if (records.length < 5) throw new Error("bestcast_parser_validation_failed");
         } else if (source.id === "panecheck_reviews") {
-          const reviewMarkerCount = (bodyText.match(/口コミ\\s*[0-9,]+\\s*件/g) || []).length;
-          const pageHost = (() => { try { return new URL(page.url).hostname.replace(/^www\\./, ""); } catch { return ""; } })();
+          const reviewMarkerCount = (bodyText.match(/口コミ\s*[0-9,]+\s*件/g) || []).length;
+          const pageHost = (() => { try { return new URL(page.url).hostname.replace(/^www\./, ""); } catch { return ""; } })();
           const valid = (/ランキング/.test(page.title + " " + bodyText) && /口コミ数/.test(bodyText)) ||
-            (/\\/(?:hiroshima\\/hiroshima)\\/girls\\/?$/.test(page.url) && /広島市/.test(bodyText)) ||
+            (/\/(?:hiroshima\/hiroshima)\/girls\/?$/.test(page.url) && /広島市/.test(bodyText)) ||
             (pageHost === "panecheck.com" && /広島/.test(bodyText) && reviewMarkerCount >= 3);
           if (!valid) throw new Error("panecheck_reviews_title_validation_failed_host_" + pageHost + "_reviews_" + reviewMarkerCount);
           const byHref = new Map();
