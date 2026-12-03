@@ -2014,11 +2014,11 @@ const server = http.createServer(async (req, res) => {
       const profileHostPriority = url => {
         try {
           const host = new URL(url).hostname;
-          if (host.endsWith("cityheaven.net")) return 1;
-          if (host.endsWith("fucolle.com")) return 2;
-          if (host.endsWith("delicon.jp")) return 3;
-          if (host.endsWith("fuzoku.jp")) return 4;
-          if (host.endsWith("nsnn.jp")) return 5;
+          if (host.endsWith("nsnn.jp")) return 1;
+          if (host.endsWith("cityheaven.net")) return 2;
+          if (host.endsWith("fucolle.com")) return 3;
+          if (host.endsWith("delicon.jp")) return 4;
+          if (host.endsWith("fuzoku.jp")) return 5;
           return 6;
         } catch { return 9; }
       };
@@ -2086,6 +2086,10 @@ const server = http.createServer(async (req, res) => {
           } catch {}
         }
         const fucolleStore = page('a[href*="/shop/shop"]').first().text().replace(/\s+/g, " ").trim() || null;
+        // NSNN profile title format: cast name | official shop name（area）...
+        const nsnnTitleStore = parsed.hostname.endsWith("nsnn.jp")
+          ? (pageTitle.split(/[｜|]/)[1] || "").replace(/[（(](?:広島|流川|薬研堀).*$/, "").replace(/のNN・NS情報.*$/, "").trim() || null
+          : null;
         let cityHeavenStore = null;
         page('a[href*="/hiroshima/A3401/A340101/"]').each((_, element) => {
           const href = page(element).attr("href") || "";
@@ -2095,7 +2099,7 @@ const server = http.createServer(async (req, res) => {
             if (!cityHeavenStore && parts.length >= 4 && label.length >= 2 && !/girlid-|reviews|ranking/.test(href)) cityHeavenStore = label;
           } catch {}
         });
-        const storeFromProfile = fucolleStore || cityHeavenStore || page('a[href*="/shops/"]').first().text().replace(/\s+/g, " ").trim() || null;
+        const storeFromProfile = nsnnTitleStore || fucolleStore || cityHeavenStore || page('a[href*="/shops/"]').first().text().replace(/\s+/g, " ").trim() || null;
         const quotedStore = pageTitle.match(/[「『【]([^」』】]{2,60})[」』】]/)?.[1]?.trim() || null;
         // Do not treat a cast-containing page title as a store name.
         const titleStoreCandidate = pageTitle.split(/[｜|]/)[0]?.trim().slice(0, 50) || null;
