@@ -72,7 +72,7 @@ const entries=[
 ["ーユリー",30,"25歳","T146 / B82 / W54 / H80","https://ranking-deli.jp/hiroshima/area151/style2/252/1837827/maildiary/",null,null,"密着・濃厚、献身的"],
 ];
 const boardChecks=new Map();const boardYearCounts=new Map();
-const BOARD_CACHE_KEY='hiroshima-cast-ranking:board-status:v2';const BOARD_CACHE_TTL=60*60*1000;
+const BOARD_CACHE_KEY='hiroshima-cast-ranking:board-status:v3';const BOARD_CACHE_TTL=60*60*1000;
 function readBoardCache(url){try{const all=JSON.parse(localStorage.getItem(BOARD_CACHE_KEY)||'{}');const saved=all[url];if(!saved||!Number.isFinite(saved.savedAt)||Date.now()-saved.savedAt>=BOARD_CACHE_TTL||!saved.data?.ok)return null;return saved.data;}catch{return null;}}
 function writeBoardCache(url,data){if(!data?.ok)return;try{const all=JSON.parse(localStorage.getItem(BOARD_CACHE_KEY)||'{}');all[url]={savedAt:Date.now(),data};localStorage.setItem(BOARD_CACHE_KEY,JSON.stringify(all));}catch(error){window.__castDiag?.('掲示板キャッシュ保存不可：'+String(error?.message||error));}}
 function clearBoardCache(){boardChecks.clear();boardYearCounts.clear();try{localStorage.removeItem(BOARD_CACHE_KEY);}catch{}}
