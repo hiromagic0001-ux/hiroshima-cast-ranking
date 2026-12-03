@@ -1998,7 +1998,6 @@ const server = http.createServer(async (req, res) => {
       const contextStore = record => {
         const context = String(record?.context || "").replace(/\s+/g, " ").trim();
         const recordHref = String(record?.href || "");
-        if (recordHref.includes("fuzoku.jp/hiroshimacoco/")) return "広島で評判のお店はココです！";
         if (recordHref.includes("delicon.jp/cast/")) {
           const match = context.match(/B\d{2,3}\([A-Z]\)\s*W\d{2,3}\s*H\d{2,3}\s+(.+?)\s+\d+位/);
           return match?.[1]?.trim() || null;
@@ -2101,11 +2100,8 @@ const server = http.createServer(async (req, res) => {
         });
         const storeFromProfile = nsnnTitleStore || fucolleStore || cityHeavenStore || page('a[href*="/shops/"]').first().text().replace(/\s+/g, " ").trim() || null;
         const quotedStore = pageTitle.match(/[「『【]([^」』】]{2,60})[」』】]/)?.[1]?.trim() || null;
-        // Do not treat a cast-containing page title as a store name.
-        const titleStoreCandidate = pageTitle.split(/[｜|]/)[0]?.trim().slice(0, 50) || null;
-        const storeFromTitle = quotedStore || (titleStoreCandidate &&
-          !normalizeName(titleStoreCandidate).includes(normalizeName(item.name || "")) &&
-          !/プロフィール|キャスト|在籍|ランキング/.test(titleStoreCandidate) ? titleStoreCandidate : null);
+        // A generic page-title prefix is not proof of a store name.
+        const storeFromTitle = quotedStore;
         const pageText = page("body").text().replace(/\s+/g, " ").trim();
         const extractProfileSection = (startLabel, endLabel) => {
           const start = pageText.indexOf(startLabel);
