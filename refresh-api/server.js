@@ -1599,10 +1599,30 @@ const server = http.createServer(async (req, res) => {
                       /^\d{1,2}[\/／月]\d{1,2}日?(?:入店|デビュー|出勤)?$/.test(name) ||
                       /(?:入店|デビュー|出勤日)$/.test(name) ||
                       /プロフィール|詳細|口コミ|ランキング|出勤情報|予約|^\d{1,2}:\d{2}/.test(name)) return;
-                  const imageRaw = image.attr("data-src") || image.attr("data-lazy-src") ||
-                    image.attr("data-original") || image.attr("data-original-src") || image.attr("src") || "";
-                  let imageUrl = null;
-                  try { const parsedImage = new URL(imageRaw, shopPage.url || shop.href); if (parsedImage.protocol === "https:" && !/\.svg(?:$|[?#])/i.test(parsedImage.href)) imageUrl = parsedImage.href; } catch {}
+                  // CityHeaven lazy-loads portraits through several attributes and may
+                  // place more than one image inside a profile link. Inspect every
+                  // candidate and retain only the site's known portrait CDN assets.
+                  const imageCandidates = [];
+                  a.find("img").each((_, imgEl) => {
+                    const img = $shop(imgEl);
+                    for (const attr of ["data-src", "data-lazy-src", "data-original",
+                      "data-original-src", "data-image", "src", "data-srcset", "srcset"]) {
+                      const rawValue = String(img.attr(attr) || "").trim();
+                      if (!rawValue) continue;
+                      const entries = attr.includes("srcset")
+                        ? rawValue.split(",").map(part => part.trim().split(/\\s+/)[0])
+                        : [rawValue];
+                      for (const entry of entries) {
+                        try {
+                          const parsed = new URL(entry, shopPage.url || shop.href);
+                          if (isVerifiedImageAsset(parsed.href) &&
+                              /^(?:img|img2)\\.cityheaven\\.net$/i.test(parsed.hostname) &&
+                              /\\/img\\/girls?\\//i.test(parsed.pathname)) imageCandidates.push(parsed.href);
+                        } catch {}
+                      }
+                    }
+                  });
+                  const imageUrl = [...new Set(imageCandidates)][0] || null;
                   found.push({ name, store: shop.name, href: profileUrl.href, imageUrl,
                     rank: null, metric: "CityHeaven店舗公式プロフィール（在籍・所属確認専用／人気順位には不使用）",
                     context: context.slice(0, 500) });
