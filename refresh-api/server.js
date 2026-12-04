@@ -1574,11 +1574,15 @@ const server = http.createServer(async (req, res) => {
                       !profileUrl.pathname.startsWith(new URL(shop.href).pathname.replace(/\/+$/, "") + "/")) return;
                   const image = a.find("img").first();
                   let context = "";
+                  let profileCardNode = a;
                   let node = a;
                   for (let depth = 0; depth < 7 && node.length; depth++, node = node.parent()) {
                     const candidate = node.text().replace(/\s+/g, " ").trim();
-                    if ((!context || candidate.length < context.length) && candidate.length < 1400 &&
-                        /\d{1,2}歳/.test(candidate) && /T\d{2,3}/i.test(candidate)) context = candidate;
+                    if (candidate.length < 1400 && /\d{1,2}歳/.test(candidate) &&
+                        /T\d{2,3}/i.test(candidate) && (!context || candidate.length < context.length)) {
+                      context = candidate;
+                      profileCardNode = node;
+                    }
                   }
                   if (!context) context = a.parent().parent().text().replace(/\s+/g, " ").trim();
                   const label = (a.text() || image.attr("alt") || a.attr("title") || "")
@@ -1603,8 +1607,11 @@ const server = http.createServer(async (req, res) => {
                   // place more than one image inside a profile link. Inspect every
                   // candidate and retain only the site's known portrait CDN assets.
                   const imageCandidates = [];
-                  a.find("img").each((_, imgEl) => {
-                    const img = $shop(imgEl);
+                  // The portrait is sometimes a sibling of the girlid link, not
+                  // nested inside it. Search only the smallest profile-card ancestor
+                  // whose text contains this cast's age and measurements.
+                  profileCardNode.find("img,source").each((_, imageEl) => {
+                    const img = $shop(imageEl);
                     for (const attr of ["data-src", "data-lazy-src", "data-original",
                       "data-original-src", "data-image", "src", "data-srcset", "srcset"]) {
                       const rawValue = String(img.attr(attr) || "").trim();
