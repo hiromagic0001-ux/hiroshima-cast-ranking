@@ -2278,13 +2278,35 @@ const server = http.createServer(async (req, res) => {
       }
       if (item.profileImageUrl && item.storeName) return;
       try {
-        const response = await fetch(profileUrl, { signal: AbortSignal.timeout(4000), headers: {
-          "user-agent": "Mozilla/5.0 (compatible; HiroshimaCastRefresh/1.0)",
-          "accept": "text/html,application/xhtml+xml"
-        }});
-        if (!response.ok) throw new Error("profile_http_" + response.status);
-        const html = await response.text();
-        if (html.length < 1000 || html.length > 4000000) throw new Error("profile_html_size_invalid");
+        let html = "";
+        try {
+          const response = await fetch(profileUrl, { signal: AbortSignal.timeout(5000), headers: {
+            "user-agent": "Mozilla/5.0 (compatible; HiroshimaCastRefresh/1.0)",
+            "accept": "text/html,application/xhtml+xml"
+          }});
+          if (response.ok) {
+            const directHtml = await response.text();
+            if (directHtml.length >= 1000 && directHtml.length <= 4000000 &&
+                !/Performing security verification|Just a moment\\.\\.\\.|challenges\\.cloudflare\\.com/i.test(directHtml)) html = directHtml;
+          }
+        } catch {}
+        // Some public cast-profile pages block server-side clients but are readable
+        // through Jina Reader. Convert its Markdown image/link syntax for the same
+        // strict portrait-CDN and cast-identity checks below.
+        if (!html && ["cityheaven.net", "nsnn.jp"].some(host =>
+          parsed.hostname === host || parsed.hostname.endsWith("." + host))) {
+          const readerResponse = await fetch("https://r.jina.ai/" + profileUrl, { signal: AbortSignal.timeout(9000), headers: {
+            "user-agent": "Mozilla/5.0 (compatible; HiroshimaCastRefresh/1.0)",
+            "accept": "text/plain"
+          }});
+          if (!readerResponse.ok) throw new Error("profile_reader_http_" + readerResponse.status);
+          const markdown = await readerResponse.text();
+          if (markdown.length < 500 || markdown.length > 4000000) throw new Error("profile_reader_size_invalid");
+          html = markdown.split(/\\r?\\n/).map(line => "<p>" + line
+            .replace(/!\\[([^\\]]*)\\]\\((https?:\\/\\/[^)\\s]+)(?:\\s+[^)]*)?\\)/g, '<img alt="$1" src="$2">')
+            .replace(/\\[([^\\]]+)\\]\\((https?:\\/\\/[^)\\s]+)(?:\\s+[^)]*)?\\)/g, '<a href="$2">$1</a>') + "</p>").join("\\n");
+        }
+        if (!html || html.length < 500 || html.length > 4000000) throw new Error("profile_html_size_invalid");
         const page = cheerio.load(html);
         const pageTitle = page("title").first().text().trim();
         const ogTitle = page('meta[property="og:title"]').attr("content") || pageTitle;
