@@ -1503,7 +1503,7 @@ const server = http.createServer(async (req, res) => {
               href: row.href, imageUrl: (() => {
                 // Accept a result-card portrait only when its CityHeaven filename ID
                 // exactly matches the linked girl profile ID.
-                const profileId = String(row.href || "").match(/(?:girlid-|[?&]girlid=)(\\d+)/i)?.[1] || null;
+                const profileId = String(row.href || "").match(/(?:girlid-|[?&]girlid=)(\d+)/i)?.[1] || null;
                 if (profileId) {
                   const card = deliSection.find("li.box").filter((_, el) => {
                     try { return new URL($(el).find("a.clearfix").first().attr("href"), page.url).href === row.href; }
@@ -1517,15 +1517,15 @@ const server = http.createServer(async (req, res) => {
                       const raw = String(node.attr(attr) || "").trim();
                       if (!raw) continue;
                       const values = attr.includes("srcset")
-                        ? raw.split(",").map(part => part.trim().split(/\\s+/)[0]) : [raw];
+                        ? raw.split(",").map(part => part.trim().split(/\s+/)[0]) : [raw];
                       for (const value of values) {
                         try {
                           const candidate = new URL(value, page.url);
                           const filenameId = (candidate.pathname.split("/").pop() || "")
-                            .match(/^gr(?:dr|pe|pb)0*(\\d+)/i)?.[1] || null;
+                            .match(/^gr(?:dr|pe|pb)0*(\d+)/i)?.[1] || null;
                           if (isVerifiedImageAsset(candidate.href) &&
-                              /^(?:img|img2)\\.cityheaven\\.net$/i.test(candidate.hostname) &&
-                              /\\/img\\/girls?\\//i.test(candidate.pathname) &&
+                              /^(?:img|img2)\.cityheaven\.net$/i.test(candidate.hostname) &&
+                              /\/img\/girls?\//i.test(candidate.pathname) &&
                               filenameId === profileId) candidates.push(candidate.href);
                         } catch {}
                       }
