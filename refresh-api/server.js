@@ -2593,6 +2593,11 @@ const server = http.createServer(async (req, res) => {
         const castName = String(item.name || "").trim();
         const matchingImages = [];
         const isCityHeavenCastProfile = parsed.hostname.endsWith("cityheaven.net") && /girlid-\d+/i.test(parsed.pathname);
+        // NSNN individual cast pages may expose the portrait only through og:image.
+        // Require both the dedicated /cast/ID route and an exact cast-name title match.
+        const isExactNsnnCastProfile = parsed.hostname === "nsnn.jp" &&
+          /\/cast\/\d+\/?$/i.test(parsed.pathname) &&
+          normalizeName(String(ogTitle).split(/[｜|]/)[0].trim()) === normalizeName(castName);
         page("img").each((_, element) => {
           const image = page(element);
           const alt = (image.attr("alt") || "").replace(/^Image\s*\d*:\s*/i, "").trim();
@@ -2632,6 +2637,14 @@ const server = http.createServer(async (req, res) => {
             if (isVerifiedImageAsset(candidate.href) &&
                 ["img.cityheaven.net", "img2.cityheaven.net"].includes(candidate.hostname.toLowerCase()) &&
                 (candidate.pathname.includes("/img/girls/") || candidate.pathname.includes("/img/girl/"))) matchingImages.push(candidate.href);
+          } catch {}
+        }
+        // NSNN og:image is accepted only when the individual profile page title
+        // independently confirms the exact cast name; generic/shop previews fail.
+        if (isExactNsnnCastProfile && metaImage) {
+          try {
+            const candidate = new URL(metaImage, profileUrl);
+            if (isVerifiedImageAsset(candidate.href)) matchingImages.push(candidate.href);
           } catch {}
         }
         const rawImage = matchingImages[0] || null;
