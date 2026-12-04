@@ -1599,7 +1599,8 @@ const server = http.createServer(async (req, res) => {
                       /^\d{1,2}[\/／月]\d{1,2}日?(?:入店|デビュー|出勤)?$/.test(name) ||
                       /(?:入店|デビュー|出勤日)$/.test(name) ||
                       /プロフィール|詳細|口コミ|ランキング|出勤情報|予約|^\d{1,2}:\d{2}/.test(name)) return;
-                  const imageRaw = image.attr("data-src") || image.attr("data-original") || image.attr("src") || "";
+                  const imageRaw = image.attr("data-src") || image.attr("data-lazy-src") ||
+                    image.attr("data-original") || image.attr("data-original-src") || image.attr("src") || "";
                   let imageUrl = null;
                   try { const parsedImage = new URL(imageRaw, shopPage.url || shop.href); if (parsedImage.protocol === "https:" && !/\.svg(?:$|[?#])/i.test(parsedImage.href)) imageUrl = parsedImage.href; } catch {}
                   found.push({ name, store: shop.name, href: profileUrl.href, imageUrl,
@@ -2157,6 +2158,18 @@ const server = http.createServer(async (req, res) => {
         rosterPortraitIndex.set(key, list);
       }
     }
+    const cityHeavenRosterPhotoAudit = (sourceById.cityheaven_shop_rosters?.records || [])
+      .filter(record => record?.imageUrl && isVerifiedImageAsset(record.imageUrl));
+    console.info(JSON.stringify({ event: "cityheaven_roster_photo_match_audit",
+      rosterRecordCount: sourceById.cityheaven_shop_rosters?.records?.length || 0,
+      verifiedRosterPhotoCount: cityHeavenRosterPhotoAudit.length,
+      uniqueNameCount: new Set(cityHeavenRosterPhotoAudit.map(record => normalizeName(record.name)).filter(Boolean)).size,
+      samplePhotos: cityHeavenRosterPhotoAudit.slice(0, 12).map(record => ({
+        name: record.name, store: record.store,
+        imageHost: (() => { try { return new URL(record.imageUrl).hostname; } catch { return null; } })(),
+        imagePath: (() => { try { return new URL(record.imageUrl).pathname; } catch { return null; } })()
+      }))
+    }));
     const rosterPhotoAudit = (results.find(entry => entry.id === "fuzoku_roster")?.records || []);
     const verifiedRosterPhotos = rosterPhotoAudit.filter(record => record?.imageUrl && isVerifiedImageAsset(record.imageUrl));
     const rosterCandidateMatches = output.filter(item => {
@@ -2239,12 +2252,17 @@ const server = http.createServer(async (req, res) => {
           });
         } catch { return null; }
       }).find(Boolean) || null;
-      const matchedCastPhoto = sourceRecords.find(record =>
+      const sourcePhotoMatches = sourceRecords.filter(record =>
         typeof record?.imageUrl === "string" &&
         isVerifiedImageAsset(record.imageUrl) &&
         typeof record?.name === "string" &&
         normalizeName(record.name) === normalizeName(item.name)
-      ) || exactRosterProfileMatch || (() => {
+      );
+      const uniqueSourcePhotoMatches = [...new Map(sourcePhotoMatches.map(record => [record.imageUrl, record])).values()];
+      // Do not pick an arbitrary portrait when the same normalized name belongs
+      // to multiple shop profiles; require one unique image or an exact profile URL.
+      const matchedCastPhoto = (uniqueSourcePhotoMatches.length === 1 ? uniqueSourcePhotoMatches[0] : null)
+        || exactRosterProfileMatch || (() => {
         const matches = rosterPortraitIndex.get(normalizeName(item.name)) || [];
         // If duplicate roster names point to the same portrait, the image is still
         // unambiguous; do not discard it merely because multiple profile URLs exist.
