@@ -1610,14 +1610,14 @@ const server = http.createServer(async (req, res) => {
                       const rawValue = String(img.attr(attr) || "").trim();
                       if (!rawValue) continue;
                       const entries = attr.includes("srcset")
-                        ? rawValue.split(",").map(part => part.trim().split(/\\s+/)[0])
+                        ? rawValue.split(",").map(part => part.trim().split(/\s+/)[0])
                         : [rawValue];
                       for (const entry of entries) {
                         try {
                           const parsed = new URL(entry, shopPage.url || shop.href);
                           if (isVerifiedImageAsset(parsed.href) &&
-                              /^(?:img|img2)\\.cityheaven\\.net$/i.test(parsed.hostname) &&
-                              /\\/img\\/girls?\\//i.test(parsed.pathname)) imageCandidates.push(parsed.href);
+                              /^(?:img|img2)\.cityheaven\.net$/i.test(parsed.hostname) &&
+                              /\/img\/girls?\//i.test(parsed.pathname)) imageCandidates.push(parsed.href);
                         } catch {}
                       }
                     }
