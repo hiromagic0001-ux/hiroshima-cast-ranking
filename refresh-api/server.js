@@ -2477,9 +2477,33 @@ const server = http.createServer(async (req, res) => {
       const exactNameMatches = [...new Map(cityHeavenRoster
         .filter(record => normalizeName(record.name) === candidateNameKey)
         .map(record => [record.href || (record.name + "|" + record.store), record])).values()];
+      // Promotional display suffixes can make a verified shop-roster name look
+      // different (e.g. "いちご★プレミアム☆彡" vs roster name "いちご").
+      // Permit a prefix match only when the source independently confirms the
+      // same shop, the roster match is unique, and the portrait filename ID
+      // exactly equals that roster profile's girlid.
+      const candidateStoreKeys = new Set(sourceRecords
+        .map(record => record?.store || record?.storeName || record?.shopName)
+        .filter(value => typeof value === "string" && value.trim())
+        .map(normalizeStoreLabel));
+      const promotionalStoreMatches = [...new Map(cityHeavenRoster
+        .filter(record => {
+          const rosterName = normalizeName(record?.name);
+          if (!rosterName || rosterName.length < 2 || !candidateNameKey.startsWith(rosterName) ||
+              !record?.href || !record?.imageUrl || !isVerifiedImageAsset(record.imageUrl) ||
+              !candidateStoreKeys.has(normalizeStoreLabel(record.store))) return false;
+          try {
+            const profileId = String(record.href).match(/girlid-(\\d+)/i)?.[1];
+            const imagePath = new URL(record.imageUrl).pathname;
+            const imageId = (imagePath.split("/").pop() || "").match(/^gr(?:dr|pe|pb)0*(\\d+)/i)?.[1];
+            return !!profileId && imageId === profileId;
+          } catch { return false; }
+        })
+        .map(record => [record.href, record])).values()];
       const cityHeavenRosterMatches = signatureMatches.length === 1 ? signatureMatches
         : bodySignatureMatches.length === 1 ? bodySignatureMatches
         : !signatureMatches.length && !bodySignatureMatches.length && exactNameMatches.length === 1 ? exactNameMatches
+        : !signatureMatches.length && !bodySignatureMatches.length && !exactNameMatches.length && promotionalStoreMatches.length === 1 ? promotionalStoreMatches
         : [];
       const cityHeavenRosterStores = [...new Set(cityHeavenRosterMatches
         .map(record => cleanStoreLabel(record.store)).filter(value => value && !isGenericStoreLabel(value)))];
