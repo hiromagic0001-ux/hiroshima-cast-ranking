@@ -1724,7 +1724,13 @@ const server = http.createServer(async (req, res) => {
                 }) || null;
                 return { record, imageUrl, reason: imageUrl ? "exact_profile_id" : "no_exact_id_image",
                   pageTitle: detail.title || null, imageCandidates: rawImages.length,
-                  imageCandidatePaths: rawImages.slice(0, 10).map(value => {
+                  imageCandidatePaths: rawImages.filter(value => {
+                    try {
+                      const candidate = new URL(value);
+                      return /^(?:img|img2)\.cityheaven\.net$/i.test(candidate.hostname) &&
+                        /\/img\/girls?\//i.test(candidate.pathname);
+                    } catch { return false; }
+                  }).map(value => {
                     try { const candidate = new URL(value); return candidate.hostname + candidate.pathname; }
                     catch { return String(value).slice(0, 180); }
                   }) };
