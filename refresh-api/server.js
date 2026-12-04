@@ -2340,8 +2340,10 @@ const server = http.createServer(async (req, res) => {
         page("img").each((_, element) => {
           const image = page(element);
           const alt = (image.attr("alt") || "").replace(/^Image\s*\d*:\s*/i, "").trim();
+          const srcset = image.attr("data-srcset") || image.attr("srcset") || "";
           const src = image.attr("data-src") || image.attr("data-lazy-src") || image.attr("data-original") ||
-            image.attr("data-original-src") || image.attr("src") || "";
+            image.attr("data-original-src") || (srcset ? srcset.split(",")[0].trim().split(/\\s+/)[0] : "") ||
+            image.attr("src") || "";
           if (!src || /(?:logo|icon|badge|rank|movie|banner|shop)/i.test(image.attr("class") || "")) return;
           const exactAltMatch = !!(castName && alt && normalizeName(alt) === normalizeName(castName));
           let verifiedCityHeavenPortrait = false;
@@ -2356,7 +2358,16 @@ const server = http.createServer(async (req, res) => {
           // /img/girls/ CDN asset is a portrait even when alt text is blank or generic.
           if (exactAltMatch || verifiedCityHeavenPortrait) matchingImages.push(src);
         });
-        // Never use social-preview metadata: it often points to shop banners.
+        // On an individual CityHeaven girlid page, accept only its dedicated
+        // girl-photo CDN path from social metadata; generic shop banners are rejected.
+        if (isCityHeavenCastProfile && metaImage) {
+          try {
+            const candidate = new URL(metaImage, profileUrl);
+            if (isVerifiedImageAsset(candidate.href) &&
+                ["img.cityheaven.net", "img2.cityheaven.net"].includes(candidate.hostname.toLowerCase()) &&
+                /\\/img\\/girls?\\//i.test(candidate.pathname)) matchingImages.push(candidate.href);
+          } catch {}
+        }
         const rawImage = matchingImages[0] || null;
         let imageUrl = null;
         if (rawImage) {
