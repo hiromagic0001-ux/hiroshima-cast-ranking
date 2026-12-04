@@ -1368,7 +1368,7 @@ const server = http.createServer(async (req, res) => {
           const fucollePages = [page];
           for (let pageNo = 2; pageNo <= 5; pageNo++) {
             const url = source.url + "?page=" + pageNo;
-            const nextPage = await fetchPage({ ...source, url });
+            const nextPage = await fetchPage({ ...source, url, fallbackUrls: ["https://r.jina.ai/" + url] });
             const nextText = nextPage.$("body").text().replace(/\s+/g, " ").trim();
             if (!/広島のデリヘル/.test(nextPage.title + " " + nextText) ||
                 !/人気ランキング/.test(nextPage.title + " " + nextText)) {
