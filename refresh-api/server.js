@@ -2505,15 +2505,15 @@ const server = http.createServer(async (req, res) => {
       // ranking display name has promotional suffixes (e.g. "いちご★プレミアム☆彡").
       // Require the profile URL ID and portrait filename ID to agree exactly.
       const profileIds = new Set(profileUrls
-        .map(value => String(value).match(/girlid-(\\d+)/i)?.[1])
+        .map(value => String(value).match(/girlid-(\d+)/i)?.[1])
         .filter(Boolean));
       const exactRosterIdMatches = [...new Map(rosterByExactProfile
         .filter(record => {
           if (!record?.imageUrl || !isVerifiedImageAsset(record.imageUrl)) return false;
           try {
-            const profileId = String(record.href || "").match(/girlid-(\\d+)/i)?.[1];
+            const profileId = String(record.href || "").match(/girlid-(\d+)/i)?.[1];
             const imageUrl = new URL(record.imageUrl);
-            const filenameId = (imageUrl.pathname.split("/").pop() || "").match(/^gr(?:dr|pe|pb)0*(\\d+)/i)?.[1];
+            const filenameId = (imageUrl.pathname.split("/").pop() || "").match(/^gr(?:dr|pe|pb)0*(\d+)/i)?.[1];
             return !!profileId && profileIds.has(profileId) && filenameId === profileId;
           } catch { return false; }
         })
