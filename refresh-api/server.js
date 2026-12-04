@@ -2409,18 +2409,32 @@ const server = http.createServer(async (req, res) => {
       item.profileImageSource = null;
       // Use a roster thumbnail only when the source record itself names this exact cast.
       // Never borrow an arbitrary image from another source record: it may be a shop banner.
-      const rosterByExactProfile = (results.find(entry => entry.id === "fuzoku_roster")?.records || []);
+      // Match exact profile URLs against both the Fuzoku and CityHeaven shop rosters.
+      // This recovers portraits even when roster display names contain nicknames,
+      // symbols, or suffixes that differ from the cross-source candidate name.
+      const rosterByExactProfile = [
+        ...(results.find(entry => entry.id === "fuzoku_roster")?.records || []),
+        ...(sourceById.cityheaven_shop_rosters?.records || [])
+      ];
+      const canonicalProfilePath = value => {
+        try {
+          return new URL(value).pathname.replace(/\\/movie\\/?$/i, "").replace(/\\/+$/, "") || "/";
+        } catch { return null; }
+      };
       const exactRosterProfileMatch = profileUrls.map(value => {
         try {
           const url = new URL(value);
-          const path = url.pathname.replace(/\/+$/, "") || "/";
-          return rosterByExactProfile.find(record => {
+          const path = canonicalProfilePath(value);
+          const matches = rosterByExactProfile.filter(record => {
             try {
               const candidate = new URL(record.href);
-              return candidate.hostname === url.hostname && candidate.pathname.replace(/\/+$/, "") === path &&
+              return candidate.hostname.toLowerCase() === url.hostname.toLowerCase() &&
+                canonicalProfilePath(record.href) === path &&
                 record.imageUrl && isVerifiedImageAsset(record.imageUrl);
             } catch { return false; }
           });
+          const uniqueImages = [...new Map(matches.map(record => [record.imageUrl, record])).values()];
+          return uniqueImages.length === 1 ? uniqueImages[0] : null;
         } catch { return null; }
       }).find(Boolean) || null;
       const sourcePhotoMatches = Object.entries(item.sources || {}).flatMap(([sourceId, record]) => {
