@@ -2292,15 +2292,27 @@ const server = http.createServer(async (req, res) => {
         // Do not use generic social-preview images; only an image explicitly tied to the cast name is accepted.
         const castName = String(item.name || "").trim();
         const matchingImages = [];
+        const isCityHeavenCastProfile = parsed.hostname.endsWith("cityheaven.net") && /girlid-\\d+/i.test(parsed.pathname);
         page("img").each((_, element) => {
           const image = page(element);
-          const alt = (image.attr("alt") || "").replace(/^Image\s*\d*:\s*/i, "").trim();
-          const src = image.attr("data-src") || image.attr("data-original") || image.attr("src") || "";
-          if (castName && alt && normalizeName(alt) === normalizeName(castName) && src &&
-              !/(?:logo|icon|badge|rank|movie|banner|shop)/i.test(image.attr("class") || "")) matchingImages.push(src);
+          const alt = (image.attr("alt") || "").replace(/^Image\\s*\\d*:\\s*/i, "").trim();
+          const src = image.attr("data-src") || image.attr("data-lazy-src") || image.attr("data-original") ||
+            image.attr("data-original-src") || image.attr("src") || "";
+          if (!src || /(?:logo|icon|badge|rank|movie|banner|shop)/i.test(image.attr("class") || "")) return;
+          const exactAltMatch = !!(castName && alt && normalizeName(alt) === normalizeName(castName));
+          let verifiedCityHeavenPortrait = false;
+          if (isCityHeavenCastProfile) {
+            try {
+              const candidate = new URL(src, profileUrl);
+              verifiedCityHeavenPortrait = isVerifiedImageAsset(candidate.href) &&
+                ["img.cityheaven.net", "img2.cityheaven.net"].includes(candidate.hostname.toLowerCase());
+            } catch {}
+          }
+          // A CityHeaven girlid page is an individual cast profile. Its dedicated
+          // /img/girls/ CDN asset is a portrait even when alt text is blank or generic.
+          if (exactAltMatch || verifiedCityHeavenPortrait) matchingImages.push(src);
         });
-        // og:image/twitter:image are often shop banners even when the page title contains a cast name.
-        // Accept only an actual img element whose alt text identifies this cast; never use social-preview metadata.
+        // Never use social-preview metadata: it often points to shop banners.
         const rawImage = matchingImages[0] || null;
         let imageUrl = null;
         if (rawImage) {
