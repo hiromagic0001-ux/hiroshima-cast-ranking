@@ -1636,13 +1636,14 @@ const server = http.createServer(async (req, res) => {
                   });
                   const imageDebug = [];
                   imageSearchNode.find("img,source").each((_, debugEl) => {
-                    const debugAttrs = {};
-                    for (const attr of ["data-src", "data-lazy-src", "data-original", "data-original-src", "data-image", "src", "data-srcset", "srcset", "style"]) {
-                      const value = String($shop(debugEl).attr(attr) || "").trim();
-                      if (value) debugAttrs[attr] = value.slice(0, 260);
-                    }
-                    if (Object.keys(debugAttrs).length && imageDebug.length < 8)
-                      imageDebug.push({ tag: debugEl.tagName, attrs: debugAttrs });
+                    const imageNode = $shop(debugEl);
+                    const debugAttrs = { ...(debugEl.attribs || {}) };
+                    for (const key of Object.keys(debugAttrs)) debugAttrs[key] = String(debugAttrs[key]).slice(0, 500);
+                    if (imageDebug.length < 8) imageDebug.push({
+                      tag: debugEl.tagName, attrs: debugAttrs,
+                      parentHtml: String(imageNode.parent().html() || "").slice(0, 1800),
+                      grandparentClass: String(imageNode.parent().parent().attr("class") || "").slice(0, 180)
+                    });
                   });
                   if (found.filter(x => x.__photoDebug).length < 8) {
                     const nodeInfo = node => node && node.length ? {
