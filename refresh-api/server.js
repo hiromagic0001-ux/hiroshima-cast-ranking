@@ -2501,6 +2501,24 @@ const server = http.createServer(async (req, res) => {
           return uniqueImages.length === 1 ? uniqueImages[0] : null;
         } catch { return null; }
       }).find(Boolean) || null;
+      // Also match CityHeaven portraits by the numeric girlid, even when the
+      // ranking display name has promotional suffixes (e.g. "いちご★プレミアム☆彡").
+      // Require the profile URL ID and portrait filename ID to agree exactly.
+      const profileIds = new Set(profileUrls
+        .map(value => String(value).match(/girlid-(\\d+)/i)?.[1])
+        .filter(Boolean));
+      const exactRosterIdMatches = [...new Map(rosterByExactProfile
+        .filter(record => {
+          if (!record?.imageUrl || !isVerifiedImageAsset(record.imageUrl)) return false;
+          try {
+            const profileId = String(record.href || "").match(/girlid-(\\d+)/i)?.[1];
+            const imageUrl = new URL(record.imageUrl);
+            const filenameId = (imageUrl.pathname.split("/").pop() || "").match(/^gr(?:dr|pe|pb)0*(\\d+)/i)?.[1];
+            return !!profileId && profileIds.has(profileId) && filenameId === profileId;
+          } catch { return false; }
+        })
+        .map(record => [record.imageUrl, record])).values()];
+      const exactRosterIdMatch = exactRosterIdMatches.length === 1 ? exactRosterIdMatches[0] : null;
       const sourcePhotoMatches = Object.entries(item.sources || {}).flatMap(([sourceId, record]) => {
         if (typeof record?.imageUrl !== "string" || !isVerifiedImageAsset(record.imageUrl) ||
             typeof record?.name !== "string") return [];
@@ -2517,7 +2535,7 @@ const server = http.createServer(async (req, res) => {
       // Do not pick an arbitrary portrait when the same normalized name belongs
       // to multiple shop profiles; require one unique image or an exact profile URL.
       const matchedCastPhoto = (uniqueSourcePhotoMatches.length === 1 ? uniqueSourcePhotoMatches[0] : null)
-        || exactRosterProfileMatch || (() => {
+        || exactRosterProfileMatch || exactRosterIdMatch || (() => {
         const matches = getUniqueRosterPhotoMatches(item);
         // If duplicate roster names point to the same portrait, the image is still
         // unambiguous; do not discard it merely because multiple profile URLs exist.
