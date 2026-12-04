@@ -148,7 +148,8 @@ function renderStoreTop(){
     if(storeKey==="unknown"||(storeFilter.value!=="all"&&storeKey!==storeFilter.value))continue;
     if(query&&![cast.name,cast.status,cast.profile,storeOptionLabel(storeKey)].join(" ").toLocaleLowerCase().includes(query))continue;
     const publisherFor=id=>id==="fuzoku_repeat"||id==="fuzoku_reviews"?"fuzoku_japan":id;
-    const scores=Array.isArray(cast.sourceScores)?cast.sourceScores.filter(s=>s&&Number.isFinite(s.points)&&s.sourceId):[];
+    const allScores=Array.isArray(cast.sourceScores)?cast.sourceScores.filter(s=>s&&Number.isFinite(s.points)&&s.sourceId):[];
+    const scores=[...new Map(allScores.map(s=>[publisherFor(s.sourceId),s])).values()];
     const independent=new Set(scores.map(s=>publisherFor(s.sourceId)));
     if(independent.size<2)continue;
     const average=scores.reduce((sum,s)=>sum+s.points,0)/scores.length;
