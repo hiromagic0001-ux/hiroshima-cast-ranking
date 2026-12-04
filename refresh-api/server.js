@@ -2201,14 +2201,12 @@ const server = http.createServer(async (req, res) => {
       if (!allowedHosts.some(host => parsed.hostname === host || parsed.hostname.endsWith("." + host))) return;
       const cached = profileImageCache.get(profileUrl);
       if (cached && Date.now() - cached.at < 60 * 60 * 1000) {
-        if (cached.imageUrl) {
-          item.profileImageUrl = cached.imageUrl;
-          item.profileImageSource = profileUrl;
-        }
+        // Never reuse image URLs from an older cache generation: previous versions
+        // could have stored shop OG banners as cast photos. Re-fetch and re-validate.
         if (!item.storeName && cached.storeName) item.storeName = cached.storeName;
         item.profileReasons = cached.profileReasons || [];
         item.profilePageTitle = cached.pageTitle || null;
-        if (item.storeName && item.profileReasons.length) return;
+        if (item.storeName && item.profileReasons.length && item.profileImageUrl) return;
       }
       if (item.profileImageUrl && item.storeName) return;
       try {
@@ -2230,7 +2228,8 @@ const server = http.createServer(async (req, res) => {
           const image = page(element);
           const alt = (image.attr("alt") || "").replace(/^Image\s*\d*:\s*/i, "").trim();
           const src = image.attr("data-src") || image.attr("data-original") || image.attr("src") || "";
-          if (castName && alt && normalizeName(alt).includes(normalizeName(castName)) && src) matchingImages.push(src);
+          if (castName && alt && normalizeName(alt) === normalizeName(castName) && src &&
+              !/(?:logo|icon|badge|rank|movie|banner|shop)/i.test(image.attr("class") || "")) matchingImages.push(src);
         });
         // og:image/twitter:image are often shop banners even when the page title contains a cast name.
         // Accept only an actual img element whose alt text identifies this cast; never use social-preview metadata.
@@ -2297,11 +2296,14 @@ const server = http.createServer(async (req, res) => {
         profileImageCache.set(profileUrl, { at: Date.now(), imageUrl: null, storeName: item.storeName || null });
       }
     };
-    // Keep the live API response within the browser's 90-second request budget.
-    // The output is already sorted by score, so enrich the highest-priority 40 candidates first.
-    const profileTargets = output.filter(item => item.profile || Object.values(item.sources || {}).some(record => record?.href)).slice(0, 40);
+    // Audit every ranked cast with a usable profile/source URL, not only the first page.
+    // Enrichment runs in batches of 20 so the request remains bounded while covering the full ranking.
+    const profileTargets = output.filter(item =>
+      (item.score !== null && item.score !== undefined) &&
+      (item.profile || Object.values(item.sources || {}).some(record => record?.href))
+    );
     multiSourceProgress.percent = 91;
-    multiSourceProgress.stage = `上位${profileTargets.length}件の写真・店舗情報を補完中`;
+    multiSourceProgress.stage = `全${profileTargets.length}件の写真・店舗情報を再確認中`;
     multiSourceProgress.updatedAt = new Date().toISOString();
     for (let index = 0; index < profileTargets.length; index += 20) {
       const batch = profileTargets.slice(index, index + 20);
@@ -2316,7 +2318,10 @@ const server = http.createServer(async (req, res) => {
     console.info(JSON.stringify({ event: "multi_source_profile_enrichment",
       targetCount: profileTargets.length, imageCount: imageItems.length, storeCount: storeItems.length,
       profileReasonCount: output.filter(item => item.profileReasons?.length).length,
-      imageSamples: imageItems.slice(0, 8).map(item => ({ name: item.name, storeName: item.storeName, imageHost: (() => { try { return new URL(item.profileImageUrl).hostname; } catch { return null; } })() })),
+      imageSamples: imageItems.map(item => ({ name: item.name, storeName: item.storeName,
+        imageHost: (() => { try { return new URL(item.profileImageUrl).hostname; } catch { return null; } })(),
+        imagePath: (() => { try { return new URL(item.profileImageUrl).pathname.slice(0, 180); } catch { return null; } })(),
+        sourceHost: (() => { try { return new URL(item.profileImageSource || "").hostname; } catch { return null; } })() })),
       storeSamples: storeItems.slice(0, 12).map(item => ({ name: item.name, storeName: item.storeName, verification: item.storeVerification, pageTitle: item.profilePageTitle || null })),
       missingStoreSamples: profileTargets.filter(item => !item.storeName).slice(0, 12).map(item => ({ name: item.name, profileHost: (() => { try { return new URL(item.profile || Object.values(item.sources || {}).find(record => record?.href)?.href).hostname; } catch { return null; } })(), pageTitle: item.profilePageTitle || null })),
       missingImageSamples: profileTargets.filter(item => !item.profileImageUrl).slice(0, 12).map(item => ({ name: item.name, profileHost: (() => { try { return new URL(item.profile || Object.values(item.sources || {}).find(record => record?.href)?.href).hostname; } catch { return null; } })() })),
