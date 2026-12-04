@@ -1845,11 +1845,11 @@ const server = http.createServer(async (req, res) => {
               .replace(/^\d{1,2}:\d{2}〜\d{1,2}:\d{2}/, "")
               .trim();
             if (!name || name.length > 40 || /店舗|キャスト|出勤/.test(name)) return;
-            const profileMatch = label.match(/T\\s*\\d{2,3}\\s*B\\s*\\d{2,3}\\s*\\([A-Z]\\)\\s*W\\s*\\d{2,3}\\s*H\\s*\\d{2,3}/i);
+            const profileMatch = label.match(/T\\s*\d{2,3}\\s*B\\s*\d{2,3}\\s*\\([A-Z]\\)\\s*W\\s*\d{2,3}\\s*H\\s*\d{2,3}/i);
             // Accept a directory thumbnail only when its alt text exactly names this cast.
             // This adds a verified portrait source without borrowing neighboring/shop images.
             const profileImage = a.find("img").first();
-            const imageAlt = (profileImage.attr("alt") || "").replace(/^Image\\s*\\d*:\\s*/i, "").trim();
+            const imageAlt = (profileImage.attr("alt") || "").replace(/^Image\\s*\d*:\\s*/i, "").trim();
             const rawImage = profileImage.attr("data-src") || profileImage.attr("data-lazy-src") ||
               profileImage.attr("data-original") || profileImage.attr("src") || "";
             let imageUrl = null;
@@ -2493,9 +2493,9 @@ const server = http.createServer(async (req, res) => {
               !record?.href || !record?.imageUrl || !isVerifiedImageAsset(record.imageUrl) ||
               !candidateStoreKeys.has(normalizeStoreLabel(record.store))) return false;
           try {
-            const profileId = String(record.href).match(/girlid-(\\d+)/i)?.[1];
+            const profileId = String(record.href).match(/girlid-(\d+)/i)?.[1];
             const imagePath = new URL(record.imageUrl).pathname;
-            const imageId = (imagePath.split("/").pop() || "").match(/^gr(?:dr|pe|pb)0*(\\d+)/i)?.[1];
+            const imageId = (imagePath.split("/").pop() || "").match(/^gr(?:dr|pe|pb)0*(\d+)/i)?.[1];
             return !!profileId && imageId === profileId;
           } catch { return false; }
         })
