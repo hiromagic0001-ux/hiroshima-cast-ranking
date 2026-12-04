@@ -1676,33 +1676,75 @@ const server = http.createServer(async (req, res) => {
             }
           }
           const uniqueStoreRoster = [...new Map(storeRosterRecords.map(record => [record.href, record])).values()];
-          // Diagnostic only: inspect a small sample of individual CityHeaven
-          // profile pages for their canonical portrait metadata and lazy images.
-          const profilePagePhotoDebug = await Promise.all(uniqueStoreRoster.slice(0, 8).map(async record => {
-            try {
-              const detail = await fetchPage({ id: "cityheaven_cast_profile_photo_probe",
-                label: "CityHeaven個別プロフィール写真診断", url: record.href });
-              const $detail = detail.$;
-              const metaImages = ["og:image", "twitter:image", "twitter:image:src"].map(key => ({
-                key, value: $detail(`meta[property="${key}"],meta[name="${key}"]`).first().attr("content") || null
-              })).filter(item => item.value);
-              const images = [];
-              $detail("img,source").each((_, el) => {
-                const attrs = {};
-                for (const attr of ["src", "data-src", "data-lazy-src", "data-original", "data-original-src", "srcset", "data-srcset"]) {
-                  const value = String($detail(el).attr(attr) || "").trim();
-                  if (value) attrs[attr] = value.slice(0, 240);
+          // Fetch each individual profile and accept a portrait only when its
+          // CityHeaven CDN filename contains the exact girlid from that URL.
+          // This avoids matching a neighboring cast's image by name or position.
+          const cityHeavenPhotoMatches = [];
+          const profilePhotoRows = [];
+          for (let offset = 0; offset < uniqueStoreRoster.length; offset += 6) {
+            const batch = uniqueStoreRoster.slice(offset, offset + 6);
+            const rows = await Promise.all(batch.map(async record => {
+              const idMatch = String(record.href || "").match(/girlid-(\\d+)/i);
+              if (!idMatch) return { record, imageUrl: null, reason: "profile_id_missing" };
+              const girlId = idMatch[1];
+              try {
+                const detail = await fetchPage({ id: "cityheaven_cast_profile_photo",
+                  label: "CityHeaven個別プロフィール写真取得", url: record.href });
+                const $detail = detail.$;
+                const rawImages = [];
+                const addRaw = value => {
+                  const raw = String(value || "").trim();
+                  if (!raw) return;
+                  const entries = /srcset/i.test(raw)
+                    ? raw.split(",").map(part => part.trim().split(/\\s+/)[0])
+                    : [raw];
+                  for (const entry of entries) {
+                    try { rawImages.push(new URL(entry, detail.url || record.href).href); } catch {}
+                  }
+                };
+                $detail("img,source").each((_, el) => {
+                  const node = $detail(el);
+                  for (const attr of ["src", "data-src", "data-lazy-src", "data-original",
+                    "data-original-src", "srcset", "data-srcset"]) addRaw(node.attr(attr));
+                });
+                for (const key of ["og:image", "twitter:image", "twitter:image:src"]) {
+                  addRaw($detail(`meta[property="${key}"],meta[name="${key}"]`).first().attr("content"));
                 }
-                if (Object.keys(attrs).length && images.length < 12) images.push({ tag: el.tagName, attrs });
-              });
-              return { name: record.name, href: record.href, pageUrl: detail.url || null,
-                title: detail.title || null, metaImages, images };
-            } catch (error) {
-              return { name: record.name, href: record.href, error: String(error?.message || error).slice(0, 160) };
-            }
-          }));
-          console.info(JSON.stringify({ event: "cityheaven_profile_page_photo_probe", count: profilePagePhotoDebug.length,
-            samples: profilePagePhotoDebug }));
+                const exactIdPattern = new RegExp(
+                  `/img/girls?/[^?#]*\\\\/gr(?:dr|pe)0*${girlId}(?:[_\\\\.-][^/?#]*)?\\\\.(?:jpe?g|png|webp|avif)(?:$|[?#])`, "i");
+                const imageUrl = [...new Set(rawImages)].find(value => {
+                  try {
+                    const url = new URL(value);
+                    return isVerifiedImageAsset(url.href) &&
+                      /^(?:img|img2)\\.cityheaven\\.net$/i.test(url.hostname) &&
+                      exactIdPattern.test(url.pathname);
+                  } catch { return false; }
+                }) || null;
+                return { record, imageUrl, reason: imageUrl ? "exact_profile_id" : "no_exact_id_image",
+                  pageTitle: detail.title || null, imageCandidates: rawImages.length };
+              } catch (error) {
+                return { record, imageUrl: null, reason: String(error?.message || error).slice(0, 120) };
+              }
+            }));
+            profilePhotoRows.push(...rows);
+          }
+          for (const row of profilePhotoRows) {
+            if (!row.imageUrl) continue;
+            row.record.imageUrl = row.imageUrl;
+            row.record.imageSource = "cityheaven_individual_profile_exact_id";
+            cityHeavenPhotoMatches.push({ name: row.record.name, store: row.record.store,
+              href: row.record.href, imageUrl: row.imageUrl });
+          }
+          console.info(JSON.stringify({ event: "cityheaven_profile_page_photo_match",
+            profileCount: profilePhotoRows.length, matchedPhotoCount: cityHeavenPhotoMatches.length,
+            failedCount: profilePhotoRows.length - cityHeavenPhotoMatches.length,
+            samples: cityHeavenPhotoMatches.slice(0, 15).map(row => ({
+              name: row.name, store: row.store,
+              imagePath: (() => { try { return new URL(row.imageUrl).pathname; } catch { return null; } })()
+            })),
+            failureSamples: profilePhotoRows.filter(row => !row.imageUrl).slice(0, 8)
+              .map(row => ({ name: row.record.name, reason: row.reason })) }));
+
 
           sourceFresh = null;
           sourceCityHeavenLinkAudit = { ...cityheavenLinkAudit,
