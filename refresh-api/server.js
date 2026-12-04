@@ -1607,10 +1607,15 @@ const server = http.createServer(async (req, res) => {
                   // place more than one image inside a profile link. Inspect every
                   // candidate and retain only the site's known portrait CDN assets.
                   const imageCandidates = [];
-                  // The portrait is sometimes a sibling of the girlid link, not
-                  // nested inside it. Search only the smallest profile-card ancestor
-                  // whose text contains this cast's age and measurements.
-                  profileCardNode.find("img,source").each((_, imageEl) => {
+                  // The portrait can sit beside the girlid link in a wrapper
+                  // above the text-only profile node. Expand only as far as the
+                  // nearest ancestor that actually contains an image.
+                  let imageSearchNode = profileCardNode;
+                  for (let depth = 0; depth < 4 && imageSearchNode.length &&
+                       imageSearchNode.find("img,source").length === 0; depth++) {
+                    imageSearchNode = imageSearchNode.parent();
+                  }
+                  imageSearchNode.find("img,source").each((_, imageEl) => {
                     const img = $shop(imageEl);
                     for (const attr of ["data-src", "data-lazy-src", "data-original",
                       "data-original-src", "data-image", "src", "data-srcset", "srcset"]) {
