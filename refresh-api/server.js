@@ -2438,6 +2438,41 @@ const server = http.createServer(async (req, res) => {
         candidate: item.name, rosterName: getUniqueRosterPhotoMatches(item)[0]?.name
       }))
     }));
+    // DTO Hiroshima cast-list fallback: fetch the directory once, then match each
+    // missing-photo candidate by an exact normalized name. Never use a neighboring card.
+    let dtoPhotoRosterPromise = null;
+    const getDtoPhotoRoster = () => {
+      if (!dtoPhotoRosterPromise) dtoPhotoRosterPromise = (async () => {
+        const dtoPage = await fetchPage({ id: "dto_photo_fallback", label: "DTO広島店舗キャスト写真一覧",
+          url: "https://s.dto.jp/shop/19995/gals?order=8", timeoutMs: 12000,
+          fallbackUrls: ["https://r.jina.ai/https://s.dto.jp/shop/19995/gals?order=8"] });
+        const $dto = dtoPage.$;
+        const rows = [];
+        $dto("a[href]").each((_, element) => {
+          const anchor = $dto(element);
+          const anchorName = anchor.text().replace(/\\s+/g, " ").trim();
+          const image = anchor.find("img").first();
+          const alt = String(image.attr("alt") || "").replace(/^Image\\s*\\d*:\\s*/i, "").trim();
+          const imageRaw = image.attr("data-src") || image.attr("data-lazy-src") ||
+            image.attr("data-original") || image.attr("src") || "";
+          if (!imageRaw) return;
+          let imageUrl = null;
+          try {
+            const candidate = new URL(imageRaw, dtoPage.url);
+            if (candidate.protocol === "https:" && isVerifiedImageAsset(candidate.href)) imageUrl = candidate.href;
+          } catch {}
+          if (!imageUrl) return;
+          let href = null;
+          try { href = new URL(anchor.attr("href") || "", dtoPage.url).href; } catch {}
+          rows.push({ name: anchorName, alt, href, imageUrl });
+        });
+        return rows;
+      })().catch(error => {
+        console.warn(JSON.stringify({ event: "dto_photo_fallback_failed", error: String(error?.message || error) }));
+        return [];
+      });
+      return dtoPhotoRosterPromise;
+    };
     const enrichProfile = async item => {
       const sourceRecords = Object.values(item.sources || {});
       const contextStore = record => {
@@ -2791,6 +2826,19 @@ const server = http.createServer(async (req, res) => {
         profileImageCache.set(profileUrl, { at: Date.now(), imageUrl: null, storeName: item.storeName || null });
       }
       if (item.profileImageUrl) break;
+      }
+      // Last-resort DTO roster lookup, only when the page explicitly labels the
+      // portrait with this exact cast name (or the linked card text is an exact match).
+      if (!item.profileImageUrl) {
+        const dtoRows = await getDtoPhotoRoster();
+        const exact = dtoRows.filter(row =>
+          (row.alt && normalizeName(row.alt) === normalizeName(item.name)) ||
+          (row.name && normalizeName(row.name) === normalizeName(item.name)));
+        const uniqueImages = [...new Set(exact.map(row => row.imageUrl))];
+        if (uniqueImages.length === 1) {
+          item.profileImageUrl = uniqueImages[0];
+          item.profileImageSource = exact[0].href || "https://s.dto.jp/shop/19995/gals?order=8";
+        }
       }
     };
     // Re-audit every cast rendered by the app, including candidates still under evaluation.
