@@ -2157,6 +2157,26 @@ const server = http.createServer(async (req, res) => {
         rosterPortraitIndex.set(key, list);
       }
     }
+    const rosterPhotoAudit = (results.find(entry => entry.id === "fuzoku_roster")?.records || []);
+    const verifiedRosterPhotos = rosterPhotoAudit.filter(record => record?.imageUrl && isVerifiedImageAsset(record.imageUrl));
+    const rosterCandidateMatches = output.filter(item => {
+      const matches = rosterPortraitIndex.get(normalizeName(item.name)) || [];
+      return matches.length === 1;
+    });
+    console.info(JSON.stringify({ event: "fuzoku_roster_photo_match_audit",
+      rosterRecordCount: rosterPhotoAudit.length,
+      rosterRecordsWithImageUrl: rosterPhotoAudit.filter(record => record?.imageUrl).length,
+      verifiedRosterPhotoCount: verifiedRosterPhotos.length,
+      rosterPortraitIndexSize: rosterPortraitIndex.size,
+      uniqueCandidateNameMatches: rosterCandidateMatches.length,
+      sampleRosterPhotos: verifiedRosterPhotos.slice(0, 12).map(record => ({
+        name: record.name, imageHost: (() => { try { return new URL(record.imageUrl).hostname; } catch { return null; } })(),
+        imagePath: (() => { try { return new URL(record.imageUrl).pathname; } catch { return null; } })()
+      })),
+      sampleCandidateMatches: rosterCandidateMatches.slice(0, 20).map(item => ({
+        candidate: item.name, rosterName: (rosterPortraitIndex.get(normalizeName(item.name)) || [])[0]?.name
+      }))
+    }));
     const enrichProfile = async item => {
       const sourceRecords = Object.values(item.sources || {});
       const contextStore = record => {
