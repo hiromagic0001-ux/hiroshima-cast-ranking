@@ -9,6 +9,7 @@ let lastFetchAt = 0;
 let cachedInspection = null;
 let rankingLinkAuditJob = null;
 let cachedMultiSourceRanking = null;
+let multiSourcePartialRanking = null;
 let multiSourceProgress = { active: false, completed: 0, total: 10, percent: 0, stage: "未開始", updatedAt: new Date().toISOString() };
 
 function send(res, status, body, origin) {
@@ -1092,6 +1093,8 @@ const server = http.createServer(async (req, res) => {
       multiSourceProgress = { active: false, completed: 10, total: 10, percent: 100, stage: "キャッシュ済みデータを表示", updatedAt: new Date().toISOString() };
       return send(res, 200, { ...cachedMultiSourceRanking.payload, cached: true }, origin);
     }
+    if (multiSourceProgress.active && multiSourcePartialRanking) return send(res, 200, { ...multiSourcePartialRanking, cached: true }, origin);
+    multiSourcePartialRanking = null;
     const sources = [
       { id: "delicon", label: "デリヘルリスト・直近7日人気", url: "https://delicon.jp/hiroshima-city/ranking/" },
       { id: "fuzoku_repeat", label: "風俗じゃぱん・リピート順位", url: "https://fuzoku.jp/hiroshimacoco/girllist/ranking/",
@@ -2297,6 +2300,26 @@ const server = http.createServer(async (req, res) => {
       coverageBuckets: output.reduce((counts, item) => { const key = String(item.scoreCoverage ?? 0); counts[key] = (counts[key] || 0) + 1; return counts; }, {}),
       eligibleSamples: output.filter(item => item.scoreEligible).slice(0, 20).map(item => ({ name: item.name, score: item.score, scoreCoverage: item.scoreCoverage, sourceCount: item.sourceCount, sourceScores: item.sourceScores.map(source => ({ sourceId: source.sourceId, rank: source.rank, points: source.points })) })),
       nearEligibleSamples: output.filter(item => !item.scoreEligible && item.sourceCount >= 2).slice(0, 30).map(item => ({ name: item.name, scoreCoverage: item.scoreCoverage, sourceCount: item.sourceCount, sourceScores: item.sourceScores.map(source => ({ sourceId: source.sourceId, rank: source.rank, points: source.points })), availableSourceIds: Object.keys(item.sources || {}) })) }));
+    // Return the evidence-based cast ranking as soon as source collection and scoring finish.
+    // Profile-photo and store-page verification continues in this same server request;
+    // the browser receives the enriched cache after progress reaches 100%.
+    multiSourceProgress.percent = 90;
+    multiSourceProgress.stage = "順位を先行表示・写真と店舗情報を確認中";
+    multiSourceProgress.updatedAt = new Date().toISOString();
+    multiSourcePartialRanking = {
+      ok: results.some(x => x.ok), mode: "live-multi-source-partial",
+      checkedAt: new Date().toISOString(),
+      sourceStats: results.map(x => ({ id: x.id, label: x.label, ok: x.ok, fresh: x.fresh ?? null, sourceUpdatedAt: x.sourceUpdatedAt || null, recordCount: x.recordCount, advertisedTotal: x.advertisedTotal ?? null, pagesChecked: x.pagesChecked ?? null, error: x.error || null, url: x.url })),
+      rankingCount: output.filter(x => x.score !== null).length, candidateCount: output.length,
+      storeRankingSources: results.filter(x => x.id === "cityheaven_shop_ranking").map(x => ({
+        id: x.id, label: x.label, url: x.url, ok: x.ok, recordCount: x.recordCount,
+        diagnostics: x.diagnostics || null,
+        records: (x.records || []).map(r => ({ name: r.name, rank: r.rank, href: r.href, reviewCount: r.reviewCount ?? null, metric: r.metric }))
+      })),
+      cityheavenStoreCastAudit: null, records: output, enrichmentPending: true,
+      note: "順位は媒体の取得結果と照合ルールに基づく先行表示です。写真・店舗情報の本人確認はバックグラウンドで継続しています。"
+    };
+    if (multiSourcePartialRanking.ok) send(res, 200, multiSourcePartialRanking, origin);
     // Enrich the first 100 ranked candidates with publicly displayed profile photos
     // and explicit store affiliations. Missing/blocked images remain null.
     const profileImageCache = globalThis.__hiroshimaCastProfileCache ||= new Map();
@@ -2727,7 +2750,8 @@ const server = http.createServer(async (req, res) => {
     multiSourceProgress = { active: false, completed: sources.length, total: sources.length, percent: 100,
       stage: payload.ok ? "取得・照合・集計が完了" : "一部取得に失敗・確認完了", updatedAt: new Date().toISOString() };
     if (payload.ok) cachedMultiSourceRanking = { cachedAtMs: Date.now(), payload };
-    return send(res, payload.ok ? 200 : 502, payload, origin);
+    multiSourcePartialRanking = null;
+    return res.writableEnded ? undefined : send(res, payload.ok ? 200 : 502, payload, origin);
   }
 
   if (pathname === "/api/fuzoku/list-inspect" && req.method === "GET") {
