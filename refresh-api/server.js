@@ -1843,13 +1843,15 @@ const server = http.createServer(async (req, res) => {
           }
           const rosterUrls = [...pageUrls].slice(0, requiredPages);
           const rosterPages = [page];
-          for (const url of rosterUrls) {
-            if (url === source.url) continue;
-            const p = await fetchPage({ ...source, url });
-            const text = p.$("body").text().replace(/\s+/g, " ").trim();
-            if (!/在籍一覧/.test(p.title + " " + text)) throw new Error("fuzoku_roster_page_validation_failed_" + url);
-            rosterPages.push(p);
-          }
+          const additionalRosterPages = await Promise.all(rosterUrls
+            .filter(url => url !== source.url)
+            .map(async url => {
+              const p = await fetchPage({ ...source, url });
+              const text = p.$("body").text().replace(/\s+/g, " ").trim();
+              if (!/在籍一覧/.test(p.title + " " + text)) throw new Error("fuzoku_roster_page_validation_failed_" + url);
+              return p;
+            }));
+          rosterPages.push(...additionalRosterPages);
           pagesChecked = rosterPages.length;
           const pageRecordCounts = [];
           // Keep Markdown lines in the page scope: both the profile-link parser
@@ -2642,8 +2644,9 @@ const server = http.createServer(async (req, res) => {
     multiSourceProgress.percent = 91;
     multiSourceProgress.stage = `全${profileTargets.length}件の写真・店舗情報を再確認中`;
     multiSourceProgress.updatedAt = new Date().toISOString();
-    for (let index = 0; index < profileTargets.length; index += 40) {
-      const batch = profileTargets.slice(index, index + 40);
+    // Keep the full cast-photo audit, but raise bounded concurrency to reduce wall-clock time.
+    for (let index = 0; index < profileTargets.length; index += 80) {
+      const batch = profileTargets.slice(index, index + 80);
       await Promise.all(batch.map(enrichProfile));
       multiSourceProgress.percent = profileTargets.length
         ? 91 + Math.round((index + batch.length) / profileTargets.length * 5) : 96;
