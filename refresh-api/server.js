@@ -1721,7 +1721,7 @@ const server = http.createServer(async (req, res) => {
                   try {
                     const url = new URL(value);
                     const filename = url.pathname.split("/").pop() || "";
-                    const filenameId = filename.match(/^gr(?:dr|pe)0*(\d+)/i)?.[1] || null;
+                    const filenameId = filename.match(/^gr(?:dr|pe|pb)0*(\d+)/i)?.[1] || null;
                     return isVerifiedImageAsset(url.href) &&
                       /^(?:img|img2)\.cityheaven\.net$/i.test(url.hostname) &&
                       (url.pathname.toLowerCase().includes("/img/girls/") ||
@@ -1770,7 +1770,7 @@ const server = http.createServer(async (req, res) => {
                   /(?:img|img2)\.cityheaven\.net\/img\/girls?\//i.test(path)),
                 portraitCandidateIds: (row.imageCandidatePaths || []).filter(path =>
                   /(?:img|img2)\.cityheaven\.net\/img\/girls?\//i.test(path))
-                  .map(path => path.match(/gr(?:dr|pe)0*(\d+)/i)?.[1] || null) })) }));
+                  .map(path => path.match(/gr(?:dr|pe|pb)0*(\d+)/i)?.[1] || null) })) }));
 
 
           sourceFresh = null;
