@@ -2398,12 +2398,18 @@ const server = http.createServer(async (req, res) => {
           });
         } catch { return null; }
       }).find(Boolean) || null;
-      const sourcePhotoMatches = sourceRecords.filter(record =>
-        typeof record?.imageUrl === "string" &&
-        isVerifiedImageAsset(record.imageUrl) &&
-        typeof record?.name === "string" &&
-        normalizeName(record.name) === normalizeName(item.name)
-      );
+      const sourcePhotoMatches = Object.entries(item.sources || {}).flatMap(([sourceId, record]) => {
+        if (typeof record?.imageUrl !== "string" || !isVerifiedImageAsset(record.imageUrl) ||
+            typeof record?.name !== "string") return [];
+        const exactNameMatch = normalizeName(record.name) === normalizeName(item.name);
+        const signature = identitySignature(record.context);
+        const bodyKey = bodySignature(record.context);
+        const uniqueSignatureMatch = !!(signature && signature === item.identitySignature &&
+          signatureCountsBySource[sourceId]?.get(signature) === 1);
+        const uniqueBodyMatch = !!(bodyKey && bodyKey === item.identityBodySignature &&
+          bodySignatureCountsBySource[sourceId]?.get(bodyKey) === 1);
+        return exactNameMatch || uniqueSignatureMatch || uniqueBodyMatch ? [record] : [];
+      });
       const uniqueSourcePhotoMatches = [...new Map(sourcePhotoMatches.map(record => [record.imageUrl, record])).values()];
       // Do not pick an arbitrary portrait when the same normalized name belongs
       // to multiple shop profiles; require one unique image or an exact profile URL.
