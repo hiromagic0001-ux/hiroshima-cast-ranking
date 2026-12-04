@@ -2491,7 +2491,7 @@ const server = http.createServer(async (req, res) => {
           const rosterName = normalizeName(record?.name);
           if (!rosterName || rosterName.length < 2 || !candidateNameKey.startsWith(rosterName) ||
               !record?.href || !record?.imageUrl || !isVerifiedImageAsset(record.imageUrl) ||
-              !candidateStoreKeys.has(normalizeStoreLabel(record.store))) return false;
+              ![...candidateStoreKeys].some(candidateStoreKey => { const rosterStoreKey = normalizeStoreLabel(record.store); return rosterStoreKey.length >= 3 && (candidateStoreKey === rosterStoreKey || candidateStoreKey.startsWith(rosterStoreKey)); })) return false;
           try {
             const profileId = String(record.href).match(/girlid-(\d+)/i)?.[1];
             const imagePath = new URL(record.imageUrl).pathname;
