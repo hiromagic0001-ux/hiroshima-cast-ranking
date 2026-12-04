@@ -1121,15 +1121,19 @@ const server = http.createServer(async (req, res) => {
       .replace(/^(?:新人|新着|NEW)\s*/i, "")
       .replace(/(?:\s|　)*(?:\d{1,2}歳|T\d{2,3}.*|B\d{2}.*)$/i, "")
       .replace(/[\s　・～〜ー_]/g, "").toLowerCase();
-    // A cast portrait must resolve to an actual image asset, not a shop/profile HTML URL.
-    // CityHeaven shop pages use www.cityheaven.net paths; actual photos are hosted on img.cityheaven.net.
+    // Accept only known portrait asset locations; Fuzoku's portrait CDN uses
+    // /img/shop/.../gimg/ (the "shop" segment is the owning shop, not a shop logo).
     const isVerifiedImageAsset = value => {
       try {
         const url = new URL(value);
-        return url.protocol === "https:" &&
-          url.hostname !== "www.cityheaven.net" &&
-          /\.(?:jpe?g|png|webp|gif|avif)$/i.test(url.pathname) &&
-          !/(?:logo|icon|badge|rank|movie|banner|shop)/i.test(url.pathname);
+        if (url.protocol !== "https:" || !/\.(?:jpe?g|png|webp|gif|avif)$/i.test(url.pathname)) return false;
+        const host = url.hostname.toLowerCase();
+        const path = url.pathname.toLowerCase();
+        if (host === "d33zyvzp273vlc.cloudfront.net") return /\/gimg\//.test(path);
+        if (host === "img.cityheaven.net" || host === "img2.cityheaven.net") return /\/img\/girls?\//.test(path);
+        if (host === "www.fucolle.com") return /^\/photo\/girl\/\d+\/[^/]+\.(?:jpe?g|png|webp)$/i.test(url.pathname);
+        if (host === "delicon.jp") return /^\/img\/girl\//.test(path) && !/(?:logo|icon|badge|rank|movie|banner)/i.test(path);
+        return !/(?:logo|icon|badge|rank|movie|banner|shop)/i.test(path) && host !== "www.cityheaven.net";
       } catch { return false; }
     };
     let startedSources = 0;
