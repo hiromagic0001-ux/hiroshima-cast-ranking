@@ -1500,7 +1500,46 @@ const server = http.createServer(async (req, res) => {
           }
           for (const row of deliRows) {
             records.push({ name: row.name, rank: row.rank, scorePopulation: deliRows.length,
-              href: row.href, imageUrl: extractLinkedImage(deliSection.find("a[href]").filter((_, el) => $(el).attr("href") === row.href).first(), page.url || source.url, row.name), age: null, profile: null, store: row.store,
+              href: row.href, imageUrl: (() => {
+                // Accept a result-card portrait only when its CityHeaven filename ID
+                // exactly matches the linked girl profile ID.
+                const profileId = String(row.href || "").match(/(?:girlid-|[?&]girlid=)(\\d+)/i)?.[1] || null;
+                if (profileId) {
+                  const card = deliSection.find("li.box").filter((_, el) => {
+                    try { return new URL($(el).find("a.clearfix").first().attr("href"), page.url).href === row.href; }
+                    catch { return false; }
+                  }).first();
+                  const candidates = [];
+                  card.find("img,source").each((_, el) => {
+                    const node = $(el);
+                    for (const attr of ["src", "data-src", "data-lazy-src", "data-original",
+                      "data-original-src", "srcset", "data-srcset"]) {
+                      const raw = String(node.attr(attr) || "").trim();
+                      if (!raw) continue;
+                      const values = attr.includes("srcset")
+                        ? raw.split(",").map(part => part.trim().split(/\\s+/)[0]) : [raw];
+                      for (const value of values) {
+                        try {
+                          const candidate = new URL(value, page.url);
+                          const filenameId = (candidate.pathname.split("/").pop() || "")
+                            .match(/^gr(?:dr|pe|pb)0*(\\d+)/i)?.[1] || null;
+                          if (isVerifiedImageAsset(candidate.href) &&
+                              /^(?:img|img2)\\.cityheaven\\.net$/i.test(candidate.hostname) &&
+                              /\\/img\\/girls?\\//i.test(candidate.pathname) &&
+                              filenameId === profileId) candidates.push(candidate.href);
+                        } catch {}
+                      }
+                    }
+                  });
+                  const unique = [...new Set(candidates)];
+                  if (unique.length === 1) return unique[0];
+                }
+                const anchor = deliSection.find("a.clearfix").filter((_, el) => {
+                  try { return new URL($(el).attr("href"), page.url).href === row.href; }
+                  catch { return false; }
+                }).first();
+                return extractLinkedImage(anchor, page.url || source.url, row.name);
+              })(), age: null, profile: null, store: row.store,
               metric: "CityHeaven公式・ミスヘブン2026広島予選デリヘル部門（ユーザー投票順位）",
               context: row.name + " " + row.store + " 2026年 ミスヘブン2026 広島予選 デリヘル部門 " + row.rank + "位" });
           }
