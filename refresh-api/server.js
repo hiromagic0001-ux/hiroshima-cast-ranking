@@ -2290,6 +2290,11 @@ const server = http.createServer(async (req, res) => {
         status: scoreEligible ? "複数サイト確認済み" : item.roster ? "在籍確認・評価中（評価データ不足）" : discoverySources.length ? "比較情報あり・評価データ不足" : "評価データ不足（総合順位対象外）" });
     }
     output.sort((a,b) => (b.score ?? -1) - (a.score ?? -1) || b.sourceCount - a.sourceCount || a.name.localeCompare(b.name, "ja"));
+    console.info(JSON.stringify({ event: "multi_source_ranking_eligibility_audit", candidateCount: output.length,
+      eligibleCount: output.filter(item => item.scoreEligible).length,
+      coverageBuckets: output.reduce((counts, item) => { const key = String(item.scoreCoverage ?? 0); counts[key] = (counts[key] || 0) + 1; return counts; }, {}),
+      eligibleSamples: output.filter(item => item.scoreEligible).slice(0, 20).map(item => ({ name: item.name, score: item.score, scoreCoverage: item.scoreCoverage, sourceCount: item.sourceCount, sourceScores: item.sourceScores.map(source => ({ sourceId: source.sourceId, rank: source.rank, points: source.points })) })),
+      nearEligibleSamples: output.filter(item => !item.scoreEligible && item.sourceCount >= 2).slice(0, 30).map(item => ({ name: item.name, scoreCoverage: item.scoreCoverage, sourceCount: item.sourceCount, sourceScores: item.sourceScores.map(source => ({ sourceId: source.sourceId, rank: source.rank, points: source.points })), availableSourceIds: Object.keys(item.sources || {}) })) }));
     // Enrich the first 100 ranked candidates with publicly displayed profile photos
     // and explicit store affiliations. Missing/blocked images remain null.
     const profileImageCache = globalThis.__hiroshimaCastProfileCache ||= new Map();
