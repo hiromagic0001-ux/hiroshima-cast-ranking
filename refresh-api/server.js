@@ -2210,7 +2210,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (item.profileImageUrl && item.storeName) return;
       try {
-        const response = await fetch(profileUrl, { signal: AbortSignal.timeout(6000), headers: {
+        const response = await fetch(profileUrl, { signal: AbortSignal.timeout(4000), headers: {
           "user-agent": "Mozilla/5.0 (compatible; HiroshimaCastRefresh/1.0)",
           "accept": "text/html,application/xhtml+xml"
         }});
@@ -2296,17 +2296,16 @@ const server = http.createServer(async (req, res) => {
         profileImageCache.set(profileUrl, { at: Date.now(), imageUrl: null, storeName: item.storeName || null });
       }
     };
-    // Re-audit the first 100 highest-priority cast candidates, including those
-    // still under evaluation; the composite-score threshold must not hide their photos.
-    // Batches of 20 keep the request bounded while covering the app's visible cast set.
+    // Re-audit every cast rendered by the app, including candidates still under evaluation.
+    // No score threshold or top-N cap: the UI renders the full candidate list.
     const profileTargets = output.filter(item =>
       item.profile || Object.values(item.sources || {}).some(record => record?.href)
-    ).slice(0, 100);
+    );
     multiSourceProgress.percent = 91;
     multiSourceProgress.stage = `全${profileTargets.length}件の写真・店舗情報を再確認中`;
     multiSourceProgress.updatedAt = new Date().toISOString();
-    for (let index = 0; index < profileTargets.length; index += 20) {
-      const batch = profileTargets.slice(index, index + 20);
+    for (let index = 0; index < profileTargets.length; index += 40) {
+      const batch = profileTargets.slice(index, index + 40);
       await Promise.all(batch.map(enrichProfile));
       multiSourceProgress.percent = profileTargets.length
         ? 91 + Math.round((index + batch.length) / profileTargets.length * 5) : 96;
