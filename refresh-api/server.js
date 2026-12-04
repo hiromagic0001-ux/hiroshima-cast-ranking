@@ -2505,7 +2505,7 @@ const server = http.createServer(async (req, res) => {
       // ranking display name has promotional suffixes (e.g. "いちご★プレミアム☆彡").
       // Require the profile URL ID and portrait filename ID to agree exactly.
       const profileIds = new Set(profileUrls
-        .map(value => String(value).match(/girlid-(\d+)/i)?.[1])
+        .map(value => String(value).match(/(?:girlid-|[?&]girlid=)(\d+)/i)?.[1])
         .filter(Boolean));
       const exactRosterIdMatches = [...new Map(rosterByExactProfile
         .filter(record => {
