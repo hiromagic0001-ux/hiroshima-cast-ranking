@@ -2418,7 +2418,7 @@ const server = http.createServer(async (req, res) => {
       ];
       const canonicalProfilePath = value => {
         try {
-          return new URL(value).pathname.replace(/\\/movie\\/?$/i, "").replace(/\\/+$/, "") || "/";
+          return new URL(value).pathname.replace(/\/movie\/?$/i, "").replace(/\/+$/, "") || "/";
         } catch { return null; }
       };
       const exactRosterProfileMatch = profileUrls.map(value => {
