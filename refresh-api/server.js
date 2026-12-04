@@ -1723,7 +1723,11 @@ const server = http.createServer(async (req, res) => {
                   } catch { return false; }
                 }) || null;
                 return { record, imageUrl, reason: imageUrl ? "exact_profile_id" : "no_exact_id_image",
-                  pageTitle: detail.title || null, imageCandidates: rawImages.length };
+                  pageTitle: detail.title || null, imageCandidates: rawImages.length,
+                  imageCandidatePaths: rawImages.slice(0, 10).map(value => {
+                    try { const candidate = new URL(value); return candidate.hostname + candidate.pathname; }
+                    catch { return String(value).slice(0, 180); }
+                  }) };
               } catch (error) {
                 return { record, imageUrl: null, reason: String(error?.message || error).slice(0, 120) };
               }
@@ -1745,7 +1749,10 @@ const server = http.createServer(async (req, res) => {
               imagePath: (() => { try { return new URL(row.imageUrl).pathname; } catch { return null; } })()
             })),
             failureSamples: profilePhotoRows.filter(row => !row.imageUrl).slice(0, 8)
-              .map(row => ({ name: row.record.name, reason: row.reason })) }));
+              .map(row => ({ name: row.record.name, href: row.record.href,
+                reason: row.reason, pageTitle: row.pageTitle || null,
+                imageCandidates: row.imageCandidates || 0,
+                imageCandidatePaths: row.imageCandidatePaths || [] })) }));
 
 
           sourceFresh = null;
