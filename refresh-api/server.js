@@ -2225,14 +2225,31 @@ const server = http.createServer(async (req, res) => {
       item.profileImageSource = null;
       // Use a roster thumbnail only when the source record itself names this exact cast.
       // Never borrow an arbitrary image from another source record: it may be a shop banner.
+      const rosterByExactProfile = (results.find(entry => entry.id === "fuzoku_roster")?.records || []);
+      const exactRosterProfileMatch = profileUrls.map(value => {
+        try {
+          const url = new URL(value);
+          const path = url.pathname.replace(/\\/+$/, "") || "/";
+          return rosterByExactProfile.find(record => {
+            try {
+              const candidate = new URL(record.href);
+              return candidate.hostname === url.hostname && candidate.pathname.replace(/\\/+$/, "") === path &&
+                record.imageUrl && isVerifiedImageAsset(record.imageUrl);
+            } catch { return false; }
+          });
+        } catch { return null; }
+      }).find(Boolean) || null;
       const matchedCastPhoto = sourceRecords.find(record =>
         typeof record?.imageUrl === "string" &&
         isVerifiedImageAsset(record.imageUrl) &&
         typeof record?.name === "string" &&
         normalizeName(record.name) === normalizeName(item.name)
-      ) || (() => {
+      ) || exactRosterProfileMatch || (() => {
         const matches = rosterPortraitIndex.get(normalizeName(item.name)) || [];
-        return matches.length === 1 ? matches[0] : null;
+        // If duplicate roster names point to the same portrait, the image is still
+        // unambiguous; do not discard it merely because multiple profile URLs exist.
+        const uniqueImages = [...new Map(matches.map(record => [record.imageUrl, record])).values()];
+        return uniqueImages.length === 1 ? uniqueImages[0] : null;
       })();
       if (matchedCastPhoto) {
         try {
