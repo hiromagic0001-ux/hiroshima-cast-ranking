@@ -2255,7 +2255,7 @@ const server = http.createServer(async (req, res) => {
         try {
           const photoUrl = new URL(matchedCastPhoto.imageUrl);
           if (photoUrl.protocol === "https:" && !/\.svg$/i.test(photoUrl.pathname) &&
-              !/(?:^|[/_-])(?:logo|icon|badge|rank|movie|banner|shop)(?:[/_.-]|$)/i.test(photoUrl.pathname)) {
+              !/(?:^|[/_-])(?:logo|icon|badge|rank|movie|banner)(?:[/_.-]|$)/i.test(photoUrl.pathname)) {
             item.profileImageUrl = photoUrl.href;
             item.profileImageSource = matchedCastPhoto.href || profileUrl || null;
           }
