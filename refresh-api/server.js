@@ -2512,23 +2512,33 @@ const server = http.createServer(async (req, res) => {
         page("img").each((_, element) => {
           const image = page(element);
           const alt = (image.attr("alt") || "").replace(/^Image\s*\d*:\s*/i, "").trim();
-          const srcset = image.attr("data-srcset") || image.attr("srcset") || "";
-          const src = image.attr("data-src") || image.attr("data-lazy-src") || image.attr("data-original") ||
-            image.attr("data-original-src") || (srcset ? srcset.split(",")[0].trim().split(/\\s+/)[0] : "") ||
-            image.attr("src") || "";
-          if (!src || /(?:logo|icon|badge|rank|movie|banner|shop)/i.test(image.attr("class") || "")) return;
+          // Collect lazy-load and responsive-image attributes before placeholder src.
+          const imageCandidates = [
+            image.attr("data-lazy-src"), image.attr("data-original-src"),
+            image.attr("data-src"), image.attr("data-lazy-srcset"),
+            image.attr("data-original"), image.attr("data-srcset"),
+            image.attr("srcset"), image.attr("src")
+          ].flatMap(value => {
+            if (!value) return [];
+            if (value.includes(",") || /\s+\d+(?:\.\d+)?x/.test(value)) {
+              return value.split(",").map(part => part.trim().split(/\s+/)[0]).filter(Boolean);
+            }
+            return [value.trim()];
+          });
+          if (!imageCandidates.length || /(?:logo|icon|badge|rank|movie|banner|shop)/i.test(image.attr("class") || "")) return;
           const exactAltMatch = !!(castName && alt && normalizeName(alt) === normalizeName(castName));
-          let verifiedCityHeavenPortrait = false;
-          if (isCityHeavenCastProfile) {
-            try {
-              const candidate = new URL(src, profileUrl);
-              verifiedCityHeavenPortrait = isVerifiedImageAsset(candidate.href) &&
-                ["img.cityheaven.net", "img2.cityheaven.net"].includes(candidate.hostname.toLowerCase());
-            } catch {}
+          for (const src of imageCandidates) {
+            let verifiedCityHeavenPortrait = false;
+            if (isCityHeavenCastProfile) {
+              try {
+                const candidate = new URL(src, profileUrl);
+                verifiedCityHeavenPortrait = isVerifiedImageAsset(candidate.href) &&
+                  ["img.cityheaven.net", "img2.cityheaven.net"].includes(candidate.hostname.toLowerCase());
+              } catch {}
+            }
+            // A dedicated girl-photo CDN asset on an individual profile is a portrait.
+            if (exactAltMatch || verifiedCityHeavenPortrait) matchingImages.push(src);
           }
-          // A CityHeaven girlid page is an individual cast profile. Its dedicated
-          // /img/girls/ CDN asset is a portrait even when alt text is blank or generic.
-          if (exactAltMatch || verifiedCityHeavenPortrait) matchingImages.push(src);
         });
         // On an individual CityHeaven girlid page, accept only its dedicated
         // girl-photo CDN path from social metadata; generic shop banners are rejected.
