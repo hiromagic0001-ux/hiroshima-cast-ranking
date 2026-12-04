@@ -2229,11 +2229,11 @@ const server = http.createServer(async (req, res) => {
       const exactRosterProfileMatch = profileUrls.map(value => {
         try {
           const url = new URL(value);
-          const path = url.pathname.replace(/\\/+$/, "") || "/";
+          const path = url.pathname.replace(/\/+$/, "") || "/";
           return rosterByExactProfile.find(record => {
             try {
               const candidate = new URL(record.href);
-              return candidate.hostname === url.hostname && candidate.pathname.replace(/\\/+$/, "") === path &&
+              return candidate.hostname === url.hostname && candidate.pathname.replace(/\/+$/, "") === path &&
                 record.imageUrl && isVerifiedImageAsset(record.imageUrl);
             } catch { return false; }
           });
