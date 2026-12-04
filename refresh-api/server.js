@@ -1676,6 +1676,34 @@ const server = http.createServer(async (req, res) => {
             }
           }
           const uniqueStoreRoster = [...new Map(storeRosterRecords.map(record => [record.href, record])).values()];
+          // Diagnostic only: inspect a small sample of individual CityHeaven
+          // profile pages for their canonical portrait metadata and lazy images.
+          const profilePagePhotoDebug = await Promise.all(uniqueStoreRoster.slice(0, 8).map(async record => {
+            try {
+              const detail = await fetchPage({ id: "cityheaven_cast_profile_photo_probe",
+                label: "CityHeaven個別プロフィール写真診断", url: record.href });
+              const $detail = detail.$;
+              const metaImages = ["og:image", "twitter:image", "twitter:image:src"].map(key => ({
+                key, value: $detail(`meta[property="${key}"],meta[name="${key}"]`).first().attr("content") || null
+              })).filter(item => item.value);
+              const images = [];
+              $detail("img,source").each((_, el) => {
+                const attrs = {};
+                for (const attr of ["src", "data-src", "data-lazy-src", "data-original", "data-original-src", "srcset", "data-srcset"]) {
+                  const value = String($detail(el).attr(attr) || "").trim();
+                  if (value) attrs[attr] = value.slice(0, 240);
+                }
+                if (Object.keys(attrs).length && images.length < 12) images.push({ tag: el.tagName, attrs });
+              });
+              return { name: record.name, href: record.href, pageUrl: detail.url || null,
+                title: detail.title || null, metaImages, images };
+            } catch (error) {
+              return { name: record.name, href: record.href, error: String(error?.message || error).slice(0, 160) };
+            }
+          }));
+          console.info(JSON.stringify({ event: "cityheaven_profile_page_photo_probe", count: profilePagePhotoDebug.length,
+            samples: profilePagePhotoDebug }));
+
           sourceFresh = null;
           sourceCityHeavenLinkAudit = { ...cityheavenLinkAudit,
             storeRosterAudit, storeRosterRecordCount: uniqueStoreRoster.length };
