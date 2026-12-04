@@ -387,17 +387,17 @@ const server = http.createServer(async (req, res) => {
         if (!match) return null;
         return { postNo: post.postNo, date: match[1] + "-" + String(match[2]).padStart(2,"0") + "-" + String(match[3]).padStart(2,"0") };
       }).filter(Boolean);
-      const recent365Count = datedPublicPosts.filter(post => post.date >= recent365Cutoff).length;
       const cutoff30Jst = new Date(nowJst.getTime() - 30 * 24 * 60 * 60 * 1000);
       const recent30Cutoff = cutoff30Jst.toISOString().slice(0, 10);
-      const recent30Count = datedPublicPosts.filter(post => post.date >= recent30Cutoff).length;
       const foldKana = value => String(value || "").normalize("NFKC").replace(/[ァ-ヶ]/g, character => String.fromCharCode(character.charCodeAt(0) - 0x60));
-      // Do not use anonymous-board posts that allege or imply private sexual conduct
-      // as popularity evidence. The post text is neither returned nor displayed.
+      // Exclude posts that allege or hint at private sexual conduct from popularity metrics.
       const isSensitiveSexualClaimPost = post => {
         const body = String(extractedPosts.get(post.postNo)?.fullText || extractedPosts.get(post.postNo)?.excerpt || "").normalize("NFKC");
-        return /本番|生中|中出し|ゴムなし|ゴム無し|挿入|スペサ|スペシャルサービス|裏オプション|裏メニュー|NN|NS/i.test(body);
+        return /本番|生中|中出し|ゴムなし|ゴム無し|挿入|スペサ|スペシャルサービス|裏オプション|裏メニュー|(?:NN|NS)(?:対応|可|可能|あり|有り|店外|直|確定|疑惑|の噂)|(?:対応|可|可能|あり|有り|店外|直|確定|疑惑|の噂)(?:NN|NS)/i.test(body);
       };
+      const safeDatedPublicPosts = datedPublicPosts.filter(post => !isSensitiveSexualClaimPost(post));
+      const recent365Count = safeDatedPublicPosts.filter(post => post.date >= recent365Cutoff).length;
+      const recent30Count = safeDatedPublicPosts.filter(post => post.date >= recent30Cutoff).length;
       const countMentionsSince = cutoff => Object.fromEntries(mentionNames.map(name => {
         const foldedName = foldKana(name);
         const hits = datedPublicPosts.filter(post => {
@@ -456,15 +456,14 @@ const server = http.createServer(async (req, res) => {
       const structuralSamples = $('[id*="res"],[class*="res"],[id*="post"],[class*="post"]').slice(0, 18).map((_, el) => ({
         tag: el.tagName || '',
         id: ($(el).attr('id') || '').slice(0, 100),
-        className: ($(el).attr('class') || '').toString().slice(0, 140),
-        text: $(el).text().replace(/\s+/g, ' ').trim().slice(0, 180)
+        className: ($(el).attr('class') || '').toString().slice(0, 140)
       })).get();
       const raw471 = html.indexOf("#471");
-      const raw471Context = raw471 >= 0 ? html.slice(Math.max(0, raw471 - 500), Math.min(html.length, raw471 + 1200)).replace(/\s+/g, " ").slice(0, 1700) : null;
+      const raw471Context = null;
       const rawBodyMarkers = (html.match(/res_body/g) || []).length;
       const rawPostMarkers = (html.match(/res_rotundate/g) || []).length;
       const rawTargetText = html.includes("本当に一理あると思うこれに尽きる");
-      console.log(JSON.stringify({ event: "bakusai_fetch_diagnostic", httpStatus: 200, htmlBytes: Buffer.byteLength(html), title, bodyTextLength: bodyText.length, postNumberAnchors, extractedPosts: posts.length, latestPageFetch, raw471Found: raw471 >= 0, raw471Context, rawBodyMarkers, rawPostMarkers, rawTargetText, paginationLinks, structuralSamples }));
+      console.log(JSON.stringify({ event: "bakusai_fetch_diagnostic", httpStatus: 200, htmlBytes: Buffer.byteLength(html), title, bodyTextLength: bodyText.length, postNumberAnchors, extractedPosts: posts.length, latestPageFetch, raw471Found: raw471 >= 0, rawBodyMarkers, rawPostMarkers, paginationLinks, structuralSamples }));
       return send(res, 200, {
         ok: true, title, replyCount, threshold: 999, reached: replyCount !== null && replyCount >= 999,
         diagnostics: { htmlBytes: Buffer.byteLength(html), bodyTextLength: bodyText.length, postNumberAnchors, extractedPosts: posts.length, parsedPublicPosts: extractedPosts.size, recent365Count, recent365Complete, recent365Cutoff, recent30Count, recent30Complete, recent30Cutoff, oldestParsedPostDate, latestPageFetch, pageFetches, pageCount, paginationLinks, structuralSamples },
