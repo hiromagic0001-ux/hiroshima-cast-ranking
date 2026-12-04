@@ -2175,14 +2175,21 @@ const server = http.createServer(async (req, res) => {
       const profileUrl = profileUrls[0] || null;
       item.profileImageUrl = null;
       item.profileImageSource = null;
-      const listingPhoto = sourceRecords.find(record => typeof record?.imageUrl === "string" && record.imageUrl.startsWith("https://"))?.imageUrl;
-      if (listingPhoto) {
+      // Use a roster thumbnail only when the source record itself names this exact cast.
+      // Never borrow an arbitrary image from another source record: it may be a shop banner.
+      const matchedCastPhoto = sourceRecords.find(record =>
+        typeof record?.imageUrl === "string" &&
+        /^https:\/\//.test(record.imageUrl) &&
+        typeof record?.name === "string" &&
+        normalizeName(record.name) === normalizeName(item.name)
+      );
+      if (matchedCastPhoto) {
         try {
-          const photoUrl = new URL(listingPhoto);
+          const photoUrl = new URL(matchedCastPhoto.imageUrl);
           if (photoUrl.protocol === "https:" && !/\.svg$/i.test(photoUrl.pathname) &&
-              !/(?:^|[/_-])(?:logo|icon|badge|rank|movie)(?:[/_.-]|$)/i.test(photoUrl.pathname)) {
+              !/(?:^|[/_-])(?:logo|icon|badge|rank|movie|banner|shop)(?:[/_.-]|$)/i.test(photoUrl.pathname)) {
             item.profileImageUrl = photoUrl.href;
-            item.profileImageSource = sourceRecords.find(record => record.imageUrl === listingPhoto)?.href || profileUrl || null;
+            item.profileImageSource = matchedCastPhoto.href || profileUrl || null;
           }
         } catch {}
       }
