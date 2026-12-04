@@ -2295,16 +2295,28 @@ const server = http.createServer(async (req, res) => {
       .replace(/^【[^】]*(?:デリヘル|メンズエステ|エステ|ソープ|ヘルス)[^】]*】\s*/, "").trim();
     const isGenericStoreLabel = value => { const normalized = cleanStoreLabel(value).normalize("NFKC").replace(/[\s　!！。、・]/g, "").toLowerCase(); return /^(?:中区デリヘル|広島デリヘル|デリヘル|メンズエステ|ソープランド|広島で評判のお店はココです)$/.test(normalized); };
     // Keep discovery-only roster portraits available after ranking-source merging.
-    // Match by normalized exact cast name and accept only unique roster identities.
+    // Match exact display names, plus an explicitly supplied kana reading in parentheses
+    // (e.g. 乙葉(おとは) -> オトハ). Never infer a reading from kanji alone.
+    const rosterPhotoNameKeys = value => {
+      const raw = String(value || "").normalize("NFKC");
+      const keys = [normalizeName(raw)];
+      const reading = raw.match(/[（(]([ぁ-ゖァ-ヺー]+)[）)]/);
+      if (reading) {
+        const kana = reading[1].replace(/[ぁ-ゖ]/g, character =>
+          String.fromCharCode(character.charCodeAt(0) + 0x60));
+        keys.push(normalizeName(kana));
+      }
+      return [...new Set(keys.filter(key => key && key.length >= 2))];
+    };
     const rosterPortraitIndex = new Map();
     for (const source of results.filter(entry => entry.id === "fuzoku_roster")) {
       for (const record of source.records || []) {
         if (!record?.imageUrl || !record?.name || !isVerifiedImageAsset(record.imageUrl)) continue;
-        const key = normalizeName(record.name);
-        if (!key) continue;
-        const list = rosterPortraitIndex.get(key) || [];
-        list.push(record);
-        rosterPortraitIndex.set(key, list);
+        for (const key of rosterPhotoNameKeys(record.name)) {
+          const list = rosterPortraitIndex.get(key) || [];
+          list.push(record);
+          rosterPortraitIndex.set(key, list);
+        }
       }
     }
     const cityHeavenRosterPhotoAudit = (sourceById.cityheaven_shop_rosters?.records || [])
@@ -2321,10 +2333,11 @@ const server = http.createServer(async (req, res) => {
     }));
     const rosterPhotoAudit = (results.find(entry => entry.id === "fuzoku_roster")?.records || []);
     const verifiedRosterPhotos = rosterPhotoAudit.filter(record => record?.imageUrl && isVerifiedImageAsset(record.imageUrl));
-    const rosterCandidateMatches = output.filter(item => {
-      const matches = rosterPortraitIndex.get(normalizeName(item.name)) || [];
-      return matches.length === 1;
-    });
+    const getUniqueRosterPhotoMatches = item => [...new Map(
+      rosterPhotoNameKeys(item.name).flatMap(key => rosterPortraitIndex.get(key) || [])
+        .map(record => [record.imageUrl, record])
+    ).values()];
+    const rosterCandidateMatches = output.filter(item => getUniqueRosterPhotoMatches(item).length === 1);
     console.info(JSON.stringify({ event: "fuzoku_roster_photo_match_audit",
       rosterRecordCount: rosterPhotoAudit.length,
       rosterRecordsWithImageUrl: rosterPhotoAudit.filter(record => record?.imageUrl).length,
@@ -2336,7 +2349,7 @@ const server = http.createServer(async (req, res) => {
         imagePath: (() => { try { return new URL(record.imageUrl).pathname; } catch { return null; } })()
       })),
       sampleCandidateMatches: rosterCandidateMatches.slice(0, 20).map(item => ({
-        candidate: item.name, rosterName: (rosterPortraitIndex.get(normalizeName(item.name)) || [])[0]?.name
+        candidate: item.name, rosterName: getUniqueRosterPhotoMatches(item)[0]?.name
       }))
     }));
     const enrichProfile = async item => {
@@ -2418,10 +2431,10 @@ const server = http.createServer(async (req, res) => {
       // to multiple shop profiles; require one unique image or an exact profile URL.
       const matchedCastPhoto = (uniqueSourcePhotoMatches.length === 1 ? uniqueSourcePhotoMatches[0] : null)
         || exactRosterProfileMatch || (() => {
-        const matches = rosterPortraitIndex.get(normalizeName(item.name)) || [];
+        const matches = getUniqueRosterPhotoMatches(item);
         // If duplicate roster names point to the same portrait, the image is still
         // unambiguous; do not discard it merely because multiple profile URLs exist.
-        const uniqueImages = [...new Map(matches.map(record => [record.imageUrl, record])).values()];
+        const uniqueImages = matches;
         return uniqueImages.length === 1 ? uniqueImages[0] : null;
       })();
       if (matchedCastPhoto) {
