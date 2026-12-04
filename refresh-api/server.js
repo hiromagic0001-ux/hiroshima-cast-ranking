@@ -2232,8 +2232,9 @@ const server = http.createServer(async (req, res) => {
           const src = image.attr("data-src") || image.attr("data-original") || image.attr("src") || "";
           if (castName && alt && normalizeName(alt).includes(normalizeName(castName)) && src) matchingImages.push(src);
         });
-        const titleMatchesCast = castName && normalizeName(ogTitle).includes(normalizeName(castName));
-        const rawImage = matchingImages[0] || (titleMatchesCast ? metaImage : null) || null;
+        // og:image/twitter:image are often shop banners even when the page title contains a cast name.
+        // Accept only an actual img element whose alt text identifies this cast; never use social-preview metadata.
+        const rawImage = matchingImages[0] || null;
         let imageUrl = null;
         if (rawImage) {
           try {
