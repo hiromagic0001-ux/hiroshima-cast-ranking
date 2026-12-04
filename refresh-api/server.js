@@ -1634,20 +1634,43 @@ const server = http.createServer(async (req, res) => {
                       }
                     }
                   });
+                  const imageDebug = [];
+                  imageSearchNode.find("img,source").each((_, debugEl) => {
+                    const debugAttrs = {};
+                    for (const attr of ["data-src", "data-lazy-src", "data-original", "data-original-src", "data-image", "src", "data-srcset", "srcset", "style"]) {
+                      const value = String($shop(debugEl).attr(attr) || "").trim();
+                      if (value) debugAttrs[attr] = value.slice(0, 260);
+                    }
+                    if (Object.keys(debugAttrs).length && imageDebug.length < 8)
+                      imageDebug.push({ tag: debugEl.tagName, attrs: debugAttrs });
+                  });
+                  if (found.filter(x => x.__photoDebug).length < 8) {
+                    const nodeInfo = node => node && node.length ? {
+                      tag: node.get(0)?.tagName || null,
+                      className: String(node.attr("class") || "").slice(0, 180),
+                      imageCount: node.find("img,source").length
+                    } : null;
+                    found.push({ __photoDebug: true, name, context: context.slice(0, 180),
+                      profileNode: nodeInfo(profileCardNode), imageNode: nodeInfo(imageSearchNode), imageDebug });
+                  }
                   const imageUrl = [...new Set(imageCandidates)][0] || null;
                   found.push({ name, store: shop.name, href: profileUrl.href, imageUrl,
                     rank: null, metric: "CityHeaven店舗公式プロフィール（在籍・所属確認専用／人気順位には不使用）",
                     context: context.slice(0, 500) });
                 });
-                return { shop: shop.name, ok: true, title: shopPage.title, count: found.length,
-                  profileLinks: found.slice(0, 4).map(x => ({ name: x.name, href: x.href })), records: found };
+                const photoDebug = found.filter(x => x.__photoDebug).slice(0, 8);
+                const records = found.filter(x => !x.__photoDebug);
+                return { shop: shop.name, ok: true, title: shopPage.title, count: records.length,
+                  profileLinks: records.slice(0, 4).map(x => ({ name: x.name, href: x.href })),
+                  photoDebug, records };
               } catch (error) {
                 return { shop: shop.name, ok: false, error: String(error?.message || error).slice(0, 160), count: 0, records: [] };
               }
             }));
             for (const result of batches) {
               storeRosterAudit.push({ shop: result.shop, ok: result.ok, title: result.title || null,
-                count: result.count, error: result.error || null, profileLinks: result.profileLinks || [] });
+                count: result.count, error: result.error || null, profileLinks: result.profileLinks || [],
+                photoDebug: result.photoDebug || [] });
               storeRosterRecords.push(...result.records);
             }
           }
