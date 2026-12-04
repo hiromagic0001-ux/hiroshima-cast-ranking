@@ -1710,14 +1710,15 @@ const server = http.createServer(async (req, res) => {
                 for (const key of ["og:image", "twitter:image", "twitter:image:src"]) {
                   addRaw($detail(`meta[property="${key}"],meta[name="${key}"]`).first().attr("content"));
                 }
-                const exactIdPattern = new RegExp(
-                  `/img/girls?/[^?#]*\\\\/gr(?:dr|pe)0*${girlId}(?:[_\\\\.-][^/?#]*)?\\\\.(?:jpe?g|png|webp|avif)(?:$|[?#])`, "i");
                 const imageUrl = [...new Set(rawImages)].find(value => {
                   try {
                     const url = new URL(value);
+                    const filename = url.pathname.split("/").pop() || "";
+                    const filenameId = filename.match(/^gr(?:dr|pe)0*(\\d+)/i)?.[1] || null;
                     return isVerifiedImageAsset(url.href) &&
                       /^(?:img|img2)\\.cityheaven\\.net$/i.test(url.hostname) &&
-                      exactIdPattern.test(url.pathname);
+                      /\\/img\\/girls?\\//i.test(url.pathname) &&
+                      filenameId === girlId;
                   } catch { return false; }
                 }) || null;
                 return { record, imageUrl, reason: imageUrl ? "exact_profile_id" : "no_exact_id_image",
