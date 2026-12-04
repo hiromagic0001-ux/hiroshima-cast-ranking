@@ -1752,7 +1752,12 @@ const server = http.createServer(async (req, res) => {
               .map(row => ({ name: row.record.name, href: row.record.href,
                 reason: row.reason, pageTitle: row.pageTitle || null,
                 imageCandidates: row.imageCandidates || 0,
-                imageCandidatePaths: row.imageCandidatePaths || [] })) }));
+                imageCandidatePaths: row.imageCandidatePaths || [],
+                portraitCandidatePaths: (row.imageCandidatePaths || []).filter(path =>
+                  /(?:img|img2)\\.cityheaven\\.net\\/img\\/girls?\\//i.test(path)),
+                portraitCandidateIds: (row.imageCandidatePaths || []).filter(path =>
+                  /(?:img|img2)\\.cityheaven\\.net\\/img\\/girls?\\//i.test(path))
+                  .map(path => path.match(/gr(?:dr|pe)0*(\\d+)/i)?.[1] || null) })) }));
 
 
           sourceFresh = null;
