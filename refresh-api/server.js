@@ -1684,7 +1684,7 @@ const server = http.createServer(async (req, res) => {
           for (let offset = 0; offset < uniqueStoreRoster.length; offset += 6) {
             const batch = uniqueStoreRoster.slice(offset, offset + 6);
             const rows = await Promise.all(batch.map(async record => {
-              const idMatch = String(record.href || "").match(/girlid-(\\d+)/i);
+              const idMatch = String(record.href || "").match(/girlid-(\d+)/i);
               if (!idMatch) return { record, imageUrl: null, reason: "profile_id_missing" };
               const girlId = idMatch[1];
               try {
@@ -1714,9 +1714,9 @@ const server = http.createServer(async (req, res) => {
                   try {
                     const url = new URL(value);
                     const filename = url.pathname.split("/").pop() || "";
-                    const filenameId = filename.match(/^gr(?:dr|pe)0*(\\d+)/i)?.[1] || null;
+                    const filenameId = filename.match(/^gr(?:dr|pe)0*(\d+)/i)?.[1] || null;
                     return isVerifiedImageAsset(url.href) &&
-                      /^(?:img|img2)\\.cityheaven\\.net$/i.test(url.hostname) &&
+                      /^(?:img|img2)\.cityheaven\.net$/i.test(url.hostname) &&
                       (url.pathname.toLowerCase().includes("/img/girls/") ||
                        url.pathname.toLowerCase().includes("/img/girl/")) &&
                       filenameId === girlId;
