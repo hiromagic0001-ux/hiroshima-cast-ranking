@@ -1206,8 +1206,12 @@ const server = http.createServer(async (req, res) => {
         if (found) return;
         const image = anchor.find("img").eq(_);
         const alt = (image.attr("alt") || "").replace(/^Image\s*\d*:\s*/i, "").trim();
-        const raw = image.attr("data-src") || image.attr("data-original") || image.attr("src") || "";
-        if (!raw || /\.svg(?:$|[?#])|(?:^|[/_-])(?:logo|icon|badge|rank|movie)(?:[/_.-]|$)/i.test(raw)) return;
+        const srcset = image.attr("data-lazy-srcset") || image.attr("data-srcset") || image.attr("srcset") || "";
+        const srcsetUrl = srcset ? srcset.split(",")[0].trim().split(/\\s+/)[0] : "";
+        const raw = image.attr("data-src") || image.attr("data-lazy-src") ||
+          image.attr("data-original") || image.attr("data-original-src") || srcsetUrl ||
+          image.attr("src") || "";
+        if (!raw || /\\.svg(?:$|[?#])|(?:^|[/_-])(?:logo|icon|badge|rank|movie)(?:[/_.-]|$)/i.test(raw)) return;
         if (alt && castName && !normalizeName(alt).includes(normalizeName(castName)) && !normalizeName(castName).includes(normalizeName(alt))) return;
         try {
           const url = new URL(raw, baseUrl);
