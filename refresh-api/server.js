@@ -2365,7 +2365,7 @@ const server = http.createServer(async (req, res) => {
             const candidate = new URL(metaImage, profileUrl);
             if (isVerifiedImageAsset(candidate.href) &&
                 ["img.cityheaven.net", "img2.cityheaven.net"].includes(candidate.hostname.toLowerCase()) &&
-                /\\/img\\/girls?\\//i.test(candidate.pathname)) matchingImages.push(candidate.href);
+                (candidate.pathname.includes("/img/girls/") || candidate.pathname.includes("/img/girl/"))) matchingImages.push(candidate.href);
           } catch {}
         }
         const rawImage = matchingImages[0] || null;
