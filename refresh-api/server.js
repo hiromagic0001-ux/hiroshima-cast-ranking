@@ -2296,12 +2296,12 @@ const server = http.createServer(async (req, res) => {
         profileImageCache.set(profileUrl, { at: Date.now(), imageUrl: null, storeName: item.storeName || null });
       }
     };
-    // Audit every ranked cast with a usable profile/source URL, not only the first page.
-    // Enrichment runs in batches of 20 so the request remains bounded while covering the full ranking.
+    // Re-audit the first 100 highest-priority cast candidates, including those
+    // still under evaluation; the composite-score threshold must not hide their photos.
+    // Batches of 20 keep the request bounded while covering the app's visible cast set.
     const profileTargets = output.filter(item =>
-      (item.score !== null && item.score !== undefined) &&
-      (item.profile || Object.values(item.sources || {}).some(record => record?.href))
-    );
+      item.profile || Object.values(item.sources || {}).some(record => record?.href)
+    ).slice(0, 100);
     multiSourceProgress.percent = 91;
     multiSourceProgress.stage = `全${profileTargets.length}件の写真・店舗情報を再確認中`;
     multiSourceProgress.updatedAt = new Date().toISOString();
