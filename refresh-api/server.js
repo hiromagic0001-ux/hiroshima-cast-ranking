@@ -2302,9 +2302,9 @@ const server = http.createServer(async (req, res) => {
           if (!readerResponse.ok) throw new Error("profile_reader_http_" + readerResponse.status);
           const markdown = await readerResponse.text();
           if (markdown.length < 500 || markdown.length > 4000000) throw new Error("profile_reader_size_invalid");
-          html = markdown.split(/\\r?\\n/).map(line => "<p>" + line
-            .replace(/!\\[([^\\]]*)\\]\\((https?:\\/\\/[^)\\s]+)(?:\\s+[^)]*)?\\)/g, '<img alt="$1" src="$2">')
-            .replace(/\\[([^\\]]+)\\]\\((https?:\\/\\/[^)\\s]+)(?:\\s+[^)]*)?\\)/g, '<a href="$2">$1</a>') + "</p>").join("\\n");
+          html = markdown.split(/\r?\n/).map(line => "<p>" + line
+            .replace(/!\[([^\]]*)\]\((https?:\/\/[^)\s]+)(?:\s+[^)]*)?\)/g, '<img alt="$1" src="$2">')
+            .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)(?:\s+[^)]*)?\)/g, '<a href="$2">$1</a>') + "</p>").join("\n");
         }
         if (!html || html.length < 500 || html.length > 4000000) throw new Error("profile_html_size_invalid");
         const page = cheerio.load(html);
