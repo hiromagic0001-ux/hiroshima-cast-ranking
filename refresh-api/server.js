@@ -2409,9 +2409,35 @@ const server = http.createServer(async (req, res) => {
           return shop?.name || null;
         } catch { return null; }
       };
+      // Use CityHeaven's official shop-roster profiles as an additional exact identity
+      // source. Prefer unique physical-profile/signature matches; never guess from a
+      // duplicated display name.
+      const cityHeavenRoster = sourceById.cityheaven_shop_rosters?.records || [];
+      const candidateNameKey = normalizeName(item.name);
+      const candidateSignature = item.identitySignature || null;
+      const candidateBodySignature = item.identityBodySignature || null;
+      const signatureMatches = candidateSignature
+        ? cityHeavenRoster.filter(record => identitySignature(record.context) === candidateSignature)
+        : [];
+      const bodySignatureMatches = !signatureMatches.length && candidateBodySignature
+        ? cityHeavenRoster.filter(record => bodySignature(record.context) === candidateBodySignature)
+        : [];
+      const exactNameMatches = [...new Map(cityHeavenRoster
+        .filter(record => normalizeName(record.name) === candidateNameKey)
+        .map(record => [record.href || (record.name + "|" + record.store), record])).values()];
+      const cityHeavenRosterMatches = signatureMatches.length === 1 ? signatureMatches
+        : bodySignatureMatches.length === 1 ? bodySignatureMatches
+        : !signatureMatches.length && !bodySignatureMatches.length && exactNameMatches.length === 1 ? exactNameMatches
+        : [];
+      const cityHeavenRosterStores = [...new Set(cityHeavenRosterMatches
+        .map(record => cleanStoreLabel(record.store)).filter(value => value && !isGenericStoreLabel(value)))];
+      const cityHeavenRosterImages = [...new Set(cityHeavenRosterMatches
+        .filter(record => record.imageUrl && isVerifiedImageAsset(record.imageUrl))
+        .map(record => record.imageUrl))];
       const storeNames = [...new Set([
         ...sourceRecords.map(record => cleanStoreLabel(record?.store || record?.storeName || record?.shopName || contextStore(record))),
-        ...profileUrls.map(cityHeavenStoreFromUrl)
+        ...profileUrls.map(cityHeavenStoreFromUrl),
+        ...(cityHeavenRosterStores.length === 1 ? cityHeavenRosterStores : [])
       ].map(value => value ? cleanStoreLabel(value) : null).filter(value => value && !isGenericStoreLabel(value)))];
       const normalizedStores = [...new Set(storeNames.map(normalizeStoreLabel))];
       const pathStore = profileUrls.map(cityHeavenStoreFromUrl).find(Boolean) || null;
@@ -2485,13 +2511,14 @@ const server = http.createServer(async (req, res) => {
         const uniqueImages = matches;
         return uniqueImages.length === 1 ? uniqueImages[0] : null;
       })();
-      if (matchedCastPhoto) {
+      const cityHeavenRosterImage = cityHeavenRosterImages.length === 1 ? cityHeavenRosterImages[0] : null;
+      if (matchedCastPhoto || cityHeavenRosterImage) {
         try {
-          const photoUrl = new URL(matchedCastPhoto.imageUrl);
+          const photoUrl = new URL(matchedCastPhoto?.imageUrl || cityHeavenRosterImage);
           if (photoUrl.protocol === "https:" && !/\.svg$/i.test(photoUrl.pathname) &&
               !/(?:^|[/_-])(?:logo|icon|badge|rank|movie|banner)(?:[/_.-]|$)/i.test(photoUrl.pathname)) {
             item.profileImageUrl = photoUrl.href;
-            item.profileImageSource = matchedCastPhoto.href || preferredProfileUrl || null;
+            item.profileImageSource = matchedCastPhoto?.href || cityHeavenRosterMatches[0]?.href || preferredProfileUrl || null;
           }
         } catch {}
       }
