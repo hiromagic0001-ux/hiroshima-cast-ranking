@@ -2233,7 +2233,7 @@ const server = http.createServer(async (req, res) => {
         } catch { return 9; }
       };
       profileUrls.sort((a, b) => profileHostPriority(a) - profileHostPriority(b));
-      const profileUrl = profileUrls[0] || null;
+      const preferredProfileUrl = profileUrls[0] || null;
       item.profileImageUrl = null;
       item.profileImageSource = null;
       // Use a roster thumbnail only when the source record itself names this exact cast.
@@ -2275,16 +2275,20 @@ const server = http.createServer(async (req, res) => {
           if (photoUrl.protocol === "https:" && !/\.svg$/i.test(photoUrl.pathname) &&
               !/(?:^|[/_-])(?:logo|icon|badge|rank|movie|banner)(?:[/_.-]|$)/i.test(photoUrl.pathname)) {
             item.profileImageUrl = photoUrl.href;
-            item.profileImageSource = matchedCastPhoto.href || profileUrl || null;
+            item.profileImageSource = matchedCastPhoto.href || preferredProfileUrl || null;
           }
         } catch {}
       }
-      if (!profileUrl) return;
-      let parsed;
-      try { parsed = new URL(profileUrl); } catch { return; }
-      if (!["http:", "https:"].includes(parsed.protocol)) return;
+      if (item.profileImageUrl && item.storeName) return;
       const allowedHosts = ["cityheaven.net", "fuzoku.jp", "nsnn.jp", "delicon.jp", "estama.jp", "fucolle.com", "cvnk.jp", "bestcastdata.jp"];
-      if (!allowedHosts.some(host => parsed.hostname === host || parsed.hostname.endsWith("." + host))) return;
+      // A cast can have several independent public profile links. If the preferred
+      // page has no portrait, try up to three other source pages instead of stopping
+      // at the first URL. Keep the portrait checks strict on every page.
+      for (const profileUrl of profileUrls.slice(0, 4)) {
+      let parsed;
+      try { parsed = new URL(profileUrl); } catch { continue; }
+      if (!["http:", "https:"].includes(parsed.protocol)) continue;
+      if (!allowedHosts.some(host => parsed.hostname === host || parsed.hostname.endsWith("." + host))) continue;
       const cached = profileImageCache.get(profileUrl);
       if (cached && Date.now() - cached.at < 60 * 60 * 1000) {
         // Never reuse image URLs from an older cache generation: previous versions
@@ -2414,6 +2418,8 @@ const server = http.createServer(async (req, res) => {
         item.profilePageTitle = pageTitle;
       } catch {
         profileImageCache.set(profileUrl, { at: Date.now(), imageUrl: null, storeName: item.storeName || null });
+      }
+      if (item.profileImageUrl) break;
       }
     };
     // Re-audit every cast rendered by the app, including candidates still under evaluation.
