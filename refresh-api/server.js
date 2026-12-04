@@ -2470,7 +2470,7 @@ const server = http.createServer(async (req, res) => {
         // Some public cast-profile pages block server-side clients but are readable
         // through Jina Reader. Convert its Markdown image/link syntax for the same
         // strict portrait-CDN and cast-identity checks below.
-        if (!html && ["cityheaven.net", "nsnn.jp"].some(host =>
+        if (!html && ["cityheaven.net", "nsnn.jp", "fuzoku.jp"].some(host =>
           parsed.hostname === host || parsed.hostname.endsWith("." + host))) {
           const readerResponse = await fetch("https://r.jina.ai/" + profileUrl, { signal: AbortSignal.timeout(9000), headers: {
             "user-agent": "Mozilla/5.0 (compatible; HiroshimaCastRefresh/1.0)",
