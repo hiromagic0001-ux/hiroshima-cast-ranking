@@ -2144,6 +2144,19 @@ const server = http.createServer(async (req, res) => {
     const cleanStoreLabel = value => String(value || "").normalize("NFKC")
       .replace(/^【[^】]*(?:デリヘル|メンズエステ|エステ|ソープ|ヘルス)[^】]*】\s*/, "").trim();
     const isGenericStoreLabel = value => { const normalized = cleanStoreLabel(value).normalize("NFKC").replace(/[\s　!！。、・]/g, "").toLowerCase(); return /^(?:中区デリヘル|広島デリヘル|デリヘル|メンズエステ|ソープランド|広島で評判のお店はココです)$/.test(normalized); };
+    // Keep discovery-only roster portraits available after ranking-source merging.
+    // Match by normalized exact cast name and accept only unique roster identities.
+    const rosterPortraitIndex = new Map();
+    for (const source of results.filter(entry => entry.id === "fuzoku_roster")) {
+      for (const record of source.records || []) {
+        if (!record?.imageUrl || !record?.name || !isVerifiedImageAsset(record.imageUrl)) continue;
+        const key = normalizeName(record.name);
+        if (!key) continue;
+        const list = rosterPortraitIndex.get(key) || [];
+        list.push(record);
+        rosterPortraitIndex.set(key, list);
+      }
+    }
     const enrichProfile = async item => {
       const sourceRecords = Object.values(item.sources || {});
       const contextStore = record => {
@@ -2197,7 +2210,10 @@ const server = http.createServer(async (req, res) => {
         isVerifiedImageAsset(record.imageUrl) &&
         typeof record?.name === "string" &&
         normalizeName(record.name) === normalizeName(item.name)
-      );
+      ) || (() => {
+        const matches = rosterPortraitIndex.get(normalizeName(item.name)) || [];
+        return matches.length === 1 ? matches[0] : null;
+      })();
       if (matchedCastPhoto) {
         try {
           const photoUrl = new URL(matchedCastPhoto.imageUrl);
