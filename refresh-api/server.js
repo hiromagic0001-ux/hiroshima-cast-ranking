@@ -1754,10 +1754,10 @@ const server = http.createServer(async (req, res) => {
                 imageCandidates: row.imageCandidates || 0,
                 imageCandidatePaths: row.imageCandidatePaths || [],
                 portraitCandidatePaths: (row.imageCandidatePaths || []).filter(path =>
-                  /(?:img|img2)\\.cityheaven\\.net\\/img\\/girls?\\//i.test(path)),
+                  /(?:img|img2)\.cityheaven\.net\/img\/girls?\//i.test(path)),
                 portraitCandidateIds: (row.imageCandidatePaths || []).filter(path =>
-                  /(?:img|img2)\\.cityheaven\\.net\\/img\\/girls?\\//i.test(path))
-                  .map(path => path.match(/gr(?:dr|pe)0*(\\d+)/i)?.[1] || null) })) }));
+                  /(?:img|img2)\.cityheaven\.net\/img\/girls?\//i.test(path))
+                  .map(path => path.match(/gr(?:dr|pe)0*(\d+)/i)?.[1] || null) })) }));
 
 
           sourceFresh = null;
