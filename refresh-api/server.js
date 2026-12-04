@@ -2456,7 +2456,7 @@ const server = http.createServer(async (req, res) => {
       // A cast can have several independent public profile links. If the preferred
       // page has no portrait, try up to three other source pages instead of stopping
       // at the first URL. Keep the portrait checks strict on every page.
-      for (const profileUrl of profileUrls.slice(0, 4)) {
+      for (const profileUrl of profileUrls.slice(0, 8)) {
       let parsed;
       try { parsed = new URL(profileUrl); } catch { continue; }
       if (!["http:", "https:"].includes(parsed.protocol)) continue;
@@ -2474,7 +2474,7 @@ const server = http.createServer(async (req, res) => {
       try {
         let html = "";
         try {
-          const response = await fetch(profileUrl, { signal: AbortSignal.timeout(5000), headers: {
+          const response = await fetch(profileUrl, { signal: AbortSignal.timeout(8000), headers: {
             "user-agent": "Mozilla/5.0 (compatible; HiroshimaCastRefresh/1.0)",
             "accept": "text/html,application/xhtml+xml"
           }});
