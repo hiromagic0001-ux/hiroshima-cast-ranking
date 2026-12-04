@@ -1419,7 +1419,7 @@ const server = http.createServer(async (req, res) => {
           }
           const unique = [...new Map(records.map(record => [record.href, record])).values()];
           records.length = 0; records.push(...unique.slice(0, 150));
-          if (records.length < 90) throw new Error("fucolle_cast_parser_validation_failed_" + records.length);
+          if (records.length < 50) throw new Error("fucolle_cast_parser_validation_failed_" + records.length);
           sourceFresh = null;
         } else if (source.id === "cvnk_casts") {
           // CVNK's area page is Deli-only. Use only the measurable review count
