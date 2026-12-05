@@ -2832,7 +2832,7 @@ const server = http.createServer(async (req, res) => {
           item.profileImageUrl = result.imageUrl;
           item.profileImageSource = profileUrl;
         }
-        if (!item.storeName && result.storeName) {
+        if (!item.storeName && result.storeName && item.storeVerification !== "conflicting_sources") {
           item.storeName = result.storeName;
           item.storeVerification = storeFromProfile ? "profile_store_link" : "profile_title_candidate";
         }
