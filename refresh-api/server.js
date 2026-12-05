@@ -2730,7 +2730,9 @@ const server = http.createServer(async (req, res) => {
           item.profileImageUrl = cached.imageUrl;
           item.profileImageSource = profileUrl;
         }
-        if (item.storeName || cached.at) return;
+        if (cached.imageUrl && item.storeName) return;
+        // A cached miss skips only this URL; continue to the next independent profile source.
+        continue;
       }
       if (item.profileImageUrl && item.storeName) return;
       try {
