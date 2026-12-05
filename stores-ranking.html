@@ -53,9 +53,9 @@
    (manifest.records||[]).forEach(row=>{
     if(!row?.store||!/^https:\/\/bakusai\.com\/thr_res\//i.test(String(row.url||""))||row.type==="個人スレッド")return;
     const url=String(row.url).split("#")[0].split("?")[0],tid=(url.match(/tid=(\d+)/)||[])[1];
-    if(!["13486778","13611600","13643509","13487101"].includes(tid))return;
+    if(!["13486778","13611600","13643509","13487101","13373351"].includes(tid))return;
     const key=storeKey(row.store),unique=key+"|"+url;if(seen.has(unique))return;seen.add(unique);
-    const labels={"13486778":"煌き101","13611600":"アース33","13643509":"natural","13487101":"ぽぽろん"};
+    const labels={"13486778":"煌き101","13611600":"アース33","13643509":"natural","13487101":"ぽぼろん","13373351":"ラブマシーン"};
     (boardLinksByStore[key] ||= []).push({url,label:labels[tid]});
    });
   }catch(error){boardLinksByStore={};}
@@ -65,6 +65,7 @@
   const key=storeKey(shop.name),aliases=[];
   if(key.includes("煌き")||key.includes("kirameki"))aliases.push(storeKey("煌き KIRAMEKI"));
    if(key.includes("アース")||key.includes("ares"))aliases.push(storeKey("Ares(アース)"));
+  if(key.includes("ぽぼろん")||key.includes("ぽぽろん"))aliases.push(storeKey("ぽぼろん"),storeKey("ぽぽろん"));
   return [...new Map([key,...aliases].flatMap(k=>groups[k]||[]).map(v=>[v.url,v])).values()];
  }
  async function render(data){
