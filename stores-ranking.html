@@ -126,12 +126,13 @@
    const rank=document.createElement("div");rank.className="rank";rank.textContent=(visibleIndex+1)+"位";
    const name=document.createElement("a");name.className="storetitle";name.href=shop.href;name.target="_blank";name.rel="noopener noreferrer";name.textContent=shop.name;
    const review=document.createElement("div");review.className="review";
-   review.textContent="爆サイ24時間：未確認";
+   review.className="review bakusai-count";review.textContent="爆サイ24時間：確認中";
    head.append(rank,name,review);card.append(head);
-   const latest=document.createElement("div");latest.className="latest";
-   latest.textContent="最新書き込み：日時未取得";
+   const latest=document.createElement("div");latest.className="latest bakusai-latest";
+   latest.textContent="最新書き込み：確認中";
    card.append(latest);
    const boardLinks=findBoardLinks(shop,boardLinksByStore);
+   if(boardLinks.length)card.dataset.boardUrl=boardLinks[0].url;
    if(String(shop.name||"").includes("とびきりかわいい専門")||String(shop.name||"").toLowerCase().includes("you:more")||String(shop.name||"").toLowerCase().includes("youmore")){
     const youmoreUrl="https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13586715/tp=2/#tab=0";
     if(!boardLinks.some(item=>item.url.split("#")[0]===youmoreUrl.split("#")[0]))boardLinks.unshift({url:youmoreUrl,label:"You:More掲示板"});
@@ -195,6 +196,26 @@
    list.append(card);
   });
   if(!(data.records||[]).some(shop=>!isExcludedStore(shop)))status.textContent="掲載対象の店舗データがありません。手動更新してください。";
+  checkBakusaiStatuses();
+ }
+ async function checkBakusaiStatuses(){
+  const cards=[...list.querySelectorAll(".store[data-board-url]")];
+  const check=async card=>{
+   const count=card.querySelector(".bakusai-count"),latest=card.querySelector(".bakusai-latest");
+   try{
+    const url=API.replace(/\/api\/stores\/cityheaven-ranking$/,"/api/bakusai/thread-status")
+      +"?window=24h&url="+encodeURIComponent(card.dataset.boardUrl);
+    const response=await fetch(url,{cache:"no-store",mode:"cors",signal:AbortSignal.timeout(45000)});
+    const data=await response.json();
+    if(!response.ok||!data.ok)throw new Error(data.error||"取得失敗");
+    count.textContent="爆サイ24時間："+(data.recent24Complete&&Number.isFinite(data.recent24Count)?data.recent24Count+"件":"未確認");
+    latest.textContent="最新書き込み："+(data.latestPostAt?new Date(data.latestPostAt).toLocaleString("ja-JP",{timeZone:"Asia/Tokyo"}):"日時未取得");
+   }catch(error){
+    count.textContent="爆サイ24時間：未確認";
+    latest.textContent="最新書き込み：日時未取得";
+   }
+  };
+  for(let i=0;i<cards.length;i+=3)await Promise.all(cards.slice(i,i+3).map(check));
  }
  async function load(force=false){
   button.disabled=true;button.textContent="店舗ランキングを取得中…";
