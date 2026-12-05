@@ -1455,8 +1455,26 @@ const server = http.createServer(async (req, res) => {
             const ageMatch = context.match(/(?:^|\s)(\d{1,2})歳/);
             const bodyMatch = context.match(/T\d{2,3}\s*[･・/]\s*\d{2,3}\([A-Z]\)[･・/]\s*\d{2,3}[･・/]\s*\d{2,3}/i);
             const reviewMatch = context.match(/口コミ\s*[:：]?\s*([0-9,]+)件/);
+            // CVNK cards link the cast to an official CityHeaven shop page.
+            // Read that shop link from the same card instead of guessing from area text.
+            let store = null;
+            let cardNode = a;
+            for (let depth = 0; depth < 8 && cardNode.length && !store; depth++, cardNode = cardNode.parent()) {
+              cardNode.find("a[href]").each((_, shopElement) => {
+                if (store) return;
+                const shopAnchor = cardNode.find("a[href]").eq(_);
+                const rawShopHref = shopAnchor.attr("href") || "";
+                let shopUrl;
+                try { shopUrl = new URL(rawShopHref, page.url || source.url); } catch { return; }
+                if (!/^(?:www\\.)?cityheaven\\.net$/i.test(shopUrl.hostname) ||
+                    !/^\\/hiroshima\\/A\\d+\\/A\\d+\\/[^/]+\\/?$/i.test(shopUrl.pathname)) return;
+                const label = shopAnchor.text().replace(/\\s+/g, " ").trim();
+                const cleaned = cleanStoreLabel(label);
+                if (cleaned && !isGenericStoreLabel(cleaned) && cleaned.length <= 100) store = cleaned;
+              });
+            }
             seen.add(absolute.href);
-            records.push({ name, href: absolute.href, rank: null, imageUrl: extractLinkedImage(a, page.url || source.url, name),
+            records.push({ name, href: absolute.href, store, rank: null, imageUrl: extractLinkedImage(a, page.url || source.url, name),
               age: ageMatch ? Number(ageMatch[1]) : null,
               profile: bodyMatch ? bodyMatch[0] : null,
               reviewCount: reviewMatch ? Number(reviewMatch[1].replace(/,/g, "")) : null,
