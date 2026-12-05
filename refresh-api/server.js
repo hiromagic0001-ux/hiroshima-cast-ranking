@@ -1137,9 +1137,19 @@ const server = http.createServer(async (req, res) => {
       }
       const name = String(cardName || a.text().replace(/\s+/g, " ").trim() || match[3]).trim();
       if (!name || name.length > 120) return;
-      const reviewMatch = cardText.match(/(?:口コミ|クチコミ|レビュー)\s*[:：]?\s*([\d,]+)\s*件/i) || cardText.match(/([\d,]+)\s*件\s*(?:の)?(?:口コミ|クチコミ|レビュー)/i);
+      const reviewMatch = cardText.match(/(?:口コミ|クチコミ|レビュー)\\s*[:：]?\\s*([\\d,]+)\\s*件/i) || cardText.match(/([\\d,]+)\\s*件\\s*(?:の)?(?:口コミ|クチコミ|レビュー)/i);
+      // Only accept a date explicitly associated with the newest review/post.
+      // Ranking-page retrieval time must never be presented as a post timestamp.
+      const latestPostLabel = cardText.match(/(?:最新(?:の)?口コミ|口コミ投稿日|最新(?:の)?書き込み|最新投稿|最終投稿|投稿日)\\s*[:：]?\\s*((?:20\\d{2})[年\\/.\\-]\\s?\\d{1,2}[月\\/.\\-]\\s?\\d{1,2}日?(?:\\s*\\d{1,2}:\\d{2}(?::\\d{2})?)?)/i);
+      let latestPostAt = null;
+      if (latestPostLabel) {
+        const normalizedDate = latestPostLabel[1].replace(/年|月/g, "/").replace(/日/g, "").replace(/[.]/g, "/").replace(/\\s+/g, " ").trim();
+        const parsedDate = Date.parse(normalizedDate);
+        if (Number.isFinite(parsedDate)) latestPostAt = new Date(parsedDate).toISOString();
+      }
       records.push({ name, sourceRank: records.length + 1, rank: null, href: absolute.href,
         reviewCount: reviewMatch ? Number(reviewMatch[1].replace(/,/g, "")) : null,
+        latestPostAt,
         metric: "CityHeaven広島店舗口コミ件数順", context: cardText.slice(0, 700) });
       audit.uniqueShopLinks.push({ name, href: absolute.href });
     });
