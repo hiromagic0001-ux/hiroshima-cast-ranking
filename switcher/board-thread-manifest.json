@@ -2278,7 +2278,7 @@
       "mentionNames": [
         "ノン"
       ],
-      "detail": ""
+      "detail": "アース32店舗スレッド"
     },
     {
       "industry": "deli",
@@ -2289,7 +2289,7 @@
       "mentionNames": [
         "メイサ"
       ],
-      "detail": ""
+      "detail": "アース32店舗スレッド"
     },
     {
       "industry": "deli",
@@ -2300,7 +2300,7 @@
       "mentionNames": [
         "マシロ"
       ],
-      "detail": ""
+      "detail": "アース32店舗スレッド"
     },
     {
       "industry": "deli",
@@ -2311,7 +2311,7 @@
       "mentionNames": [
         "クラゲ"
       ],
-      "detail": ""
+      "detail": "アース32店舗スレッド"
     },
     {
       "industry": "deli",
@@ -2322,7 +2322,7 @@
       "mentionNames": [
         "ラン"
       ],
-      "detail": ""
+      "detail": "アース32店舗スレッド"
     },
     {
       "industry": "deli",
@@ -2333,7 +2333,7 @@
       "mentionNames": [
         "カヤノ"
       ],
-      "detail": ""
+      "detail": "アース32店舗スレッド"
     },
     {
       "industry": "deli",
@@ -2344,7 +2344,16 @@
       "mentionNames": [
         "キアラ"
       ],
-      "detail": ""
+      "detail": "アース32店舗スレッド"
+    },
+    {
+      "industry": "deli",
+      "store": "ラブマシーン広島",
+      "cast": "店舗スレッド",
+      "type": "店舗スレッド",
+      "url": "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13611600/",
+      "mentionNames": [],
+      "detail": "ラブマシーン広島の店舗スレッド"
     }
   ]
 }
