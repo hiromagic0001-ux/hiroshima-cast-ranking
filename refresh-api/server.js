@@ -1223,7 +1223,22 @@ const server = http.createServer(async (req, res) => {
       });
       return found;
     };
-    const results = await Promise.all(sources.map(async source => {
+    // Download pages through a bounded worker queue. Large parallel bursts trigger
+    // 403/429 responses and make the whole refresh appear to fail.
+    const mapWithConcurrency = async (items, limit, worker) => {
+      const output = new Array(items.length);
+      let nextIndex = 0;
+      const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+        while (true) {
+          const index = nextIndex++;
+          if (index >= items.length) return;
+          output[index] = await worker(items[index], index);
+        }
+      });
+      await Promise.all(workers);
+      return output;
+    };
+    const results = await mapWithConcurrency(sources, 3, async source => {
       try {
         const page = await fetchPage(source);
         const $ = page.$;
@@ -1625,8 +1640,8 @@ const server = http.createServer(async (req, res) => {
           // Keep the full shop roster pass within the frontend's 90-second
           // request budget: fetch ten shops concurrently and cap each origin/mirror
           // attempt at 6.5 seconds. Slow shops fail independently; other shops survive.
-          for (let offset = 0; offset < records.length; offset += 10) {
-            const batch = records.slice(offset, offset + 10);
+          for (let offset = 0; offset < records.length; offset += 3) {
+            const batch = records.slice(offset, offset + 3);
             const batches = await Promise.all(batch.map(async shop => {
               try {
                 const shopPage = await fetchPage({ id: "cityheaven_shop_roster",
@@ -1750,8 +1765,8 @@ const server = http.createServer(async (req, res) => {
           // This avoids matching a neighboring cast's image by name or position.
           const cityHeavenPhotoMatches = [];
           const profilePhotoRows = [];
-          for (let offset = 0; offset < uniqueStoreRoster.length; offset += 6) {
-            const batch = uniqueStoreRoster.slice(offset, offset + 6);
+          for (let offset = 0; offset < uniqueStoreRoster.length; offset += 3) {
+            const batch = uniqueStoreRoster.slice(offset, offset + 3);
             const rows = await Promise.all(batch.map(async record => {
               const idMatch = String(record.href || "").match(/girlid-(\d+)/i);
               if (!idMatch) return { record, imageUrl: null, reason: "profile_id_missing" };
@@ -1918,14 +1933,13 @@ const server = http.createServer(async (req, res) => {
           }
           const rosterUrls = [...pageUrls].slice(0, requiredPages);
           const rosterPages = [page];
-          const additionalRosterPages = await Promise.all(rosterUrls
-            .filter(url => url !== source.url)
-            .map(async url => {
+          const additionalRosterPages = await mapWithConcurrency(rosterUrls
+            .filter(url => url !== source.url), 3, async url => {
               const p = await fetchPage({ ...source, url });
               const text = p.$("body").text().replace(/\s+/g, " ").trim();
               if (!/在籍一覧/.test(p.title + " " + text)) throw new Error("fuzoku_roster_page_validation_failed_" + url);
               return p;
-            }));
+            });
           rosterPages.push(...additionalRosterPages);
           pagesChecked = rosterPages.length;
           const pageRecordCounts = [];
@@ -2097,7 +2111,7 @@ const server = http.createServer(async (req, res) => {
           stage: source.label + " の取得完了",
           updatedAt: new Date().toISOString() };
       }
-    }));
+    });
     multiSourceProgress.percent = 93;
     multiSourceProgress.stage = "媒体間のキャスト照合・重複確認";
     multiSourceProgress.updatedAt = new Date().toISOString();
@@ -2886,9 +2900,9 @@ const server = http.createServer(async (req, res) => {
     multiSourceProgress.stage = `全${profileTargets.length}件の写真・店舗情報を再確認中`;
     multiSourceProgress.updatedAt = new Date().toISOString();
     // Keep the full cast-photo audit, but raise bounded concurrency to reduce wall-clock time.
-    for (let index = 0; index < profileTargets.length; index += 80) {
-      const batch = profileTargets.slice(index, index + 80);
-      await Promise.all(batch.map(enrichProfile));
+    for (let index = 0; index < profileTargets.length; index += 12) {
+      const batch = profileTargets.slice(index, index + 12);
+      await mapWithConcurrency(batch, 4, enrichProfile);
       multiSourceProgress.percent = profileTargets.length
         ? 91 + Math.round((index + batch.length) / profileTargets.length * 5) : 96;
       multiSourceProgress.stage = `写真・店舗情報を補完中（${Math.min(index + batch.length, profileTargets.length)}/${profileTargets.length}件）`;
