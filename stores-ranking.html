@@ -63,9 +63,9 @@
    (manifest.records||[]).forEach(row=>{
     if(!row?.store||!/^https:\/\/bakusai\.com\/thr_res\//i.test(String(row.url||""))||row.type==="個人スレッド")return;
     const url=String(row.url).split("#")[0].split("?")[0],tid=(url.match(/tid=(\d+)/)||[])[1];
-    if(!["13486778","13611600","13643509","13487101","13373351","13382984","13635610","13627057","12307906"].includes(tid))return;
+    if(!["13486778","13611600","13643509","13487101","13373351","13382984","13635610","13627057","12307906","13185096"].includes(tid))return;
     const key=storeKey(row.store),unique=key+"|"+url;if(seen.has(unique))return;seen.add(unique);
-    const labels={"13486778":"煌き101","13611600":"アース33","13643509":"natural","13487101":"ぽぼろん","13373351":"ラブマシーン","13382984":"ラッシュ","13635610":"ラズベリー","13627057":"フルフル","12307906":"広島痴女性感フェチ倶楽部"};
+    const labels={"13486778":"煌き101","13611600":"アース33","13643509":"natural","13487101":"ぽぼろん","13373351":"ラブマシーン","13382984":"ラッシュ","13635610":"ラズベリー","13627057":"フルフル","12307906":"広島痴女性感フェチ倶楽部","13185096":"素人専門 百花繚乱"};
     (boardLinksByStore[key] ||= []).push({url,label:labels[tid]});
    });
   }catch(error){boardLinksByStore={};}
@@ -86,6 +86,7 @@
   if(key.includes("ぽぼろん")||key.includes("ぽぽろん")||key.includes("ポポロン")){aliases.push(storeKey("ぽぼろん"),storeKey("ぽぽろん"));Object.keys(groups).filter(k=>k.includes("ぽぼろん")||k.includes("ぽぽろん")).forEach(k=>aliases.push(k));}
   if(key.includes("ラブマシーン")||key.includes("lovemachine"))aliases.push(storeKey("ラブマシーン"),storeKey("ラブマシーン広島"),storeKey("Love Machine"));
   if(key.includes("広島痴女性感フェチ倶楽部")||key.includes("痴女性感フェチ")){aliases.push(storeKey("広島痴女性感フェチ倶楽部"));Object.keys(groups).filter(k=>k.includes("広島痴女性感フェチ")||k.includes("痴女性感フェチ")).forEach(k=>aliases.push(k));}
+  if(key.includes("百花繚乱")){aliases.push(storeKey("素人専門 百花繚乱"));Object.keys(groups).filter(k=>k.includes("百花繚乱")).forEach(k=>aliases.push(k));}
   if(key.includes("フルフル")||key.includes("furufuru")){
    aliases.push(storeKey("フルフル"),storeKey("furufuru"));
    Object.keys(groups).filter(k=>k.includes("フルフル")||k.includes("furufuru")).forEach(k=>aliases.push(k));
@@ -100,6 +101,7 @@
    matched.push({url:"https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13627057/tp=1/#tab=0",label:"フルフル"});
   }
   if(key.includes("広島痴女性感フェチ倶楽部")||key.includes("痴女性感フェチ")){matched.push({url:"https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=12307906/tp=8/#tab=0",label:"広島痴女性感フェチ倶楽部"});}
+  if(key.includes("百花繚乱")){matched.push({url:"https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13185096/tp=5/#tab=0",label:"素人専門 百花繚乱"});}
   if(key.includes("ぽぼろん")||key.includes("ぽぽろん")||key.includes("ポポロン")){matched.push({url:"https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13487101/tp=1/#tab=0",label:"ぽぼろん"});}
   if(key.includes("ラブマシーン")||key.includes("lovemachine")){
    matched.push({url:"https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13373351/tp=6/#tab=0",label:"ラブマシーン"});
