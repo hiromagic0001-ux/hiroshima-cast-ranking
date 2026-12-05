@@ -296,8 +296,16 @@ function renderMultiSource(){
   }
   multiMeta.textContent="";
   if(!multiRecords.length){multiMeta.textContent="｜一致候補なし。未確認を無理に順位付けしていません。";return;}
-  const query=q.value.trim().toLocaleLowerCase();
-  const filtered=multiRecords.filter(x=>multiStoreOf(x)!=="unknown"&&(!query||[x.name,x.status,x.profile,x.storeName,x.shopName,x.store,storeOptionLabel(multiStoreOf(x))].filter(Boolean).join(" ").toLocaleLowerCase().includes(query))&&(storeFilter.value==="all"||multiStoreOf(x)===storeFilter.value));
+  const normalizeSearchText=value=>String(value??"").normalize("NFKC").toLocaleLowerCase().replace(/[\\s　]+/g,"");
+  const query=normalizeSearchText(q.value);
+  const selectedStore=storeFilter.value;
+  const filtered=multiRecords.filter(x=>{
+    const storeKey=multiStoreOf(x);
+    if(storeKey==="unknown"||(selectedStore!=="all"&&storeKey!==selectedStore))return false;
+    if(!query)return true;
+    const searchable=[x.name,x.status,x.profile,x.storeName,x.shopName,x.store,storeOptionLabel(storeKey)].filter(Boolean).join(" ");
+    return normalizeSearchText(searchable).includes(query);
+  });
   const ranked=filtered.filter(x=>x.scoreEligible===true&&x.score!==null);
   const unranked=filtered.filter(x=>!(x.scoreEligible===true&&x.score!==null));
   const ordered=[...ranked,...unranked];
@@ -305,6 +313,13 @@ function renderMultiSource(){
   coverageSummary.className="sub";
   coverageSummary.textContent="正式総合順位の条件：独立3媒体以上・配点カバー率60%以上。条件未達のキャストは順位・点数を付けません。";
   multiMeta.append(coverageSummary);
+  if(!ordered.length){
+    const empty=document.createElement("div");
+    empty.className="sub";
+    empty.textContent=query?"「"+q.value.trim()+"」に一致するキャストはいません。検索語を短くするか、入力を消して再表示してください。":"選択した店舗に該当するキャストはいません。";
+    multiList.append(empty);
+    return;
+  }
   ordered.forEach((x)=>{
     const eligible=x.scoreEligible===true&&x.score!==null;
     const el=document.createElement("article");el.className="item";
