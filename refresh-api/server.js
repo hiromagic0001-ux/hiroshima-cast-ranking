@@ -315,7 +315,7 @@ const server = http.createServer(async (req, res) => {
       const cutoff30ForWindow = new Date(nowJstForWindow.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
       // Store ranking needs only the trailing 30 days. Fetch newest pages first
       // and stop as soon as a dated post crosses that boundary.
-      const maxPagesToFetch = Math.min(pageCount, 20);
+      const maxPagesToFetch = Math.min(pageCount, 100);
       let pageNumbers = Array.from({ length: maxPagesToFetch }, (_, i) => pageCount - i);
       if (!pageNumbers.includes(1) && pageCount <= 20) pageNumbers.push(1);
       const parsePostsFromPage = pageHtml => {
