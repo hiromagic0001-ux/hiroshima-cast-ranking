@@ -85,13 +85,19 @@
    if(key.includes("アース")||key.includes("ares"))aliases.push(storeKey("Ares(アース)"));
   if(key.includes("ぽぼろん")||key.includes("ぽぽろん"))aliases.push(storeKey("ぽぼろん"),storeKey("ぽぽろん"));
   if(key.includes("ラブマシーン")||key.includes("lovemachine"))aliases.push(storeKey("ラブマシーン"),storeKey("ラブマシーン広島"),storeKey("Love Machine"));
-  if(key.includes("フルフル")||key.includes("furufuru"))aliases.push(storeKey("フルフル"),storeKey("furufuru"));
+  if(key.includes("フルフル")||key.includes("furufuru")){
+   aliases.push(storeKey("フルフル"),storeKey("furufuru"));
+   Object.keys(groups).filter(k=>k.includes("フルフル")||k.includes("furufuru")).forEach(k=>aliases.push(k));
+  }
   if(!key.includes("フルフル")&&(key.includes("ラッシュ")||key.includes("rush")))aliases.push(storeKey("ラッシュ"),storeKey("RUSH"));
   if(key.includes("ラズベリー")||key.includes("raspberry")){
    aliases.push(storeKey("ラズベリー"),storeKey("Raspberry"));
    Object.keys(groups).filter(k=>k.includes("ラズベリー")||k.includes("raspberry")).forEach(k=>aliases.push(k));
   }
   const matched=[key,...aliases].flatMap(k=>groups[k]||[]);
+  if(key.includes("フルフル")||key.includes("furufuru")){
+   matched.push({url:"https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13627057/tp=1/#tab=0",label:"フルフル"});
+  }
   if(key.includes("ラブマシーン")||key.includes("lovemachine")){
    matched.push({url:"https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13373351/tp=6/#tab=0",label:"ラブマシーン"});
   }
