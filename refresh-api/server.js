@@ -462,7 +462,12 @@ const server = http.createServer(async (req, res) => {
       const newestAlreadyOlderThan24h = Boolean(newestTimestamp !== null && newestTimestamp < cutoff24At);
       const recent24PagesParsed = recent24Only ? pageFetches.length === pageNumbers.length && pageFetches.every(page => page.ok && page.parsed > 0) : fetchedPagesParsed;
       const recent24Complete = Boolean(hasPostMarkers && allPostsTimestamped && recent24PagesParsed && (allPagesFetched || recent24BoundaryReached || newestAlreadyOlderThan24h));
-      const recent24Count = recent24Complete ? recent24RawCount : null;
+      // Never report zero when the thread's own latest-post label proves activity
+      // within the rolling 24-hour window. In that case the per-post timestamp parser
+      // has missed records, so the count is unknown rather than zero.
+      const latestLabelTimestamp = parseJstPostTimestamp(latestLabelText);
+      const latestLabelIsRecent = Number.isFinite(latestLabelTimestamp) && latestLabelTimestamp >= cutoff24At && latestLabelTimestamp <= Date.now();
+      const recent24Count = recent24Complete && !(recent24RawCount === 0 && latestLabelIsRecent) ? recent24RawCount : null;
       // In an individual cast thread, "上げるな" usually means "do not bump this thread":
       // replies push the thread upward and make the cast more visible. Do not confuse this
       // with a request to keep the cast out of a ranking.
@@ -509,7 +514,7 @@ const server = http.createServer(async (req, res) => {
       console.log(JSON.stringify({ event: "bakusai_fetch_diagnostic", httpStatus: 200, htmlBytes: Buffer.byteLength(html), title, bodyTextLength: bodyText.length, postNumberAnchors, extractedPosts: posts.length, latestPageFetch, raw471Found: raw471 >= 0, rawBodyMarkers, rawPostMarkers, paginationLinks, structuralSamples }));
       return send(res, 200, {
         ok: true, title, replyCount, threshold: 999, reached: replyCount !== null && replyCount >= 999,
-        diagnostics: { htmlBytes: Buffer.byteLength(html), bodyTextLength: bodyText.length, postNumberAnchors, extractedPosts: posts.length, parsedPublicPosts: extractedPosts.size, recent365Count, recent365Complete, recent365Cutoff, recent30Count, recent30Complete, recent30Cutoff, recent24Count, recent24Complete, oldestParsedPostDate, latestPageFetch, pageFetches, pageCount, recent24Only, recent24PagesParsed, recent24RawCount, recent24Complete, oldestTimestamp, newestTimestamp, allPostsTimestamped, recent24BoundaryReached, pageDateSamples: pageFetches.map(page => ({page:page.page,parsed:page.parsed,minPostNo:page.minPostNo,maxPostNo:page.maxPostNo})), postDateSamples: [...extractedPosts.values()].slice(0, 25).map(post => ({postNo:post.postNo,date:post.date})), paginationLinks, structuralSamples },
+        diagnostics: { htmlBytes: Buffer.byteLength(html), bodyTextLength: bodyText.length, postNumberAnchors, extractedPosts: posts.length, parsedPublicPosts: extractedPosts.size, recent365Count, recent365Complete, recent365Cutoff, recent30Count, recent30Complete, recent30Cutoff, recent24Count, recent24Complete, oldestParsedPostDate, latestPageFetch, pageFetches, pageCount, recent24Only, recent24PagesParsed, recent24RawCount, recent24Complete, latestLabelText, latestLabelTimestamp, latestLabelIsRecent, oldestTimestamp, newestTimestamp, allPostsTimestamped, recent24BoundaryReached, pageDateSamples: pageFetches.map(page => ({page:page.page,parsed:page.parsed,minPostNo:page.minPostNo,maxPostNo:page.maxPostNo})), postDateSamples: [...extractedPosts.values()].slice(0, 25).map(post => ({postNo:post.postNo,date:post.date})), paginationLinks, structuralSamples },
         activeUrl: switched ? successorUrl : target.toString(), successorUrl, switched,
         latestPostAt,
         recent365Count, recent365Complete, recent365Cutoff, recent30Count, recent30Complete, recent30Cutoff, recent24Count, recent24Complete, oldestParsedPostDate, recent365Mentions, recent30Mentions,
