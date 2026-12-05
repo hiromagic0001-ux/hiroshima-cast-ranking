@@ -2710,19 +2710,27 @@ const server = http.createServer(async (req, res) => {
       // A cast can have several independent public profile links. If the preferred
       // page has no portrait, try up to three other source pages instead of stopping
       // at the first URL. Keep the portrait checks strict on every page.
-      for (const profileUrl of profileUrls.slice(0, 8)) {
+      for (const profileUrl of profileUrls.slice(0, 3)) {
       let parsed;
       try { parsed = new URL(profileUrl); } catch { continue; }
       if (!["http:", "https:"].includes(parsed.protocol)) continue;
       if (!allowedHosts.some(host => parsed.hostname === host || parsed.hostname.endsWith("." + host))) continue;
       const cached = profileImageCache.get(profileUrl);
       if (cached && Date.now() - cached.at < 60 * 60 * 1000) {
-        // Never reuse image URLs from an older cache generation: previous versions
-        // could have stored shop OG banners as cast photos. Re-fetch and re-validate.
-        if (!item.storeName && cached.storeName) item.storeName = cached.storeName;
+        // Cache entries are created only after the current strict identity/store checks.
+        // Reuse both positive and negative results for this refresh window to avoid
+        // downloading the same blocked or already-verified profile repeatedly.
+        if (!item.storeName && cached.storeName && item.storeVerification !== "conflicting_sources") {
+          item.storeName = cached.storeName;
+          item.storeVerification = "profile_cache_verified";
+        }
         item.profileReasons = cached.profileReasons || [];
         item.profilePageTitle = cached.pageTitle || null;
-        if (item.storeName && item.profileReasons.length && item.profileImageUrl) return;
+        if (cached.imageUrl && item.storeName && item.storeVerification !== "conflicting_sources") {
+          item.profileImageUrl = cached.imageUrl;
+          item.profileImageSource = profileUrl;
+        }
+        if (item.storeName || cached.at) return;
       }
       if (item.profileImageUrl && item.storeName) return;
       try {
@@ -2906,10 +2914,12 @@ const server = http.createServer(async (req, res) => {
     multiSourceProgress.percent = 91;
     multiSourceProgress.stage = `全${profileTargets.length}件の写真・店舗情報を再確認中`;
     multiSourceProgress.updatedAt = new Date().toISOString();
-    // Keep the full cast-photo audit, but raise bounded concurrency to reduce wall-clock time.
-    for (let index = 0; index < profileTargets.length; index += 12) {
-      const batch = profileTargets.slice(index, index + 12);
-      await mapWithConcurrency(batch, 4, enrichProfile);
+    // Keep the full cast-photo audit while using a moderate bounded queue.
+    // Verified and failed profile lookups are cached for one hour, so each profile
+    // is fetched at most once per refresh window instead of being retried by every cast.
+    for (let index = 0; index < profileTargets.length; index += 24) {
+      const batch = profileTargets.slice(index, index + 24);
+      await mapWithConcurrency(batch, 6, enrichProfile);
       multiSourceProgress.percent = profileTargets.length
         ? 91 + Math.round((index + batch.length) / profileTargets.length * 5) : 96;
       multiSourceProgress.stage = `写真・店舗情報を補完中（${Math.min(index + batch.length, profileTargets.length)}/${profileTargets.length}件）`;
