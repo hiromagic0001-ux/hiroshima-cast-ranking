@@ -75,7 +75,7 @@
   showProgress({percent:2,stage:"APIへ接続中"});
   let pollTimer=null;
   try{
-   if(!force){const saved=cached(STORE_KEY);if(saved){render(saved);status.textContent="保存済み店舗データ｜取得日時："+new Date(saved.savedAt).toLocaleString("ja-JP");return;}}
+   if(!force){const saved=cached(STORE_KEY);if(saved){render(saved);showProgress({percent:100,stage:"保存済みデータを表示"});status.textContent="保存済み店舗データ｜取得日時："+new Date(saved.savedAt).toLocaleString("ja-JP");return;}}
    status.textContent="CityHeaven店舗ランキングのみを取得しています…";
    const poll=async()=>{try{const r=await fetch(API+"/progress",{cache:"no-store",mode:"cors"});if(r.ok)showProgress(await r.json());}catch{}};
    await poll();pollTimer=setInterval(poll,700);
@@ -87,7 +87,8 @@
    }
    if(!response)throw new Error(lastError?.name==="AbortError"?"API応答が50秒以内にありませんでした。再度更新してください。":"APIへの接続に失敗しました（再試行済み）。時間をおいて再度更新してください。");
    const data=await response.json();if(!response.ok||!data.ok||!Array.isArray(data.records))throw new Error(data.error||"店舗データを取得できませんでした");
-   let previousRecords=[],previousWithin24h=false;try{const old=JSON.parse(localStorage.getItem(STORE_KEY)||"null");if(Array.isArray(old?.records)){previousRecords=old.records.map(x=>({href:x.href,reviewCount:x.reviewCount}));const oldAt=Number(old.savedAt)||Date.parse(old.checkedAt||"")||0;previousWithin24h=oldAt>0&&Date.now()-oldAt<24*60*60*1000;}}catch{}\n   const saved={...data,previousRecords,previousWithin24h,savedAt:Date.now()};localStorage.setItem(STORE_KEY,JSON.stringify(saved));render(saved);
+   let previousRecords=[],previousWithin24h=false;try{const old=JSON.parse(localStorage.getItem(STORE_KEY)||"null");if(Array.isArray(old?.records)){previousRecords=old.records.map(x=>({href:x.href,reviewCount:x.reviewCount}));const oldAt=Number(old.savedAt)||Date.parse(old.checkedAt||"")||0;previousWithin24h=oldAt>0&&Date.now()-oldAt<24*60*60*1000;}}catch{}
+   const saved={...data,previousRecords,previousWithin24h,savedAt:Date.now()};localStorage.setItem(STORE_KEY,JSON.stringify(saved));render(saved);
    showProgress({percent:100,stage:"取得・解析完了"});
    status.textContent="店舗ランキング更新完了："+data.records.length+"店舗｜"+new Date(saved.savedAt).toLocaleString("ja-JP");
   }catch(error){showProgress({percent:0,stage:"取得失敗"});const saved=cached(STORE_KEY);if(saved){render(saved);status.textContent="最新取得に失敗。保存済み店舗データを表示中："+String(error.message||error);}else status.textContent="取得失敗："+String(error.message||error);}
