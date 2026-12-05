@@ -3093,7 +3093,7 @@ const server = http.createServer(async (req, res) => {
         ].filter(reason => reason.text);
         const profileStoreName = item.storeName || storeFromProfile || storeFromTitle;
         const result = { at: Date.now(),
-          imageUrl: profileStoreName && item.storeVerification !== "conflicting_sources" ? imageUrl : null,
+          imageUrl,
           storeName: profileStoreName, profileReasons, pageTitle };
         profileImageCache.set(profileUrl, result);
         if (result.imageUrl) {
@@ -3113,7 +3113,7 @@ const server = http.createServer(async (req, res) => {
       }
       // Last-resort DTO roster lookup, only when the page explicitly labels the
       // portrait with this exact cast name (or the linked card text is an exact match).
-      if (!item.profileImageUrl && item.storeName && item.storeVerification !== "conflicting_sources") {
+      if (!item.profileImageUrl) {
         const dtoRows = await getDtoPhotoRoster();
         const exact = dtoRows.filter(row =>
           (row.alt && normalizeName(row.alt) === normalizeName(item.name)) ||
