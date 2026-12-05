@@ -86,7 +86,7 @@
    if(boardLinks.length){
     review.textContent="爆サイ24時間：取得中…";
     latest.textContent="最新書き込み：取得中…";
-    fetch(BAKUSAI_API+"?url="+encodeURIComponent(boardLinks[0].url),{cache:"no-store",mode:"cors",signal:AbortSignal.timeout(20000)})
+    fetch(BAKUSAI_API+"?url="+encodeURIComponent(boardLinks[0].url),{cache:"no-store",mode:"cors",signal:AbortSignal.timeout(60000)})
      .then(response=>response.json().then(result=>({response,result})))
      .then(({response,result})=>{
       if(!response.ok||!result?.ok||result.recent24Complete!==true||!Number.isFinite(result.recent24Count)){
