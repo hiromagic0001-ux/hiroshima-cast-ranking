@@ -1466,8 +1466,10 @@ const server = http.createServer(async (req, res) => {
                 const rawShopHref = shopAnchor.attr("href") || "";
                 let shopUrl;
                 try { shopUrl = new URL(rawShopHref, page.url || source.url); } catch { return; }
+                const shopPathParts = shopUrl.pathname.split("/").filter(Boolean);
                 if (!/^(?:www\\.)?cityheaven\\.net$/i.test(shopUrl.hostname) ||
-                    !/^\\/hiroshima\\/A\\d+\\/A\\d+\\/[^/]+\\/?$/i.test(shopUrl.pathname)) return;
+                    shopPathParts.length !== 4 || shopPathParts[0].toLowerCase() !== "hiroshima" ||
+                    !/^A\\d+$/i.test(shopPathParts[1]) || !/^A\\d+$/i.test(shopPathParts[2])) return;
                 const label = shopAnchor.text().replace(/\\s+/g, " ").trim();
                 const cleaned = cleanStoreLabel(label);
                 if (cleaned && !isGenericStoreLabel(cleaned) && cleaned.length <= 100) store = cleaned;
