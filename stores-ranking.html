@@ -111,7 +111,7 @@
   if(key.includes("ラズベリー")||key.includes("raspberry")){
    matched.push({url:"https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13635610/tp=2/#tab=0",label:"ラズベリー"});
   }
-  return [...new Map(matched.map(v=>[v.url.split("#")[0],v])).values()];
+  return [...new Map(matched.map(v=>{const clean=String(v.url||"").split("#")[0].split("?")[0];const tid=(clean.match(/tid=(\\d+)/)||[])[1];return [tid||clean,v];})).values()];
  }
  const EXCLUDED_STORE_NAMES=["ぽっちゃりmateマシュマロ"];
  function isExcludedStore(shop){const name=String(shop?.name||"").normalize("NFKC").replace(/[\s　・☆★]/g,"").toLowerCase();return name.includes("ぽっちゃり")||name.includes("ポッチャリ".normalize("NFKC").toLowerCase())||EXCLUDED_STORE_NAMES.some(value=>name.includes(value.normalize("NFKC").replace(/[\s　・☆★]/g,"").toLowerCase()));}
