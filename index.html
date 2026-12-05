@@ -118,8 +118,7 @@ const multiStoreOf=x=>{
  if(explicit){const matched=shops.find(shop=>normalizeStoreKey(shop.name)===normalizeStoreKey(explicit));if(matched)return cityHeavenStoreKey(matched);}
  // The API has already verified these store affiliations from source/profile evidence.
  // Keep them visible even when the separate CityHeaven shop directory is unavailable.
- if(typeof x.storeName==="string"&&x.storeName.trim()&&
-    ["source_explicit","profile_store_link","profile_title_candidate","profile_store_path","official_store_roster"].includes(x.storeVerification)&&
+ if(typeof x.storeName==="string"&&x.storeName.trim()&&x.storeName.trim()!=="店舗名未確認"&&
     x.storeVerification!=="conflicting_sources")return "named:"+normalizeStoreKey(x.storeName);
  const castKey=normalizeStoreKey(x.name);
  const auditMatches=(cityheavenCastAudit?.matches||[]).filter(m=>normalizeStoreKey(m.castName)===castKey&&m.cityheavenShop);
@@ -294,7 +293,7 @@ function renderMultiSource(){
     const isVerifiedFucolleRei=x.name==="れい"&&photoStoreName.trim()==="ときめき☆アイドル部 広島店";
     // Keep an already verified API image; otherwise use the exact Fucolle profile photo matched by cast name, store, age and measurements.
     const photoUrl=typeof x.profileImageUrl==="string"&&/^https:\/\//.test(x.profileImageUrl)?x.profileImageUrl:(isVerifiedFucolleRei?"https://www.fucolle.com/photo/girl/1012859/1.jpg":"");
-    if(photoUrl){const photo=document.createElement("img");photo.className="cast-photo";photo.loading="lazy";photo.decoding="async";photo.referrerPolicy="no-referrer";photo.src=photoUrl;photo.alt=x.name+"の掲載プロフィール写真";photo.onerror=()=>{const missing=document.createElement("div");missing.className="cast-photo-missing";missing.textContent="写真を\n表示できません";photo.replaceWith(missing);};el.append(photo);}
+    if(photoUrl){const photo=document.createElement("img");photo.className="cast-photo";photo.loading="eager";photo.decoding="async";photo.referrerPolicy="no-referrer";photo.src=photoUrl;photo.alt=x.name+"の掲載プロフィール写真";photo.onerror=()=>{const missing=document.createElement("div");missing.className="cast-photo-missing";missing.textContent="写真を\n表示できません";photo.replaceWith(missing);};el.append(photo);}
     else {const missing=document.createElement("div");missing.className="cast-photo-missing";missing.textContent="写真\n未取得";el.append(missing);}
     const name=document.createElement("div");name.className="name";name.textContent=x.name;
     const sub=document.createElement("div");sub.className="sub";
