@@ -207,8 +207,10 @@ function renderMultiSource(){
     rank.textContent=eligible?"#"+(ranked.indexOf(x)+1):"評価対象外";
     const info=document.createElement("div");
     const profileUrl=typeof x.profile==="string"?x.profile:"";
-    // Only use the API-enriched profile image, which is verified against the cast name. Ranking-card and roster thumbnails may actually be shop banners/logos.
-    const photoUrl=typeof x.profileImageUrl==="string"&&/^https:\/\//.test(x.profileImageUrl)?x.profileImageUrl:"";
+    const photoStoreName=[x.storeName,x.shopName,x.store,...Object.values(x.sources||{}).map(v=>v?.storeName||v?.shopName||v?.store)].find(v=>typeof v==="string"&&v.trim())||"";
+    const isVerifiedFucolleRei=x.name==="れい"&&photoStoreName.trim()==="ときめき☆アイドル部 広島店";
+    // Keep an already verified API image; otherwise use the exact Fucolle profile photo matched by cast name, store, age and measurements.
+    const photoUrl=typeof x.profileImageUrl==="string"&&/^https:\/\//.test(x.profileImageUrl)?x.profileImageUrl:(isVerifiedFucolleRei?"https://www.fucolle.com/photo/girl/1012859/1.jpg":"");
     if(photoUrl){const photo=document.createElement("img");photo.className="cast-photo";photo.loading="lazy";photo.decoding="async";photo.referrerPolicy="no-referrer";photo.src=photoUrl;photo.alt=x.name+"の掲載プロフィール写真";photo.onerror=()=>{const missing=document.createElement("div");missing.className="cast-photo-missing";missing.textContent="写真を\n表示できません";photo.replaceWith(missing);};el.append(photo);}
     else {const missing=document.createElement("div");missing.className="cast-photo-missing";missing.textContent="写真\n未取得";el.append(missing);}
     const name=document.createElement("div");name.className="name";name.textContent=x.name;
