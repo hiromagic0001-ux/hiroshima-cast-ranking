@@ -304,8 +304,12 @@ const server = http.createServer(async (req, res) => {
         return Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(match[4]) - 9, Number(match[5]), Number(match[6] || 0));
       };
       const latestLabelTimestampForDisplay = parseDisplayJst(latestLabelText);
+      // Prefer the date attached to the highest numbered reply parsed from the
+      // newest pages. The page-level label is only a fallback when no reply was parsed.
+      const newestParsedReply = [...extractedPosts.values()].sort((a, b) => b.postNo - a.postNo)[0];
+      const newestParsedReplyTimestamp = newestParsedReply?.date ? parseDisplayJst(newestParsedReply.date) : null;
       const newestReplyTimestamp = newestReplyDate ? parseDisplayJst(newestReplyDate[0]) : null;
-      const chosenLatestTimestamp = newestReplyTimestamp ?? latestLabelTimestampForDisplay;
+      const chosenLatestTimestamp = newestParsedReplyTimestamp ?? newestReplyTimestamp ?? latestLabelTimestampForDisplay;
       // Do not expose stale/future timestamps as the newest reply.
       const latestPostAt = Number.isFinite(chosenLatestTimestamp) && chosenLatestTimestamp <= Date.now() + 120000
         ? new Date(chosenLatestTimestamp).toISOString()
