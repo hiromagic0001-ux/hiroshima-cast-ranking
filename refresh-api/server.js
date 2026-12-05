@@ -298,8 +298,13 @@ const server = http.createServer(async (req, res) => {
       // not arbitrary page metadata (which can contain unrelated/future timestamps).
       const newestReplyHeader = $('[id="res_block"]').first().find('.res_header').first().text().replace(/\s+/g, ' ').trim();
       const newestReplyDate = newestReplyHeader.match(/20\d{2}[年\/.\-]\s?\d{1,2}[月\/.\-]\s?\d{1,2}(?:日)?(?:\s*[（(]?[月火水木金土日](?:曜)?[）)]?)?\s+\d{1,2}:\d{2}(?::\d{2})?/);
-      const latestLabelTimestampForDisplay = parseJstPostTimestamp(latestLabelText);
-      const newestReplyTimestamp = newestReplyDate ? parseJstPostTimestamp(newestReplyDate[0]) : null;
+      const parseDisplayJst = value => {
+        const match = String(value || "").match(/(20\d{2})[年\/.\-]\s?(\d{1,2})[月\/.\-]\s?(\d{1,2})(?:日)?(?:\s*[（(]?[月火水木金土日](?:曜)?[）)]?)?(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+        if (!match || match[4] === undefined) return null;
+        return Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(match[4]) - 9, Number(match[5]), Number(match[6] || 0));
+      };
+      const latestLabelTimestampForDisplay = parseDisplayJst(latestLabelText);
+      const newestReplyTimestamp = newestReplyDate ? parseDisplayJst(newestReplyDate[0]) : null;
       const chosenLatestTimestamp = newestReplyTimestamp ?? latestLabelTimestampForDisplay;
       // Do not expose stale/future timestamps as the newest reply.
       const latestPostAt = Number.isFinite(chosenLatestTimestamp) && chosenLatestTimestamp <= Date.now() + 120000
