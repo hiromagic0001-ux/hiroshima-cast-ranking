@@ -2387,6 +2387,50 @@ const server = http.createServer(async (req, res) => {
         discoverySources, discoveryCount: discoverySources.length,
         status: scoreEligible ? "複数サイト確認済み" : item.roster ? "在籍確認・評価中（評価データ不足）" : discoverySources.length ? "比較情報あり・評価データ不足" : "評価データ不足（総合順位対象外）" });
     }
+    // Keep every cast found on a verified CityHeaven shop roster visible even
+    // when no second ranking source has matched them yet. These are discovery-only
+    // records: they never receive a score or affect the formal ranking.
+    const normalizeRosterIdentity = value => String(value || "").normalize("NFKC")
+      .replace(/[☆★♡♥✦✨「」『』【】［］()（）]/g, "")
+      .replace(/[\s　・～〜ー_]/g, "").toLowerCase();
+    const normalizeRosterStore = value => String(value || "").normalize("NFKC")
+      .replace(/(?:広島|広島市|広島店|本店|支店|グループ|GROUP|\s|　|[（）()「」『』【】［］・～〜☆★])/g, "").toLowerCase();
+    const rosterRecords = sourceById.cityheaven_shop_rosters?.records || [];
+    let rosterAddedCount = 0, rosterPhotoAddedCount = 0;
+    for (const roster of rosterRecords) {
+      if (!roster?.name || !roster?.store || !roster?.href) continue;
+      const identity = normalizeRosterIdentity(roster.name);
+      const storeIdentity = normalizeRosterStore(roster.store);
+      if (!identity || !storeIdentity) continue;
+      const existing = output.find(item =>
+        normalizeRosterIdentity(item.name) === identity &&
+        normalizeRosterStore(item.storeName || item.store || "") === storeIdentity);
+      if (existing) {
+        if (!existing.profile && roster.href) existing.profile = roster.href;
+        if (!existing.profileImageUrl && roster.imageUrl) {
+          existing.profileImageUrl = roster.imageUrl;
+          rosterPhotoAddedCount++;
+        }
+        if (!existing.storeName) existing.storeName = roster.store;
+        if (!existing.storeVerification) existing.storeVerification = "official_store_roster";
+        continue;
+      }
+      output.push({
+        name: roster.name, industry: "deli", storeName: roster.store,
+        storeVerification: "official_store_roster", profile: roster.href,
+        profileImageUrl: roster.imageUrl || null, age: null,
+        score: null, scoreEligible: false, scoreCoverage: 0, sourceCount: 0,
+        evaluatedSourceCount: 0, sourceScores: [], discoverySources: ["cityheaven_shop_rosters"],
+        discoveryCount: 1, status: "公式在籍確認・評価データ不足",
+        sources: { cityheaven_shop_rosters: { href: roster.href, store: roster.store,
+          imageUrl: roster.imageUrl || null, context: roster.context || "" } }
+      });
+      rosterAddedCount++;
+    }
+    console.info(JSON.stringify({ event: "cityheaven_roster_candidates_added",
+      officialRosterCount: rosterRecords.length, addedCount: rosterAddedCount,
+      photoAddedToExistingCount: rosterPhotoAddedCount,
+      formalRankingEligible: 0 }));
     output.sort((a,b) => (b.score ?? -1) - (a.score ?? -1) || b.sourceCount - a.sourceCount || a.name.localeCompare(b.name, "ja"));
     console.info(JSON.stringify({ event: "multi_source_ranking_eligibility_audit", candidateCount: output.length,
       eligibleCount: output.filter(item => item.scoreEligible).length,
