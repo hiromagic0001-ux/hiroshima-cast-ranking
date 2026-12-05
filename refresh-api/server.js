@@ -485,7 +485,7 @@ const server = http.createServer(async (req, res) => {
       const newestAlreadyOlderThan24h = Boolean(newestTimestamp !== null && newestTimestamp < cutoff24At);
       const recent24PagesParsed = recent24Only ? pageFetches.length === pageNumbers.length && pageFetches.every(page => page.ok && page.parsed > 0) : fetchedPagesParsed;
       const recent24Complete = Boolean(hasPostMarkers && allPostsTimestamped && recent24PagesParsed && (allPagesFetched || recent24BoundaryReached || newestAlreadyOlderThan24h));
-      const previousDayBoundaryReached = Boolean(oldestTimestamp !== null && oldestTimestamp < previousDayStartAt);
+      const previousDayBoundaryReached = Boolean(oldestTimestamp !== null && oldestTimestamp <= previousDayStartAt);
       const newestOlderThanPreviousDay = Boolean(newestTimestamp !== null && newestTimestamp < previousDayStartAt);
       const previousDayComplete = Boolean(previousDayOnly && hasPostMarkers && allPostsTimestamped && recent24PagesParsed && (allPagesFetched || previousDayBoundaryReached || newestOlderThanPreviousDay));
       const previousDayCount = previousDayComplete ? previousDayRawCount : null;
