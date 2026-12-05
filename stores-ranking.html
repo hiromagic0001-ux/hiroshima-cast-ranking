@@ -53,9 +53,9 @@
    (manifest.records||[]).forEach(row=>{
     if(!row?.store||!/^https:\/\/bakusai\.com\/thr_res\//i.test(String(row.url||""))||row.type==="個人スレッド")return;
     const url=String(row.url).split("#")[0].split("?")[0],tid=(url.match(/tid=(\d+)/)||[])[1];
-    if(!["13486778","13611600","13643509","13487101","13373351","13382984"].includes(tid))return;
+    if(!["13486778","13611600","13643509","13487101","13373351","13382984","13635610"].includes(tid))return;
     const key=storeKey(row.store),unique=key+"|"+url;if(seen.has(unique))return;seen.add(unique);
-    const labels={"13486778":"煌き101","13611600":"アース33","13643509":"natural","13487101":"ぽぼろん","13373351":"ラブマシーン","13382984":"ラッシュ"};
+    const labels={"13486778":"煌き101","13611600":"アース33","13643509":"natural","13487101":"ぽぼろん","13373351":"ラブマシーン","13382984":"ラッシュ","13635610":"ラズベリー"};
     (boardLinksByStore[key] ||= []).push({url,label:labels[tid]});
    });
   }catch(error){boardLinksByStore={};}
@@ -76,6 +76,7 @@
   if(key.includes("ぽぼろん")||key.includes("ぽぽろん"))aliases.push(storeKey("ぽぼろん"),storeKey("ぽぽろん"));
   if(key.includes("ラブマシーン")||key.includes("lovemachine"))aliases.push(storeKey("ラブマシーン"),storeKey("ラブマシーン広島"),storeKey("Love Machine"));
   if(key.includes("ラッシュ")||key.includes("rush"))aliases.push(storeKey("ラッシュ"),storeKey("RUSH"));
+  if(key.includes("ラズベリー")||key.includes("raspberry"))aliases.push(storeKey("ラズベリー"),storeKey("Raspberry"));
   const matched=[key,...aliases].flatMap(k=>groups[k]||[]);
   if(key.includes("ラブマシーン")||key.includes("lovemachine")){
    matched.push({url:"https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13373351/tp=6/#tab=0",label:"ラブマシーン"});
