@@ -2981,8 +2981,14 @@ const server = http.createServer(async (req, res) => {
         const pageTitle = page("title").first().text().trim();
         const ogTitle = page('meta[property="og:title"]').attr("content") || pageTitle;
         const metaImage = page('meta[property="og:image"]').attr("content") || page('meta[name="twitter:image"]').attr("content") || page('meta[property="twitter:image"]').attr("content");
-        // Do not use generic social-preview images; only an image explicitly tied to the cast name is accepted.
+        // Accept a portrait when its alt text names the cast, it is a dedicated
+        // CityHeaven girl asset, or the individual profile title independently
+        // identifies this exact cast. This recovers pages with blank image alt text
+        // while still rejecting generic banners and logos.
         const castName = String(item.name || "").trim();
+        const titlePrefix = String(ogTitle).split(/[｜|]/)[0].trim();
+        const titleCastName = titlePrefix.replace(/^.*[」』】]\s*/, "").replace(/\s*[（(]\d{1,2}歳[）)]\s*$/, "").trim();
+        const isExactProfileTitleMatch = !!castName && normalizeName(titleCastName) === normalizeName(castName);
         const matchingImages = [];
         const isCityHeavenCastProfile = parsed.hostname.endsWith("cityheaven.net") && /girlid-\d+/i.test(parsed.pathname);
         // NSNN individual cast pages may expose the portrait only through og:image.
@@ -3017,8 +3023,13 @@ const server = http.createServer(async (req, res) => {
                   ["img.cityheaven.net", "img2.cityheaven.net"].includes(candidate.hostname.toLowerCase());
               } catch {}
             }
-            // A dedicated girl-photo CDN asset on an individual profile is a portrait.
-            if (exactAltMatch || verifiedCityHeavenPortrait) matchingImages.push(src);
+            // An exact cast-name page title is an identity anchor when image alt text is blank.
+            if (exactAltMatch || verifiedCityHeavenPortrait || isExactProfileTitleMatch) {
+              try {
+                const candidate = new URL(src, profileUrl);
+                if (isVerifiedImageAsset(candidate.href)) matchingImages.push(candidate.href);
+              } catch {}
+            }
           }
         });
         // On an individual CityHeaven girlid page, accept only its dedicated
@@ -3039,14 +3050,8 @@ const server = http.createServer(async (req, res) => {
             if (isVerifiedImageAsset(candidate.href)) matchingImages.push(candidate.href);
           } catch {}
         }
-        const rawImage = matchingImages[0] || null;
-        let imageUrl = null;
-        if (rawImage) {
-          try {
-            const candidate = new URL(rawImage, profileUrl);
-            if (isVerifiedImageAsset(candidate.href)) imageUrl = candidate.href;
-          } catch {}
-        }
+        const rawImage = [...new Set(matchingImages)][0] || null;
+        const imageUrl = rawImage;
         const fucolleStore = page('a[href*="/shop/shop"]').first().text().replace(/\s+/g, " ").trim() || null;
         // NSNN profile title format: cast name | official shop name（area）...
         const nsnnTitleStore = parsed.hostname.endsWith("nsnn.jp")
