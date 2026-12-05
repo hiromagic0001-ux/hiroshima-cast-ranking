@@ -12,7 +12,9 @@
  const API="https://hiroshima-cast-refresh-api.onrender.com/api/stores/cityheaven-ranking";
  const STORE_KEY="hiroshima-cast-ranking:store-popularity:v1";
  const CAST_KEY="hiroshima-cast-ranking:multi-source:v4";
- const TTL=60*60*1000;\n const BOARD_MANIFEST="/switcher/board-thread-manifest.json";\n let boardLinksByStore=null;
+ const TTL=60*60*1000;
+ const BOARD_MANIFEST="/switcher/board-thread-manifest.json";
+ let boardLinksByStore=null;
  const status=document.getElementById("status"),list=document.getElementById("list"),button=document.getElementById("refresh");
  const progressStage=document.getElementById("progress-stage"),progressPercent=document.getElementById("progress-percent"),progressFill=document.getElementById("progress-fill");
  function showProgress(p){const n=Math.max(0,Math.min(100,Number(p?.percent)||0));progressStage.textContent=p?.stage||"取得中";progressPercent.textContent=n+"%";progressFill.style.width=n+"%";}
@@ -39,7 +41,35 @@
    return {cast:c,average:scores.reduce((n,v)=>n+v.points,0)/scores.length};
   }).sort((a,b)=>b.average-a.average||a.cast.name.localeCompare(b.cast.name,"ja")).slice(0,3);
  }
- function render(data){
+ function storeKey(value){return norm(value).replace(/[^a-z0-9ぁ-ゖァ-ヺ一-龯]/g,"");}
+ async function loadBoardLinks(){
+  if(boardLinksByStore)return boardLinksByStore;
+  boardLinksByStore={};
+  try{
+   const response=await fetch(BOARD_MANIFEST,{cache:"no-store"});
+   if(!response.ok)throw new Error("manifest unavailable");
+   const manifest=await response.json();
+   const seen=new Set();
+   (manifest.records||[]).forEach(row=>{
+    if(!row?.store||!/^https:\/\/bakusai\.com\/thr_res\//i.test(String(row.url||"")))return;
+    if(row.type==="個人スレッド")return;
+    const key=storeKey(row.store),url=String(row.url).split("#")[0].split("?")[0];
+    const unique=key+"|"+url;if(seen.has(unique))return;seen.add(unique);
+    const tid=(url.match(/tid=(\d+)/)||[])[1];
+    const labels={"13373351":"アース31","13486778":"アース32","13611600":"アース33"};
+    (boardLinksByStore[key] ||= []).push({url,label:labels[tid]||"掲示板を開く"});
+   });
+  }catch(error){boardLinksByStore={};}
+  return boardLinksByStore;
+ }
+ function findBoardLinks(shop,groups){
+  const key=storeKey(shop.name),aliases=[];
+  if(key.includes("煌き")&&key.includes("kirameki"))aliases.push(storeKey("煌き KIRAMEKI"));
+  if(key.includes("ares")||key.includes("アース"))aliases.push(storeKey("Ares(アース)☆超恋人軍団☆広島最大級！！"));
+  return [...new Map([key,...aliases].flatMap(k=>groups[k]||[]).map(v=>[v.url,v])).values()];
+ }
+ async function render(data){
+  await loadBoardLinks();
   list.replaceChildren();
   const previous=new Map((data.previousWithin24h?data.previousRecords||[]:[]).map(x=>[String(x.href||""),x.reviewCount]));
   const castCache=cached(CAST_KEY),casts=castCache?.records||[];
@@ -54,6 +84,14 @@
    const latest=document.createElement("div");latest.className="latest";
    latest.textContent="最新書き込み："+(shop.latestPostAt?new Date(shop.latestPostAt).toLocaleString("ja-JP"):"日時未取得");
    card.append(latest);
+   const boardLinks=findBoardLinks(shop,boardLinksByStore);
+   if(boardLinks.length){
+    const board=document.createElement("div");board.className="board-links";
+    const label=document.createElement("div");label.className="board-links-label";label.textContent="爆サイ掲示板";
+    board.append(label);
+    boardLinks.forEach(item=>{const a=document.createElement("a");a.href=item.url;a.target="_blank";a.rel="noopener noreferrer";a.textContent=item.label;a.setAttribute("aria-label",shop.name+"の"+item.label+"を開く");board.append(a);});
+    card.append(board);
+   }
    const tops=popularFor(shop,casts);
    if(tops.length){
     const label=document.createElement("div");label.className="castheading";label.textContent="人気キャスト TOP "+tops.length;card.append(label);
