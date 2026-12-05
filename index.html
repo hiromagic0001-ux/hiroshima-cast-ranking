@@ -116,6 +116,11 @@ const multiStoreOf=x=>{
  if(values.some(v=>{const key=normalizeStoreKey(v);return key==="rush"||key==="ラッシュ"||key.startsWith("rush(")||key.includes("rushラッシュグループ")||key.includes("rushgroup");}))return "rush";
  const explicit=values.find(v=>shops.some(shop=>normalizeStoreKey(shop.name)===normalizeStoreKey(v)));
  if(explicit){const matched=shops.find(shop=>normalizeStoreKey(shop.name)===normalizeStoreKey(explicit));if(matched)return cityHeavenStoreKey(matched);}
+ // The API has already verified these store affiliations from source/profile evidence.
+ // Keep them visible even when the separate CityHeaven shop directory is unavailable.
+ if(typeof x.storeName==="string"&&x.storeName.trim()&&
+    ["source_explicit","profile_store_link","profile_title_candidate","profile_store_path","official_store_roster"].includes(x.storeVerification)&&
+    x.storeVerification!=="conflicting_sources")return "named:"+normalizeStoreKey(x.storeName);
  const castKey=normalizeStoreKey(x.name);
  const auditMatches=(cityheavenCastAudit?.matches||[]).filter(m=>normalizeStoreKey(m.castName)===castKey&&m.cityheavenShop);
  const auditStores=[...new Map(auditMatches.map(m=>[normalizeStoreKey(m.cityheavenShop),m.cityheavenShop])).values()];
@@ -126,7 +131,7 @@ const multiStoreOf=x=>{
  if(urls.some(u=>u.includes("/rush/")))return "rush";
  return "unknown";
 };
-const storeOptionLabel=key=>key==="coco"?"広島で評判のお店はココです！":key==="rush"?"RUSH（ラッシュグループ）":key.startsWith("cityheaven:")?(multiStoreSources.flatMap(s=>s.records||[]).find(shop=>cityHeavenStoreKey(shop)===key)?.name||"CityHeaven掲載店舗"):key.startsWith("named:")?key.slice(6):"";
+const storeOptionLabel=key=>key==="coco"?"広島で評判のお店はココです！":key==="rush"?"RUSH（ラッシュグループ）":key.startsWith("cityheaven:")?(multiStoreSources.flatMap(s=>s.records||[]).find(shop=>cityHeavenStoreKey(shop)===key)?.name||"CityHeaven掲載店舗"):key.startsWith("named:")?(multiRecords.find(x=>typeof x.storeName==="string"&&normalizeStoreKey(x.storeName)===key.slice(6))?.storeName||key.slice(6)):"";
 const storeLabel=x=>storeOf(x)==='coco'?'所属確認：広島で評判のお店はココです！（公式在籍一覧とプロフィールURLを照合）':storeOf(x)==='rush'?'所属確認：RUSH（ラッシュグループ）':'所属未確認：公式在籍情報との照合待ち';
 function refreshStoreOptions(){const select=document.getElementById("storeFilter");const previous=select.value;const counts=new Map();for(const x of entries){const key=storeOf(x);if(key!=="unknown")counts.set(key,(counts.get(key)||0)+1);}for(const x of multiRecords){const key=multiStoreOf(x);if(key!=="unknown")counts.set(key,(counts.get(key)||0)+1);}const shopSource=multiStoreSources.find(s=>s.id==="cityheaven_shop_ranking");for(const shop of shopSource?.records||[]){const key=cityHeavenStoreKey(shop);if(!counts.has(key))counts.set(key,0);}select.replaceChildren();const all=document.createElement("option");all.value="all";all.textContent="全店舗";select.append(all);[...counts.keys()].sort((a,b)=>storeOptionLabel(a).localeCompare(storeOptionLabel(b),"ja")).forEach(key=>{const option=document.createElement("option");option.value=key;const count=counts.get(key)||0;option.textContent=storeOptionLabel(key)+(key.startsWith("cityheaven:")?(count?"（候補"+count+"名）":"（キャスト未照合）"):"");select.append(option);});select.value=counts.has(previous)?previous:"all";}
 const list=document.getElementById('list'),q=document.getElementById('q'),sort=document.getElementById('sort'),meta=document.getElementById('meta'),storeFilter=document.getElementById('storeFilter');
