@@ -388,7 +388,7 @@ const server = http.createServer(async (req, res) => {
           pageFetches.push(...results);
           checkedPages.push(...batch);
           const timestamps = [...extractedPosts.values()].map(post => {
-            const match = String(post.date || "").match(/(20\d{2})[年\\/\\.\\-]\\s?(\d{1,2})[月\\/\\.\\-]\\s?(\d{1,2})(?:日)?(?:\\s*[（(]?[月火水木金土日](?:曜)?[）)]?)?\\s+(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+            const match = String(post.date || "").match(/(20\d{2})[年\/.\-]\s?(\d{1,2})[月\/.\-]\s?(\d{1,2})(?:日)?(?:\s*[（(]?[月火水木金土日](?:曜)?[）)]?)?\s+(\d{1,2}):(\d{2})(?::(\d{2}))?/);
             return match ? Date.UTC(Number(match[1]), Number(match[2])-1, Number(match[3]), Number(match[4])-9, Number(match[5]), Number(match[6] || 0)) : null;
           }).filter(Number.isFinite);
           const oldest = timestamps.length ? Math.min(...timestamps) : null;
