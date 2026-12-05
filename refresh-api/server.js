@@ -363,7 +363,22 @@ const server = http.createServer(async (req, res) => {
           return { page: pageNo, ok: false, error: String(error?.message || error).slice(0, 120) };
         }
       };
-      if (recent30Only) {
+      const recent24Only = requestUrl.searchParams.get("window") === "24h";
+      if (recent24Only) {
+        const checkedPages = [];
+        const cutoff24ForFetch = Date.now() - 24 * 60 * 60 * 1000;
+        for (const pageNo of pageNumbers) {
+          const result = await fetchPage(pageNo);
+          pageFetches.push(result);
+          checkedPages.push(pageNo);
+          const timestamps = [...extractedPosts.values()].map(post => parseJstPostTimestamp(post.date)).filter(Number.isFinite);
+          const oldest = timestamps.length ? Math.min(...timestamps) : null;
+          const newest = timestamps.length ? Math.max(...timestamps) : null;
+          if (oldest !== null && oldest <= cutoff24ForFetch) break;
+          if (newest !== null && newest < cutoff24ForFetch) break;
+        }
+        pageNumbers = checkedPages;
+      } else if (recent30Only) {
         const checkedPages = [];
         for (const pageNo of pageNumbers) {
           const result = await fetchPage(pageNo);
@@ -440,7 +455,8 @@ const server = http.createServer(async (req, res) => {
       const allPostsTimestamped = timestampedPublicPosts.length === extractedPosts.size;
       const recent24BoundaryReached = Boolean(oldestTimestamp !== null && oldestTimestamp <= cutoff24At);
       const newestAlreadyOlderThan24h = Boolean(newestTimestamp !== null && newestTimestamp < cutoff24At);
-      const recent24Complete = Boolean(hasPostMarkers && allPostsTimestamped && fetchedPagesParsed && (allPagesFetched || recent24BoundaryReached || newestAlreadyOlderThan24h));
+      const recent24PagesParsed = recent24Only ? pageFetches.length === pageNumbers.length && pageFetches.every(page => page.ok && page.parsed > 0) : fetchedPagesParsed;
+      const recent24Complete = Boolean(hasPostMarkers && allPostsTimestamped && recent24PagesParsed && (allPagesFetched || recent24BoundaryReached || newestAlreadyOlderThan24h));
       const recent24Count = recent24Complete ? recent24RawCount : null;
       // In an individual cast thread, "上げるな" usually means "do not bump this thread":
       // replies push the thread upward and make the cast more visible. Do not confuse this
@@ -488,7 +504,7 @@ const server = http.createServer(async (req, res) => {
       console.log(JSON.stringify({ event: "bakusai_fetch_diagnostic", httpStatus: 200, htmlBytes: Buffer.byteLength(html), title, bodyTextLength: bodyText.length, postNumberAnchors, extractedPosts: posts.length, latestPageFetch, raw471Found: raw471 >= 0, rawBodyMarkers, rawPostMarkers, paginationLinks, structuralSamples }));
       return send(res, 200, {
         ok: true, title, replyCount, threshold: 999, reached: replyCount !== null && replyCount >= 999,
-        diagnostics: { htmlBytes: Buffer.byteLength(html), bodyTextLength: bodyText.length, postNumberAnchors, extractedPosts: posts.length, parsedPublicPosts: extractedPosts.size, recent365Count, recent365Complete, recent365Cutoff, recent30Count, recent30Complete, recent30Cutoff, recent24Count, recent24Complete, oldestParsedPostDate, latestPageFetch, pageFetches, pageCount, paginationLinks, structuralSamples },
+        diagnostics: { htmlBytes: Buffer.byteLength(html), bodyTextLength: bodyText.length, postNumberAnchors, extractedPosts: posts.length, parsedPublicPosts: extractedPosts.size, recent365Count, recent365Complete, recent365Cutoff, recent30Count, recent30Complete, recent30Cutoff, recent24Count, recent24Complete, oldestParsedPostDate, latestPageFetch, pageFetches, pageCount, recent24Only, recent24PagesParsed, postDateSamples: [...extractedPosts.values()].slice(0, 25).map(post => ({postNo:post.postNo,date:post.date})), paginationLinks, structuralSamples },
         activeUrl: switched ? successorUrl : target.toString(), successorUrl, switched,
         latestPostAt,
         recent365Count, recent365Complete, recent365Cutoff, recent30Count, recent30Complete, recent30Cutoff, recent24Count, recent24Complete, oldestParsedPostDate, recent365Mentions, recent30Mentions,
