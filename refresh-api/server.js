@@ -308,7 +308,7 @@ const server = http.createServer(async (req, res) => {
       baseThreadUrl.hash = "";
       // Accept stored links with optional pagination suffixes and rebuild each page from the thread root.
       baseThreadUrl.pathname = baseThreadUrl.pathname.replace(/(?:\/(?:p|tp|rw)=\d+)+\/?$/, "").replace(/\/$/, "") + "/";
-      const pageCount = replyCount !== null && replyCount > 0 ? Math.ceil(replyCount / 50) : 1;
+      const pageCount = replyCount !== null && replyCount > 0 ? Math.ceil(replyCount / 20) : 1;
       const recent30Only = requestUrl.searchParams.get("window") === "30d";
       const previousDayOnly = requestUrl.searchParams.get("window") === "previous-day";
       const nowJstForWindow = new Date(Date.now() + 9 * 60 * 60 * 1000);
@@ -469,7 +469,7 @@ const server = http.createServer(async (req, res) => {
       const reached365Boundary = Boolean(oldestParsedPostDate && oldestParsedPostDate <= recent365Cutoff);
       const allPostsDated = datedPublicPosts.length === extractedPosts.size;
       const hasPostMarkers = extractedPosts.size > 0 || pageFetches.some(page => page.parsed > 0) || replyCount === 0;
-      const fetchedPagesParsed = pageFetches.length === pageNumbers.length && pageFetches.every(page => page.ok && page.parsed === Math.max(0, Math.min(50, replyCount - ((page.page - 1) * 50))));
+      const fetchedPagesParsed = pageFetches.length === pageNumbers.length && pageFetches.every(page => page.ok && page.parsed === Math.max(0, Math.min(20, replyCount - ((page.page - 1) * 20))));
       const allPagesFetched = pageNumbers.length === pageCount && fetchedPagesParsed;
       const recent365Complete = Boolean(replyCount !== null && hasPostMarkers && allPostsDated && fetchedPagesParsed && (allPagesFetched || reached365Boundary));
       const reached30Boundary = Boolean(oldestParsedPostDate && oldestParsedPostDate <= recent30Cutoff);
