@@ -385,10 +385,15 @@ const server = http.createServer(async (req, res) => {
       const nowJst = new Date(Date.now() + 9 * 60 * 60 * 1000);
       const cutoffJst = new Date(nowJst.getTime() - 365 * 24 * 60 * 60 * 1000);
       const recent365Cutoff = cutoffJst.toISOString().slice(0, 10);
+      const parseJstPostTimestamp = value => {
+        const match = String(value || "").match(/(20\d{2})[年\/\.\-]\s?(\d{1,2})[月\/\.\-]\s?(\d{1,2})(?:日)?(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+        if (!match || match[4] === undefined) return null;
+        return Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(match[4]) - 9, Number(match[5]), Number(match[6] || 0));
+      };
       const datedPublicPosts = [...extractedPosts.values()].map(post => {
         const match = String(post.date || "").match(/(20\d{2})\D+(\d{1,2})\D+(\d{1,2})/);
         if (!match) return null;
-        return { postNo: post.postNo, date: match[1] + "-" + String(match[2]).padStart(2,"0") + "-" + String(match[3]).padStart(2,"0") };
+        return { postNo: post.postNo, date: match[1] + "-" + String(match[2]).padStart(2,"0") + "-" + String(match[3]).padStart(2,"0"), timestamp: parseJstPostTimestamp(post.date) };
       }).filter(Boolean);
       const cutoff30Jst = new Date(nowJst.getTime() - 30 * 24 * 60 * 60 * 1000);
       const recent30Cutoff = cutoff30Jst.toISOString().slice(0, 10);
@@ -401,6 +406,16 @@ const server = http.createServer(async (req, res) => {
       const safeDatedPublicPosts = datedPublicPosts.filter(post => !isSensitiveSexualClaimPost(post));
       const recent365Count = safeDatedPublicPosts.filter(post => post.date >= recent365Cutoff).length;
       const recent30Count = safeDatedPublicPosts.filter(post => post.date >= recent30Cutoff).length;
+      const cutoff24At = Date.now() - 24 * 60 * 60 * 1000;
+      const timestampedPublicPosts = datedPublicPosts.filter(post => Number.isFinite(post.timestamp));
+      const recent24RawCount = timestampedPublicPosts.filter(post => post.timestamp >= cutoff24At && post.timestamp <= Date.now()).length;
+      const oldestTimestamp = timestampedPublicPosts.length ? Math.min(...timestampedPublicPosts.map(post => post.timestamp)) : null;
+      const newestTimestamp = timestampedPublicPosts.length ? Math.max(...timestampedPublicPosts.map(post => post.timestamp)) : null;
+      const allPostsTimestamped = timestampedPublicPosts.length === extractedPosts.size;
+      const recent24BoundaryReached = Boolean(oldestTimestamp !== null && oldestTimestamp <= cutoff24At);
+      const newestAlreadyOlderThan24h = Boolean(newestTimestamp !== null && newestTimestamp < cutoff24At);
+      const recent24Complete = Boolean(hasPostMarkers && allPostsTimestamped && fetchedPagesParsed && (allPagesFetched || recent24BoundaryReached || newestAlreadyOlderThan24h));
+      const recent24Count = recent24Complete ? recent24RawCount : null;
       const countMentionsSince = cutoff => Object.fromEntries(mentionNames.map(name => {
         const foldedName = foldKana(name);
         const hits = datedPublicPosts.filter(post => {
@@ -469,10 +484,10 @@ const server = http.createServer(async (req, res) => {
       console.log(JSON.stringify({ event: "bakusai_fetch_diagnostic", httpStatus: 200, htmlBytes: Buffer.byteLength(html), title, bodyTextLength: bodyText.length, postNumberAnchors, extractedPosts: posts.length, latestPageFetch, raw471Found: raw471 >= 0, rawBodyMarkers, rawPostMarkers, paginationLinks, structuralSamples }));
       return send(res, 200, {
         ok: true, title, replyCount, threshold: 999, reached: replyCount !== null && replyCount >= 999,
-        diagnostics: { htmlBytes: Buffer.byteLength(html), bodyTextLength: bodyText.length, postNumberAnchors, extractedPosts: posts.length, parsedPublicPosts: extractedPosts.size, recent365Count, recent365Complete, recent365Cutoff, recent30Count, recent30Complete, recent30Cutoff, oldestParsedPostDate, latestPageFetch, pageFetches, pageCount, paginationLinks, structuralSamples },
+        diagnostics: { htmlBytes: Buffer.byteLength(html), bodyTextLength: bodyText.length, postNumberAnchors, extractedPosts: posts.length, parsedPublicPosts: extractedPosts.size, recent365Count, recent365Complete, recent365Cutoff, recent30Count, recent30Complete, recent30Cutoff, recent24Count, recent24Complete, oldestParsedPostDate, latestPageFetch, pageFetches, pageCount, paginationLinks, structuralSamples },
         activeUrl: switched ? successorUrl : target.toString(), successorUrl, switched,
         latestPostAt,
-        recent365Count, recent365Complete, recent365Cutoff, recent30Count, recent30Complete, recent30Cutoff, oldestParsedPostDate, recent365Mentions, recent30Mentions,
+        recent365Count, recent365Complete, recent365Cutoff, recent30Count, recent30Complete, recent30Cutoff, recent24Count, recent24Complete, oldestParsedPostDate, recent365Mentions, recent30Mentions,
         visibilitySuppression,
         posts,
         postsAvailable: posts.length > 0,
