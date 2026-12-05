@@ -2482,18 +2482,7 @@ const server = http.createServer(async (req, res) => {
         // affiliation. Do not promote labels such as "中区デリヘル" to store names.
         return null;
       };
-      const userVerifiedProfileUrls = normalizeStoreLabel(item.storeName || "") === normalizeStoreLabel("RUSH")
-        ? [normalizeName(item.name)].some(name => [normalizeName("ブルマ"), normalizeName("ブルマー")].includes(name))
-          ? ["https://www.cityheaven.net/hiroshima/A3401/A340101/rush/girlid-64319837/"]
-          : normalizeName(item.name) === normalizeName("ミウ")
-            ? ["https://www.cityheaven.net/hiroshima/A3401/A340101/rush/girlid-53813734/"]
-            : normalizeName(item.name) === normalizeName("メイ") || normalizeName(item.name) === normalizeName("MEI")
-              ? ["https://yoasobi-heaven.com/ja/hiroshima/YA3401/rush/girlid-14020683/"]
-              : normalizeName(item.name) === normalizeName("ユノハ") || normalizeName(item.name) === normalizeName("YUNOHA")
-                ? ["https://www.cityheaven.net/hiroshima/A3401/A340101/rush/girlid-28810342/"]
-                : []
-        : [];
-      const profileUrls = [...new Set([item.profile, ...sourceRecords.map(record => record?.href), ...userVerifiedProfileUrls]
+      const profileUrls = [...new Set([item.profile, ...sourceRecords.map(record => record?.href)]
         .filter(value => typeof value === "string" && (value.startsWith("https://") || value.startsWith("http://"))) )];
       const cityHeavenDirectory = sourceById.cityheaven_shop_ranking?.records || [];
       const cityHeavenStoreFromUrl = value => {
@@ -2521,17 +2510,26 @@ const server = http.createServer(async (req, res) => {
         ? cityHeavenRoster.filter(record => bodySignature(record.context) === candidateBodySignature)
         : [];
       const exactNameMatches = [...new Map(cityHeavenRoster
-        .filter(record => normalizeName(record.name) === candidateNameKey)
+        .filter(record => normalizeName(record.name) === candidateNameKey && rosterStoreMatches(record))
         .map(record => [record.href || (record.name + "|" + record.store), record])).values()];
       // Promotional display suffixes can make a verified shop-roster name look
       // different (e.g. "いちご★プレミアム☆彡" vs roster name "いちご").
       // Permit a prefix match only when the source independently confirms the
       // same shop, the roster match is unique, and the portrait filename ID
       // exactly equals that roster profile's girlid.
-      const candidateStoreKeys = new Set(sourceRecords
-        .map(record => record?.store || record?.storeName || record?.shopName)
-        .filter(value => typeof value === "string" && value.trim())
-        .map(normalizeStoreLabel));
+      // Store-first identity resolution: only compare a cast against profiles
+      // from the same explicitly verified shop. This rule applies to every cast,
+      // not to a hand-maintained list of individual profile URLs.
+      const candidateStoreKeys = new Set([
+        item.storeName,
+        ...sourceRecords.map(record => record?.store || record?.storeName || record?.shopName)
+      ].filter(value => typeof value === "string" && value.trim())
+        .map(normalizeStoreLabel).filter(value => value && value.length >= 3));
+      const rosterStoreMatches = record => {
+        const rosterStoreKey = normalizeStoreLabel(record?.store || "");
+        return rosterStoreKey.length >= 3 && [...candidateStoreKeys].some(key =>
+          key === rosterStoreKey || key.startsWith(rosterStoreKey) || rosterStoreKey.startsWith(key));
+      };
       const promotionalStoreMatches = [...new Map(cityHeavenRoster
         .filter(record => {
           const rosterName = normalizeName(record?.name);
@@ -2559,10 +2557,6 @@ const server = http.createServer(async (req, res) => {
       const storeNames = [...new Set([
         ...sourceRecords.map(record => cleanStoreLabel(record?.store || record?.storeName || record?.shopName || contextStore(record))),
         ...profileUrls.map(cityHeavenStoreFromUrl),
-        // These exact RUSH profile URLs were independently verified and are scoped
-        // to the RUSH shop path; use them as an explicit store affiliation only
-        // for the matching, hard-coded cast/profile pairs above.
-        ...(userVerifiedProfileUrls.length ? ["RUSH"] : []),
         ...(cityHeavenRosterStores.length === 1 ? cityHeavenRosterStores : [])
       ].map(value => value ? cleanStoreLabel(value) : null).filter(value => value && !isGenericStoreLabel(value)))];
       const normalizedStores = [...new Set(storeNames.map(normalizeStoreLabel))];
