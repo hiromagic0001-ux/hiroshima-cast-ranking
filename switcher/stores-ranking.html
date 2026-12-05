@@ -47,9 +47,19 @@
   if(boardLinksByStore)return boardLinksByStore;
   boardLinksByStore={};
   try{
-   const response=await fetch(BOARD_MANIFEST,{cache:"no-store"});
-   if(!response.ok)throw new Error("manifest unavailable");
-   const manifest=await response.json(),seen=new Set();
+   let manifest=null;
+   // Main site publishes the repository root; portal publishes /switcher as its web root.
+   // Try both public paths so the same page works on either Render static site.
+   for(const path of [BOARD_MANIFEST,"/board-thread-manifest.json","/switcher/board-thread-manifest.json"]){
+    try{
+     const response=await fetch(path,{cache:"no-store"});
+     if(!response.ok)continue;
+     const candidate=await response.json();
+     if(Array.isArray(candidate.records)){manifest=candidate;break;}
+    }catch(_){}
+   }
+   if(!manifest)throw new Error("manifest unavailable");
+   const seen=new Set();
    (manifest.records||[]).forEach(row=>{
     if(!row?.store||!/^https:\/\/bakusai\.com\/thr_res\//i.test(String(row.url||""))||row.type==="個人スレッド")return;
     const url=String(row.url).split("#")[0].split("?")[0],tid=(url.match(/tid=(\d+)/)||[])[1];
