@@ -287,8 +287,11 @@ const server = http.createServer(async (req, res) => {
       const latestLabelMatch = latestLabelText.match(visibleDatePattern);
       if (latestLabelMatch) visibleDates.push(latestLabelMatch[0]);
       for (const raw of visibleDates) {
-        const normalized = raw.replace(/年|月/g, "/").replace(/日/g, "").replace(/[.]/g, "/").replace(/[（(]?[月火水木金土日](?:曜)?[）)]?/g, "").replace(/\s*T\s*/, " ");
-        const parsed = Date.parse(normalized);
+        const normalized = raw.replace(/年|月/g, "/").replace(/日/g, "").replace(/[.]/g, "/").replace(/[（(]?[月火水木金土日](?:曜)?[）)]?/g, "").replace(/\s*T\s*/, " ").trim();
+        // Bakusai's visible timestamps are Japan local time, not server-local/UTC.
+        // Explicitly attach +09:00 so the browser does not add another nine hours.
+        const hasClock = /\b\d{1,2}:\d{2}(?::\d{2})?\b/.test(normalized);
+        const parsed = Date.parse(normalized.replace(" ", "T") + (hasClock ? "+09:00" : "T00:00:00+09:00"));
         if (Number.isFinite(parsed) && parsed > 0) dateCandidates.push(parsed);
       }
       const latestPostAt = dateCandidates.length ? new Date(Math.max(...dateCandidates)).toISOString() : null;
