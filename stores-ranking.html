@@ -76,7 +76,11 @@
   if(key.includes("ぽぼろん")||key.includes("ぽぽろん"))aliases.push(storeKey("ぽぼろん"),storeKey("ぽぽろん"));
   if(key.includes("ラブマシーン")||key.includes("lovemachine"))aliases.push(storeKey("ラブマシーン"),storeKey("ラブマシーン広島"),storeKey("Love Machine"));
   if(key.includes("ラッシュ")||key.includes("rush"))aliases.push(storeKey("ラッシュ"),storeKey("RUSH"));
-  return [...new Map([key,...aliases].flatMap(k=>groups[k]||[]).map(v=>[v.url,v])).values()];
+  const matched=[key,...aliases].flatMap(k=>groups[k]||[]);
+  if(key.includes("ラブマシーン")||key.includes("lovemachine")){
+   matched.push({url:"https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13373351/tp=6/#tab=0",label:"ラブマシーン"});
+  }
+  return [...new Map(matched.map(v=>[v.url.split("#")[0],v])).values()];
  }
  async function render(data){
   await loadBoardLinks();
