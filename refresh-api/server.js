@@ -1137,13 +1137,17 @@ const server = http.createServer(async (req, res) => {
       }
       const name = String(cardName || a.text().replace(/\s+/g, " ").trim() || match[3]).trim();
       if (!name || name.length > 120) return;
-      const reviewMatch = cardText.match(/口コミ\s*[:：]?\s*([\d,]+)\s*件/);
-      records.push({ name, rank: records.length + 1, href: absolute.href,
+      const reviewMatch = cardText.match(/(?:口コミ|クチコミ|レビュー)\\s*[:：]?\\s*([\\d,]+)\\s*件/i) || cardText.match(/([\\d,]+)\\s*件\\s*(?:の)?(?:口コミ|クチコミ|レビュー)/i);
+      records.push({ name, sourceRank: records.length + 1, rank: null, href: absolute.href,
         reviewCount: reviewMatch ? Number(reviewMatch[1].replace(/,/g, "")) : null,
-        metric: "CityHeaven広島デリヘルTOP20掲載順（店舗単位）", context: cardText.slice(0, 700) });
+        metric: "CityHeaven広島店舗口コミ件数順", context: cardText.slice(0, 700) });
       audit.uniqueShopLinks.push({ name, href: absolute.href });
     });
     if (records.length < 3) return send(res, 502, { ok: false, error: "cityheaven_shop_ranking_cards_validation_failed", recordCount: records.length, audit }, origin);
+    records.sort((a,b) => (Number.isFinite(b.reviewCount)?b.reviewCount:-1) - (Number.isFinite(a.reviewCount)?a.reviewCount:-1) || a.sourceRank-b.sourceRank);
+    records.forEach((record,index)=>{record.rank=index+1;});
+    audit.reviewCountKnown = records.filter(x=>Number.isFinite(x.reviewCount)).length;
+    audit.reviewCountMissing = records.filter(x=>!Number.isFinite(x.reviewCount)).map(x=>x.name);
     const payload = { ok: true, checkedAt: new Date().toISOString(), sourceStats: [{
       id: "cityheaven_shop_ranking", label: "CityHeaven・広島店舗ランキング", ok: true,
       recordCount: records.length, url: "https://www.cityheaven.net/hiroshima/shop-ranking-204976/"
