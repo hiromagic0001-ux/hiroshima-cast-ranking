@@ -66,6 +66,7 @@
   if(key.includes("煌き")||key.includes("kirameki"))aliases.push(storeKey("煌き KIRAMEKI"));
    if(key.includes("アース")||key.includes("ares"))aliases.push(storeKey("Ares(アース)"));
   if(key.includes("ぽぼろん")||key.includes("ぽぽろん"))aliases.push(storeKey("ぽぼろん"),storeKey("ぽぽろん"));
+  if(key.includes("ラブマシーン")||key.includes("lovemachine"))aliases.push(storeKey("ラブマシーン"),storeKey("ラブマシーン広島"),storeKey("Love Machine"));
   return [...new Map([key,...aliases].flatMap(k=>groups[k]||[]).map(v=>[v.url,v])).values()];
  }
  async function render(data){
