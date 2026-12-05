@@ -8,7 +8,7 @@ const ALLOWED_ORIGINS = new Set([ALLOWED_ORIGIN, "https://hiroshima-cast-ranking
 let lastFetchAt = 0;
 let cachedInspection = null;
 let rankingLinkAuditJob = null;
-let cachedMultiSourceRanking = null;
+let cachedMultiSourceRanking = null;\nlet cachedCityHeavenStoreRanking = null;
 let multiSourcePartialRanking = null;
 let multiSourceProgress = { active: false, completed: 0, total: 10, percent: 0, stage: "未開始", updatedAt: new Date().toISOString() };
 
@@ -1085,6 +1085,74 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, { ok: true, ...multiSourceProgress }, origin);
   }
 
+  if (pathname === "/api/stores/cityheaven-ranking" && req.method === "GET") {
+    if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);
+    const force = requestUrl.searchParams.get("refresh") === "1";
+    if (!force && cachedCityHeavenStoreRanking && Date.now() - cachedCityHeavenStoreRanking.cachedAtMs < 15 * 60 * 1000) {
+      return send(res, 200, { ...cachedCityHeavenStoreRanking.payload, cached: true }, origin);
+    }
+    const urls = ["https://www.cityheaven.net/hiroshima/shop-ranking-204976/",
+      "https://r.jina.ai/https://www.cityheaven.net/hiroshima/shop-ranking-204976/"];
+    const errors = [];
+    let parsedPage = null;
+    for (const url of urls) {
+      try {
+        const response = await fetch(url, { signal: AbortSignal.timeout(18000), redirect: "follow",
+          headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+            "accept": "text/html,application/xhtml+xml" } });
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        const text = await response.text();
+        const $ = cheerio.load(text);
+        const title = $("title").text().replace(/\\s+/g, " ").trim();
+        const bodyText = $("body").text().replace(/\\s+/g, " ").trim();
+        if (!/【広島】デリヘルTOP20|デリヘルTOP20|シティヘブン/.test(title + " " + bodyText)) throw new Error("cityheaven_shop_ranking_page_validation_failed");
+        parsedPage = { $, title, url };
+        break;
+      } catch (error) { errors.push(String(error?.message || error)); }
+    }
+    if (!parsedPage) return send(res, 502, { ok: false, error: "store_ranking_fetch_failed", details: errors }, origin);
+    const { $, title, url } = parsedPage;
+    const records = [], seen = new Set();
+    const audit = { acceptedShopLinks: 0, uniqueShopLinks: [] };
+    $("a[href]").each((_, element) => {
+      const a = $(element), raw = a.attr("href") || "";
+      let absolute;
+      try { absolute = new URL(raw, url); } catch { return; }
+      if (!/^(?:www\\.)?cityheaven\\.net$/i.test(absolute.hostname)) return;
+      const match = absolute.pathname.match(/^\\/hiroshima\\/(A\\d+)\\/(A\\d+)\\/([^/?#]+)\\/?$/i);
+      if (!match || /^(?:shop-list|ranking|sitemap)$/i.test(match[3])) return;
+      const key = absolute.origin + absolute.pathname.replace(/\\/+$/, "");
+      if (seen.has(key)) return;
+      seen.add(key); audit.acceptedShopLinks++;
+      let node = a, cardText = a.text().replace(/\\s+/g, " ").trim();
+      let cardName = a.attr("title") || a.find("img").first().attr("alt") || "";
+      for (let depth = 0; depth < 7 && node.length; depth++, node = node.parent()) {
+        const text = node.text().replace(/\\s+/g, " ").trim();
+        if (text.length > cardText.length && text.length < 1800) cardText = text;
+        if (!cardName) {
+          const heading = node.find("h1,h2,h3,h4,[class*='shopName'],[class*='shop-name']").first().text().replace(/\\s+/g, " ").trim();
+          if (heading && heading.length <= 100) cardName = heading;
+        }
+      }
+      const name = String(cardName || a.text().replace(/\\s+/g, " ").trim() || match[3]).trim();
+      if (!name || name.length > 120) return;
+      const reviewMatch = cardText.match(/口コミ\\s*[:：]?\\s*([\\d,]+)\\s*件/);
+      records.push({ name, rank: records.length + 1, href: absolute.href,
+        reviewCount: reviewMatch ? Number(reviewMatch[1].replace(/,/g, "")) : null,
+        metric: "CityHeaven広島デリヘルTOP20掲載順（店舗単位）", context: cardText.slice(0, 700) });
+      audit.uniqueShopLinks.push({ name, href: absolute.href });
+    });
+    if (records.length < 3) return send(res, 502, { ok: false, error: "cityheaven_shop_ranking_cards_validation_failed", recordCount: records.length, audit }, origin);
+    const payload = { ok: true, checkedAt: new Date().toISOString(), sourceStats: [{
+      id: "cityheaven_shop_ranking", label: "CityHeaven・広島店舗ランキング", ok: true,
+      recordCount: records.length, url: "https://www.cityheaven.net/hiroshima/shop-ranking-204976/"
+    }], storeRankingSources: [{ id: "cityheaven_shop_ranking", label: "CityHeaven・広島店舗ランキング",
+      url: "https://www.cityheaven.net/hiroshima/shop-ranking-204976/", ok: true,
+      recordCount: records.length, diagnostics: audit, records }], records, note: "店舗順位・口コミ件数のみ。キャスト個人評価には使用しません。" };
+    cachedCityHeavenStoreRanking = { cachedAtMs: Date.now(), payload };
+    return send(res, 200, payload, origin);
+  }
+
   // Live multi-source cast ranking. Metrics stay source-specific and are normalized
   // only for a composite score when a cast is confirmed by at least two ranking sources.
   if (pathname === "/api/casts/multi-source-ranking" && req.method === "GET") {
@@ -1111,8 +1179,6 @@ const server = http.createServer(async (req, res) => {
       { id: "miss_heaven_2026", label: "CityHeaven公式・ミスヘブン2026広島予選（ユーザー投票）", url: "https://www.cityheaven.net/hiroshima/missheaven-winners/", fallbackUrls: ["https://r.jina.ai/https://www.cityheaven.net/hiroshima/missheaven-winners/"] },
       { id: "nsnn_deli_discovery", label: "NSNN・広島流川デリヘルの新着／在籍キャスト（発見専用）", url: "https://nsnn.jp/hiroshima-shi-deriheru/",
         fallbackUrls: ["https://r.jina.ai/https://nsnn.jp/hiroshima-shi-deriheru/"] },
-      { id: "cityheaven_shop_ranking", label: "CityHeaven・広島店舗ランキング（店舗指標／キャスト順位には不使用）", url: "https://www.cityheaven.net/hiroshima/shop-ranking-204976/",
-        fallbackUrls: ["https://r.jina.ai/https://www.cityheaven.net/hiroshima/shop-ranking-204976/"] }
     ];
     multiSourceProgress = { active: true, completed: 0, started: 0, inFlight: 0, total: sources.length, percent: 1, stage: "10媒体の取得を開始", updatedAt: new Date().toISOString() };
     const normalizeName = value => String(value || "").normalize("NFKC")
