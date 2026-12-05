@@ -100,10 +100,11 @@ const cityHeavenStoreKey=shop=>"cityheaven:"+shop.href;
 const multiStoreOf=x=>{
  const shops=multiStoreSources.flatMap(s=>s.records||[]);
  const values=[x.store,x.shopName,x.storeName,...Object.values(x.sources||{}).map(v=>v?.store||v?.shopName||v?.storeName)].filter(v=>typeof v==="string"&&v.trim()&&v.trim()!=="店舗名未確認"&&!/広島で評判のお店はココです/.test(v));
+ // Normalize verified RUSH aliases before CityHeaven URL-based keys so one
+ // real-world shop does not appear twice in the store selector.
+ if(values.some(v=>{const key=normalizeStoreKey(v);return key==="rush"||key==="ラッシュ"||key.startsWith("rush(")||key.includes("rushラッシュグループ")||key.includes("rushgroup");}))return "rush";
  const explicit=values.find(v=>shops.some(shop=>normalizeStoreKey(shop.name)===normalizeStoreKey(v)));
  if(explicit){const matched=shops.find(shop=>normalizeStoreKey(shop.name)===normalizeStoreKey(explicit));if(matched)return cityHeavenStoreKey(matched);}
- // RUSH is a verified shop name from the exact user-supplied profile URLs.
- if(values.some(v=>{const key=normalizeStoreKey(v);return key==="rush"||key.startsWith("rush(")||key.includes("rushラッシュグループ")||key.includes("rushgroup");}))return "rush";
  const castKey=normalizeStoreKey(x.name);
  const auditMatches=(cityheavenCastAudit?.matches||[]).filter(m=>normalizeStoreKey(m.castName)===castKey&&m.cityheavenShop);
  const auditStores=[...new Map(auditMatches.map(m=>[normalizeStoreKey(m.cityheavenShop),m.cityheavenShop])).values()];
