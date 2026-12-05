@@ -110,6 +110,10 @@
     const youmoreUrl="https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13586715/tp=2/#tab=0";
     if(!boardLinks.some(item=>item.url.split("#")[0]===youmoreUrl.split("#")[0]))boardLinks.unshift({url:youmoreUrl,label:"You:More掲示板"});
    }
+   if(String(shop.name||"").includes("MOZAIC")||String(shop.name||"").includes("モザイク")||String(shop.name||"").toLowerCase().includes("mozaic")){
+    const mozaicUrl="https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=12873428/tp=3/#tab=0";
+    if(!boardLinks.some(item=>item.url.split("#")[0]===mozaicUrl.split("#")[0]))boardLinks.unshift({url:mozaicUrl,label:"MOZAIC掲示板"});
+   }
    if(String(shop.name||"").includes("カサブランカ")){
     const casablancaUrl="https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13459616/tp=8/#tab=0";
     if(!boardLinks.some(item=>item.url.split("#")[0]===casablancaUrl.split("#")[0]))boardLinks.unshift({url:casablancaUrl,label:"カサブランカ掲示板"});
