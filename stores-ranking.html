@@ -59,6 +59,14 @@
     (boardLinksByStore[key] ||= []).push({url,label:labels[tid]});
    });
   }catch(error){boardLinksByStore={};}
+  // Explicit store mapping fallback: keep the user-verified Love Machine thread visible
+  // even if the manifest request is unavailable or its store aliases differ.
+  const loveMachineUrl="https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13373351/tp=6/#tab=0";
+  for(const name of ["ラブマシーン","ラブマシーン広島","ラブマシーングループ","ラブマシーン広島ラブマシーングループ"]){
+   const key=storeKey(name);
+   const entries=boardLinksByStore[key] ||= [];
+   if(!entries.some(v=>v.url.split("#")[0]===loveMachineUrl.split("#")[0]))entries.push({url:loveMachineUrl,label:"ラブマシーン"});
+  }
   return boardLinksByStore;
  }
  function findBoardLinks(shop,groups){
