@@ -39,13 +39,15 @@
  }
  function render(data){
   list.replaceChildren();
+  const previous=new Map((data.previousRecords||[]).map(x=>[String(x.href||""),x.reviewCount]));
   const castCache=cached(CAST_KEY),casts=castCache?.records||[];
   (data.records||[]).forEach(shop=>{
    const card=document.createElement("section");card.className="store";
    const head=document.createElement("div");head.className="storehead";
    const rank=document.createElement("div");rank.className="rank";rank.textContent=shop.rank+"位";
    const name=document.createElement("a");name.className="storetitle";name.href=shop.href;name.target="_blank";name.rel="noopener noreferrer";name.textContent=shop.name;
-   const review=document.createElement("div");review.className="review";review.textContent=Number.isFinite(shop.reviewCount)?shop.reviewCount.toLocaleString("ja-JP")+"件":"口コミ未確認";
+   const review=document.createElement("div");review.className="review";
+   if(Number.isFinite(shop.reviewCount)){const old=previous.get(String(shop.href||""));const delta=Number.isFinite(old)?shop.reviewCount-old:null;review.textContent=shop.reviewCount.toLocaleString("ja-JP")+"件"+(delta===null?"":delta>0?" (＋"+delta+")":delta<0?" (−"+Math.abs(delta)+")":" (±0)");}else review.textContent="口コミ未確認";
    head.append(rank,name,review);card.append(head);
    const tops=popularFor(shop,casts);
    if(tops.length){
@@ -73,7 +75,8 @@
    status.textContent="CityHeaven店舗ランキングのみを取得しています…";
    const response=await fetch(API+(force?"?refresh=1":""),{cache:"no-store",mode:"cors"});
    const data=await response.json();if(!response.ok||!data.ok||!Array.isArray(data.records))throw new Error(data.error||"店舗データを取得できませんでした");
-   const saved={...data,savedAt:Date.now()};localStorage.setItem(STORE_KEY,JSON.stringify(saved));render(saved);
+   let previousRecords=[];try{const old=JSON.parse(localStorage.getItem(STORE_KEY)||"null");if(Array.isArray(old?.records))previousRecords=old.records.map(x=>({href:x.href,reviewCount:x.reviewCount}));}catch{}
+   const saved={...data,previousRecords,savedAt:Date.now()};localStorage.setItem(STORE_KEY,JSON.stringify(saved));render(saved);
    status.textContent="店舗ランキング更新完了："+data.records.length+"店舗｜"+new Date(saved.savedAt).toLocaleString("ja-JP");
   }catch(error){const saved=cached(STORE_KEY);if(saved){render(saved);status.textContent="最新取得に失敗。保存済み店舗データを表示中："+String(error.message||error);}else status.textContent="取得失敗："+String(error.message||error);}
   finally{button.disabled=false;button.textContent="店舗ランキングを手動更新";}
