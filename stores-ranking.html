@@ -110,6 +110,10 @@
     const youmoreUrl="https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13586715/tp=2/#tab=0";
     if(!boardLinks.some(item=>item.url.split("#")[0]===youmoreUrl.split("#")[0]))boardLinks.unshift({url:youmoreUrl,label:"You:More掲示板"});
    }
+   if(String(shop.name||"").includes("摩天楼")||String(shop.name||"").toLowerCase().includes("matenrow")){
+    const matenrowUrl="https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13408456/tp=5/#tab=0";
+    if(!boardLinks.some(item=>item.url.split("#")[0]===matenrowUrl.split("#")[0]))boardLinks.unshift({url:matenrowUrl,label:"摩天楼掲示板"});
+   }
    if(String(shop.name||"").includes("ラズベリー")){
     const raspberryUrl="https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13635610/tp=2/#tab=0";
     if(!boardLinks.some(item=>item.url.split("#")[0]===raspberryUrl.split("#")[0]))boardLinks.unshift({url:raspberryUrl,label:"ラズベリー掲示板"});
