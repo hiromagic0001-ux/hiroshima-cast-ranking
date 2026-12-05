@@ -107,9 +107,10 @@ function showBoardCount(target,data,name){
 }
 const storeOf=x=>{const u=x[4]||'';if(u.includes('fuzoku.jp/hiroshimacoco/')||u.includes('/hiroshima_hyoban/'))return 'coco';if(u.includes('/rush/')||u.includes('ranking-deli.jp/hiroshima/area151/style2/252/'))return 'rush';return 'unknown';};
 const normalizeStoreKey=value=>String(value||"").normalize("NFKC").replace(/[\s　（）()・～〜「」『』【】☆★]/g,"").toLowerCase();
+const isExcludedStoreName=value=>/ぽっちゃり/.test(String(value||"").normalize("NFKC"));
 const cityHeavenStoreKey=shop=>"cityheaven:"+shop.href;
 const multiStoreOf=x=>{
- const shops=multiStoreSources.flatMap(s=>s.records||[]);
+ const shops=multiStoreSources.flatMap(s=>s.records||[]).filter(shop=>!isExcludedStoreName(shop.name));
  const values=[x.store,x.shopName,x.storeName,...Object.values(x.sources||{}).map(v=>v?.store||v?.shopName||v?.storeName)].filter(v=>typeof v==="string"&&v.trim()&&v.trim()!=="店舗名未確認"&&!/広島で評判のお店はココです/.test(v));
  // Normalize verified RUSH aliases before CityHeaven URL-based keys so one
  // real-world shop does not appear twice in the store selector.
@@ -119,7 +120,7 @@ const multiStoreOf=x=>{
  // The API has already verified these store affiliations from source/profile evidence.
  // Keep them visible even when the separate CityHeaven shop directory is unavailable.
  if(typeof x.storeName==="string"&&x.storeName.trim()&&x.storeName.trim()!=="店舗名未確認"&&
-    x.storeVerification!=="conflicting_sources")return "named:"+normalizeStoreKey(x.storeName);
+    x.storeVerification!=="conflicting_sources"&&!isExcludedStoreName(x.storeName))return "named:"+normalizeStoreKey(x.storeName);
  const castKey=normalizeStoreKey(x.name);
  const auditMatches=(cityheavenCastAudit?.matches||[]).filter(m=>normalizeStoreKey(m.castName)===castKey&&m.cityheavenShop);
  const auditStores=[...new Map(auditMatches.map(m=>[normalizeStoreKey(m.cityheavenShop),m.cityheavenShop])).values()];
@@ -155,10 +156,10 @@ const isStoreAuditAdmin=new URLSearchParams(window.location.search).get("admin")
 if(isStoreAuditAdmin&&storeAuditAdmin)storeAuditAdmin.style.display="block";
 let multiStoreSources=[];let multiRecords=[];let cityheavenCastAudit=null;let multiLoadError=null;
 function mergeStoreDirectorySources(incoming){
- const merged=new Map((Array.isArray(incoming)?incoming:[]).filter(source=>source&&source.id).map(source=>[source.id,source]));
+ const merged=new Map((Array.isArray(incoming)?incoming:[]).filter(source=>source&&source.id).map(source=>[source.id,{...source,records:Array.isArray(source.records)?source.records.filter(shop=>!isExcludedStoreName(shop.name)):source.records}]));
  const current=multiStoreSources.find(source=>source?.id==="cityheaven_shop_ranking"&&Array.isArray(source.records));
  const next=merged.get("cityheaven_shop_ranking");
- if(current&&(!next||!Array.isArray(next.records)||current.records.length>next.records.length))merged.set("cityheaven_shop_ranking",current);
+ if(current&&(!next||!Array.isArray(next.records)||current.records.length>next.records.length))merged.set("cityheaven_shop_ranking",{...current,records:(current.records||[]).filter(shop=>!isExcludedStoreName(shop.name))});
  return [...merged.values()];
 }
 const popularityEvidence=[
