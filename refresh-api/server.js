@@ -8,7 +8,8 @@ const ALLOWED_ORIGINS = new Set([ALLOWED_ORIGIN, "https://hiroshima-cast-ranking
 let lastFetchAt = 0;
 let cachedInspection = null;
 let rankingLinkAuditJob = null;
-let cachedMultiSourceRanking = null;\nlet cachedCityHeavenStoreRanking = null;
+let cachedMultiSourceRanking = null;
+let cachedCityHeavenStoreRanking = null;
 let multiSourcePartialRanking = null;
 let multiSourceProgress = { active: false, completed: 0, total: 10, percent: 0, stage: "未開始", updatedAt: new Date().toISOString() };
 
