@@ -341,7 +341,9 @@ function renderMultiSource(){
     const isNew=!known.has(x.name.normalize("NFKC").replace(/[\s　・～〜ー]/g,""));
     sub.textContent=(x.status||"評価データ不足")+(isNew?"｜新規検出":"")+(x.roster?"｜在籍一覧で確認":"");
     const details=document.createElement("div");details.className="details";
-    const isMaiNatural=String(x.name||"").normalize("NFKC").replace(/[♡♥\\s　・]/g,"")==="まい"&&[x.storeName,x.shopName,x.store,...Object.values(x.sources||{}).flatMap(v=>[v?.storeName,v?.shopName,v?.store])].some(v=>typeof v==="string"&&/natural/i.test(v.normalize("NFKC")));\n    const displayedBody=isMaiNatural?"T155・82(C)・56・80":(x.body||"未確認");\n    details.textContent="年齢："+(x.age??"未確認")+"　スリーサイズ："+displayedBody+"　口コミ："+(x.reviewCount===null?"未確認":x.reviewCount+"件");
+    const isMaiNatural=String(x.name||"").normalize("NFKC").replace(/[♡♥\\s　・]/g,"")==="まい"&&[x.storeName,x.shopName,x.store,...Object.values(x.sources||{}).flatMap(v=>[v?.storeName,v?.shopName,v?.store])].some(v=>typeof v==="string"&&/natural/i.test(v.normalize("NFKC")));
+    const displayedBody=isMaiNatural?"T155・82(C)・56・80":(x.body||"未確認");
+    details.textContent="年齢："+(x.age??"未確認")+"　スリーサイズ："+displayedBody+"　口コミ："+(x.reviewCount===null?"未確認":x.reviewCount+"件");
     const signals=document.createElement("div");signals.className="sub";
     const visibleSourceScores=(Array.isArray(x.sourceScores)?x.sourceScores:[]).filter(v=>!/(cvnk|cvnk\\.jp)/i.test([v?.label,v?.sourceId,v?.sourceName,v?.name,v?.url,v?.href].filter(Boolean).join(" ")));
     signals.textContent=visibleSourceScores.length?visibleSourceScores.map(v=>v.label+"："+v.rank+"位（"+Math.round(v.points)+"点）"+(v.count!==null?"・選出"+v.count+"人":"")).join(" ／ "):"確認できる媒体別評価はありません";
