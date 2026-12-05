@@ -2261,6 +2261,83 @@
       "type": "個人スレッド",
       "url": "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1888/tid=10759045/",
       "mentionNames": []
+    },
+    {
+      "industry": "deli",
+      "store": "煌き KIRAMEKI",
+      "cast": "ノン",
+      "type": "店舗スレッド内の言及",
+      "url": "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13611600/",
+      "mentionNames": [
+        "ノン"
+      ],
+      "detail": "｜アース33も参照"
+    },
+    {
+      "industry": "deli",
+      "store": "煌き KIRAMEKI",
+      "cast": "メイサ",
+      "type": "店舗スレッド内の言及",
+      "url": "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13611600/",
+      "mentionNames": [
+        "メイサ"
+      ],
+      "detail": "｜アース33も参照"
+    },
+    {
+      "industry": "deli",
+      "store": "煌き KIRAMEKI",
+      "cast": "マシロ",
+      "type": "店舗スレッド内の言及",
+      "url": "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13611600/",
+      "mentionNames": [
+        "マシロ"
+      ],
+      "detail": "｜アース33も参照"
+    },
+    {
+      "industry": "deli",
+      "store": "煌き KIRAMEKI",
+      "cast": "クラゲ",
+      "type": "店舗スレッド内の言及",
+      "url": "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13611600/",
+      "mentionNames": [
+        "クラゲ"
+      ],
+      "detail": "｜アース33も参照"
+    },
+    {
+      "industry": "deli",
+      "store": "煌き KIRAMEKI",
+      "cast": "ラン",
+      "type": "店舗スレッド内の言及",
+      "url": "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13611600/",
+      "mentionNames": [
+        "ラン"
+      ],
+      "detail": "｜アース33も参照"
+    },
+    {
+      "industry": "deli",
+      "store": "煌き KIRAMEKI",
+      "cast": "カヤノ",
+      "type": "店舗スレッド内の言及",
+      "url": "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13611600/",
+      "mentionNames": [
+        "カヤノ"
+      ],
+      "detail": "｜アース33も参照"
+    },
+    {
+      "industry": "deli",
+      "store": "煌き KIRAMEKI",
+      "cast": "キアラ",
+      "type": "店舗スレッド内の言及",
+      "url": "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13611600/",
+      "mentionNames": [
+        "キアラ"
+      ],
+      "detail": "｜アース33も参照"
     }
   ]
 }
