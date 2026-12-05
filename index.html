@@ -301,7 +301,9 @@ function renderMultiSource(){
   const selectedStore=storeFilter.value;
   const filtered=multiRecords.filter(x=>{
     const storeKey=multiStoreOf(x);
-    if(storeKey==="unknown"||(selectedStore!=="all"&&storeKey!==selectedStore))return false;
+    const castStoreValues=[x.storeName,x.shopName,x.store,...Object.values(x.sources||{}).map(v=>v?.storeName||v?.shopName||v?.store)].filter(v=>typeof v==="string");
+    if(castStoreValues.some(v=>/ぽっちゃり/.test(v.normalize("NFKC"))))return false;
+    if(selectedStore!=="all"&&(storeKey==="unknown"||storeKey!==selectedStore))return false;
     if(!query)return true;
     const searchable=[x.name,x.status,x.profile,x.storeName,x.shopName,x.store,storeOptionLabel(storeKey)].filter(Boolean).join(" ");
     return normalizeSearchText(searchable).includes(query);
@@ -345,7 +347,7 @@ function renderMultiSource(){
     signals.textContent=visibleSourceScores.length?visibleSourceScores.map(v=>v.label+"："+v.rank+"位（"+Math.round(v.points)+"点）"+(v.count!==null?"・選出"+v.count+"人":"")).join(" ／ "):"確認できる媒体別評価はありません";
     const coverage=document.createElement("div");coverage.className="sub";
     coverage.textContent="確認済み評価媒体："+new Set(visibleSourceScores.map(v=>v.sourceId||v.sourceName||v.label)).size+"媒体｜配点カバー率："+(visibleSourceScores.length?Math.min(100,Number(x.scoreCoverage)||0):0)+"%";
-    const storeName=[x.storeName,x.shopName,x.store,...Object.values(x.sources||{}).map(v=>v?.storeName||v?.shopName||v?.store)].find(v=>typeof v==="string"&&v.trim()&&v.trim()!=="店舗名未確認")||"";
+    const storeName=x.storeVerification==="conflicting_sources"?"":[x.storeName,x.shopName,x.store,...Object.values(x.sources||{}).map(v=>v?.storeName||v?.shopName||v?.store)].find(v=>typeof v==="string"&&v.trim()&&v.trim()!=="店舗名未確認"&&!/ぽっちゃり/.test(v.normalize("NFKC")))||"";
     const store=storeName?document.createElement("div"):null;
     if(store){store.className="store-name";store.textContent="店舗："+storeName;}
     const reasonLabel=document.createElement("div");reasonLabel.className="reason-label";reasonLabel.textContent="人気理由";
