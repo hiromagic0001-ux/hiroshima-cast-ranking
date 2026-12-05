@@ -1103,8 +1103,8 @@ const server = http.createServer(async (req, res) => {
         if (!response.ok) throw new Error("HTTP " + response.status);
         const text = await response.text();
         const $ = cheerio.load(text);
-        const title = $("title").text().replace(/\\s+/g, " ").trim();
-        const bodyText = $("body").text().replace(/\\s+/g, " ").trim();
+        const title = $("title").text().replace(/\s+/g, " ").trim();
+        const bodyText = $("body").text().replace(/\s+/g, " ").trim();
         if (!/【広島】デリヘルTOP20|デリヘルTOP20|シティヘブン/.test(title + " " + bodyText)) throw new Error("cityheaven_shop_ranking_page_validation_failed");
         parsedPage = { $, title, url };
         break;
@@ -1118,25 +1118,25 @@ const server = http.createServer(async (req, res) => {
       const a = $(element), raw = a.attr("href") || "";
       let absolute;
       try { absolute = new URL(raw, url); } catch { return; }
-      if (!/^(?:www\\.)?cityheaven\\.net$/i.test(absolute.hostname)) return;
-      const match = absolute.pathname.match(/^\\/hiroshima\\/(A\\d+)\\/(A\\d+)\\/([^/?#]+)\\/?$/i);
+      if (!/^(?:www\.)?cityheaven\.net$/i.test(absolute.hostname)) return;
+      const match = absolute.pathname.match(/^\/hiroshima\/(A\d+)\/(A\d+)\/([^/?#]+)\/?$/i);
       if (!match || /^(?:shop-list|ranking|sitemap)$/i.test(match[3])) return;
-      const key = absolute.origin + absolute.pathname.replace(/\\/+$/, "");
+      const key = absolute.origin + absolute.pathname.replace(/\/+$/, "");
       if (seen.has(key)) return;
       seen.add(key); audit.acceptedShopLinks++;
-      let node = a, cardText = a.text().replace(/\\s+/g, " ").trim();
+      let node = a, cardText = a.text().replace(/\s+/g, " ").trim();
       let cardName = a.attr("title") || a.find("img").first().attr("alt") || "";
       for (let depth = 0; depth < 7 && node.length; depth++, node = node.parent()) {
-        const text = node.text().replace(/\\s+/g, " ").trim();
+        const text = node.text().replace(/\s+/g, " ").trim();
         if (text.length > cardText.length && text.length < 1800) cardText = text;
         if (!cardName) {
-          const heading = node.find("h1,h2,h3,h4,[class*='shopName'],[class*='shop-name']").first().text().replace(/\\s+/g, " ").trim();
+          const heading = node.find("h1,h2,h3,h4,[class*='shopName'],[class*='shop-name']").first().text().replace(/\s+/g, " ").trim();
           if (heading && heading.length <= 100) cardName = heading;
         }
       }
-      const name = String(cardName || a.text().replace(/\\s+/g, " ").trim() || match[3]).trim();
+      const name = String(cardName || a.text().replace(/\s+/g, " ").trim() || match[3]).trim();
       if (!name || name.length > 120) return;
-      const reviewMatch = cardText.match(/口コミ\\s*[:：]?\\s*([\\d,]+)\\s*件/);
+      const reviewMatch = cardText.match(/口コミ\s*[:：]?\s*([\d,]+)\s*件/);
       records.push({ name, rank: records.length + 1, href: absolute.href,
         reviewCount: reviewMatch ? Number(reviewMatch[1].replace(/,/g, "")) : null,
         metric: "CityHeaven広島デリヘルTOP20掲載順（店舗単位）", context: cardText.slice(0, 700) });
