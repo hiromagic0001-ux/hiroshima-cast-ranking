@@ -10,6 +10,7 @@ let cachedInspection = null;
 let rankingLinkAuditJob = null;
 let cachedMultiSourceRanking = null;
 let cachedCityHeavenStoreRanking = null;
+let cityHeavenStoreRankingProgress = { active: false, percent: 0, stage: "未開始", updatedAt: new Date().toISOString() };
 let multiSourcePartialRanking = null;
 let multiSourceProgress = { active: false, completed: 0, total: 9, percent: 0, stage: "未開始", updatedAt: new Date().toISOString() };
 
@@ -1086,33 +1087,46 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, { ok: true, ...multiSourceProgress }, origin);
   }
 
+  if (pathname === "/api/stores/cityheaven-ranking/progress" && req.method === "GET") {
+    if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);
+    return send(res, 200, { ok: true, ...cityHeavenStoreRankingProgress }, origin);
+  }
+
   if (pathname === "/api/stores/cityheaven-ranking" && req.method === "GET") {
     if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);
     const force = requestUrl.searchParams.get("refresh") === "1";
     if (!force && cachedCityHeavenStoreRanking && Date.now() - cachedCityHeavenStoreRanking.cachedAtMs < 15 * 60 * 1000) {
+      cityHeavenStoreRankingProgress = { active: false, percent: 100, stage: "APIキャッシュから表示", updatedAt: new Date().toISOString() };
       return send(res, 200, { ...cachedCityHeavenStoreRanking.payload, cached: true }, origin);
     }
+    cityHeavenStoreRankingProgress = { active: true, percent: 5, stage: "取得を開始", updatedAt: new Date().toISOString() };
     const urls = ["https://www.cityheaven.net/hiroshima/shop-ranking-204976/",
       "https://r.jina.ai/https://www.cityheaven.net/hiroshima/shop-ranking-204976/"];
     const errors = [];
     let parsedPage = null;
-    for (const url of urls) {
+    for (let sourceIndex = 0; sourceIndex < urls.length; sourceIndex++) {
+      const url = urls[sourceIndex];
       try {
+        cityHeavenStoreRankingProgress = { active: true, percent: sourceIndex === 0 ? 12 : 52, stage: sourceIndex === 0 ? "公式ランキングをダウンロード中" : "代替経路から再取得中", updatedAt: new Date().toISOString() };
         const response = await fetch(url, { signal: AbortSignal.timeout(18000), redirect: "follow",
           headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
             "accept": "text/html,application/xhtml+xml" } });
         if (!response.ok) throw new Error("HTTP " + response.status);
+        cityHeavenStoreRankingProgress = { active: true, percent: sourceIndex === 0 ? 34 : 70, stage: "ページ本文を受信中", updatedAt: new Date().toISOString() };
         const text = await response.text();
+        cityHeavenStoreRankingProgress = { active: true, percent: sourceIndex === 0 ? 45 : 78, stage: "受信完了・内容を解析中", updatedAt: new Date().toISOString() };
         const $ = cheerio.load(text);
         const title = $("title").text().replace(/\s+/g, " ").trim();
         const bodyText = $("body").text().replace(/\s+/g, " ").trim();
         if (!/【広島】デリヘルTOP20|デリヘルTOP20|シティヘブン/.test(title + " " + bodyText)) throw new Error("cityheaven_shop_ranking_page_validation_failed");
         parsedPage = { $, title, url };
+        cityHeavenStoreRankingProgress = { active: true, percent: 82, stage: "店舗情報を照合中", updatedAt: new Date().toISOString() };
         break;
       } catch (error) { errors.push(String(error?.message || error)); }
     }
-    if (!parsedPage) return send(res, 502, { ok: false, error: "store_ranking_fetch_failed", details: errors }, origin);
+    if (!parsedPage) { cityHeavenStoreRankingProgress = { active: false, percent: 0, stage: "取得失敗", error: errors.join(" / "), updatedAt: new Date().toISOString() }; return send(res, 502, { ok: false, error: "store_ranking_fetch_failed", details: errors }, origin); }
     const { $, title, url } = parsedPage;
+    cityHeavenStoreRankingProgress = { active: true, percent: 88, stage: "店舗データを抽出中", updatedAt: new Date().toISOString() };
     const records = [], seen = new Set();
     const audit = { acceptedShopLinks: 0, uniqueShopLinks: [] };
     $("a[href]").each((_, element) => {
@@ -1153,7 +1167,7 @@ const server = http.createServer(async (req, res) => {
         metric: "CityHeaven広島店舗口コミ件数順", context: cardText.slice(0, 700) });
       audit.uniqueShopLinks.push({ name, href: absolute.href });
     });
-    if (records.length < 3) return send(res, 502, { ok: false, error: "cityheaven_shop_ranking_cards_validation_failed", recordCount: records.length, audit }, origin);
+    if (records.length < 3) { cityHeavenStoreRankingProgress = { active: false, percent: 0, stage: "店舗データの検証に失敗", updatedAt: new Date().toISOString() }; return send(res, 502, { ok: false, error: "cityheaven_shop_ranking_cards_validation_failed", recordCount: records.length, audit }, origin); }
     records.sort((a,b) => (Number.isFinite(b.reviewCount)?b.reviewCount:-1) - (Number.isFinite(a.reviewCount)?a.reviewCount:-1) || a.sourceRank-b.sourceRank);
     records.forEach((record,index)=>{record.rank=index+1;});
     audit.reviewCountKnown = records.filter(x=>Number.isFinite(x.reviewCount)).length;
@@ -1165,6 +1179,7 @@ const server = http.createServer(async (req, res) => {
       url: "https://www.cityheaven.net/hiroshima/shop-ranking-204976/", ok: true,
       recordCount: records.length, diagnostics: audit, records }], records, note: "店舗順位・口コミ件数のみ。キャスト個人評価には使用しません。" };
     cachedCityHeavenStoreRanking = { cachedAtMs: Date.now(), payload };
+    cityHeavenStoreRankingProgress = { active: false, percent: 100, stage: "取得・解析完了", records: records.length, updatedAt: new Date().toISOString() };
     return send(res, 200, payload, origin);
   }
 
