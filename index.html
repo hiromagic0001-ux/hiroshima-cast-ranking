@@ -142,7 +142,70 @@ const popularityEvidence=[
 ];
 function findPopularityEvidence(cast){const name=typeof cast==="string"?cast:cast?.name;const age=typeof cast==="object"&&cast?Number(cast.age):NaN;const key=String(name||"").normalize("NFKC").replace(/[\s　・～〜ー☆♡]/g,"").toLocaleLowerCase();if(!key)return null;const matches=popularityEvidence.filter(x=>x.names.some(n=>n.normalize("NFKC").replace(/[\s　・～〜ー☆♡]/g,"").toLocaleLowerCase()===key)&&(!x.ages||!Number.isFinite(age)||x.ages.includes(age)));return matches.length===1?matches[0]:null;}
 
-function renderCityHeavenStores(){cityheavenStoreList.replaceChildren();cityheavenCastAuditList.replaceChildren();const audit=cityheavenCastAudit;if(isStoreAuditAdmin){if(audit){cityheavenCastAuditNote.textContent="所属明記 "+audit.explicitStoreCastRecordCount+"名｜一致 "+audit.matchedCount+"名｜不一致 "+audit.unmatchedCount+"名｜曖昧 "+audit.ambiguousCount+"名。照合はデータ更新時に実行。未一致・曖昧は店舗を断定しません。";const issues=(audit.matches||[]).filter(x=>x.matchStatus==="unmatched"||x.matchStatus==="ambiguous");if(!issues.length){const ok=document.createElement("div");ok.className="sub";ok.textContent="不一致・曖昧な所属はありません。";cityheavenCastAuditList.append(ok);}issues.forEach(x=>{const row=document.createElement("div");row.style.cssText="padding:8px 0;border-top:1px solid #2b4438;font-size:11px";const title=document.createElement("div");title.style.cssText="font-weight:700;color:#f4f7f5;margin-bottom:3px";title.textContent=x.castName+"｜"+(x.matchStatus==="ambiguous"?"曖昧":"不一致");const detail=document.createElement("div");detail.style.cssText="color:#aebeb4;line-height:1.6";detail.textContent="プロフィール記載店舗：「"+(x.reportedStore||"未記載")+"」"+(x.matchStatus==="ambiguous"?"｜候補："+(x.candidateShops||[]).map(v=>v.name).join("／"):"｜CityHeaven掲載店舗内で一致先なし");row.append(title,detail);if(x.castHref){const a=document.createElement("a");a.href=x.castHref;a.target="_blank";a.rel="noopener noreferrer";a.textContent="確認元プロフィールを開く";a.style.cssText="display:inline-block;margin-top:4px";row.append(a);}cityheavenCastAuditList.append(row);});}else{cityheavenCastAuditNote.textContent="所属照合データは未取得です。";}}const source=multiStoreSources.find(x=>x.id==="cityheaven_shop_ranking");if(!source||!source.ok||!Array.isArray(source.records)||!source.records.length){cityheavenStores.style.display="none";return;}cityheavenStores.style.display="block";cityheavenStoreNote.textContent="取得 "+source.recordCount+"店舗。店舗掲載順位・口コミ件数の参考情報です。キャスト個人の総合点には加算していません。";source.records.forEach(x=>{const row=document.createElement("div");row.style.cssText="display:flex;gap:9px;align-items:center;padding:7px 0;border-top:1px solid #2b4438;font-size:12px";const rank=document.createElement("b");rank.style.cssText="min-width:25px;color:#a5e2bd";rank.textContent=String(x.rank)+"位";const a=document.createElement("a");a.href=x.href;a.target="_blank";a.rel="noopener noreferrer";a.textContent=x.name;a.style.cssText="color:#f4f7f5;text-decoration:underline;flex:1";const count=document.createElement("span");count.style.cssText="color:#aebeb4;white-space:nowrap";count.textContent=x.reviewCount===null?"口コミ未確認":x.reviewCount.toLocaleString("ja-JP")+"件";row.append(rank,a,count);cityheavenStoreList.append(row);});}
+function renderCityHeavenStores(){
+  cityheavenStoreList.replaceChildren();
+  cityheavenCastAuditList.replaceChildren();
+  const audit=cityheavenCastAudit;
+  if(isStoreAuditAdmin){
+    if(audit){
+      cityheavenCastAuditNote.textContent="所属明記 "+audit.explicitStoreCastRecordCount+"名｜一致 "+audit.matchedCount+"名｜不一致 "+audit.unmatchedCount+"名｜曖昧 "+audit.ambiguousCount+"名。照合はデータ更新時に実行。未一致・曖昧は店舗を断定しません。";
+      const issues=(audit.matches||[]).filter(x=>x.matchStatus==="unmatched"||x.matchStatus==="ambiguous");
+      if(!issues.length){const ok=document.createElement("div");ok.className="sub";ok.textContent="不一致・曖昧な所属はありません。";cityheavenCastAuditList.append(ok);}
+      issues.forEach(x=>{
+        const row=document.createElement("div");row.style.cssText="padding:8px 0;border-top:1px solid #2b4438;font-size:11px";
+        const title=document.createElement("div");title.style.cssText="font-weight:700;color:#f4f7f5;margin-bottom:3px";title.textContent=x.castName+"｜"+(x.matchStatus==="ambiguous"?"曖昧":"不一致");
+        const detail=document.createElement("div");detail.style.cssText="color:#aebeb4;line-height:1.6";detail.textContent="プロフィール記載店舗：「"+(x.reportedStore||"未記載")+"」"+(x.matchStatus==="ambiguous"?"｜候補："+(x.candidateShops||[]).map(v=>v.name).join("／"):"｜CityHeaven掲載店舗内で一致先なし");
+        row.append(title,detail);
+        if(x.castHref){const a=document.createElement("a");a.href=x.castHref;a.target="_blank";a.rel="noopener noreferrer";a.textContent="確認元プロフィールを開く";a.style.cssText="display:inline-block;margin-top:4px";row.append(a);}
+        cityheavenCastAuditList.append(row);
+      });
+    }else{cityheavenCastAuditNote.textContent="所属照合データは未取得です。";}
+  }
+  const source=multiStoreSources.find(x=>x.id==="cityheaven_shop_ranking");
+  if(!source||!source.ok||!Array.isArray(source.records)||!source.records.length){cityheavenStores.style.display="none";return;}
+  cityheavenStores.style.display="block";
+  cityheavenStoreNote.textContent="取得 "+source.recordCount+"店舗。店舗順位・口コミ件数は店舗人気の指標です。各店舗の人気キャストは、所属確認済みかつ独立2媒体以上の評価があり、写真とプロフィールを確認できた人から最大3名を掲載します。店舗人気と個人評価は混ぜません。";
+  const publisherFor=id=>id==="fuzoku_repeat"||id==="fuzoku_reviews"?"fuzoku_japan":id;
+  source.records.forEach(x=>{
+    const group=document.createElement("div");group.style.cssText="padding:8px 0 12px;border-top:1px solid #2b4438";
+    const row=document.createElement("div");row.style.cssText="display:flex;gap:9px;align-items:center;font-size:12px";
+    const rank=document.createElement("b");rank.style.cssText="min-width:25px;color:#a5e2bd";rank.textContent=String(x.rank)+"位";
+    const a=document.createElement("a");a.href=x.href;a.target="_blank";a.rel="noopener noreferrer";a.textContent=x.name;a.style.cssText="color:#f4f7f5;text-decoration:underline;flex:1";
+    const count=document.createElement("span");count.style.cssText="color:#aebeb4;white-space:nowrap";count.textContent=x.reviewCount===null?"口コミ未確認":x.reviewCount.toLocaleString("ja-JP")+"件";
+    row.append(rank,a,count);group.append(row);
+    const storeKey=cityHeavenStoreKey(x);
+    const popular=(multiRecords||[]).filter(cast=>{
+      if(multiStoreOf(cast)!==storeKey)return false;
+      const photo=String(cast.profileImageUrl||"");
+      const profile=String(cast.profile||"");
+      if(!/^https:\/\//i.test(photo)||!/^https:\/\//i.test(profile))return false;
+      const raw=Array.isArray(cast.sourceScores)?cast.sourceScores.filter(v=>v&&v.sourceId&&Number.isFinite(v.points)):[];
+      const scores=[...new Map(raw.map(v=>[publisherFor(v.sourceId),v])).values()];
+      return new Set(scores.map(v=>publisherFor(v.sourceId))).size>=2;
+    }).map(cast=>{
+      const raw=cast.sourceScores.filter(v=>v&&v.sourceId&&Number.isFinite(v.points));
+      const scores=[...new Map(raw.map(v=>[publisherFor(v.sourceId),v])).values()];
+      return {cast,scores,average:scores.reduce((sum,v)=>sum+v.points,0)/scores.length};
+    }).sort((a,b)=>b.average-a.average||a.cast.name.localeCompare(b.cast.name,"ja")).slice(0,3);
+    if(popular.length){
+      const heading=document.createElement("div");heading.textContent="人気キャスト TOP "+popular.length;heading.style.cssText="margin:9px 0 5px;color:#a5e2bd;font-size:11px;font-weight:800";group.append(heading);
+      popular.forEach((entry,index)=>{
+        const cast=entry.cast;
+        const card=document.createElement("div");card.style.cssText="display:flex;gap:9px;align-items:flex-start;padding:7px 0;border-top:1px solid #263a32";
+        const photo=document.createElement("img");photo.src=cast.profileImageUrl;photo.alt=cast.name+"のプロフィール写真";photo.loading="lazy";photo.referrerPolicy="no-referrer";photo.style.cssText="width:64px;height:82px;object-fit:cover;object-position:center top;border-radius:7px;background:#263a32";photo.onerror=()=>{photo.remove();};
+        const info=document.createElement("div");info.style.cssText="flex:1;min-width:0";
+        const name=document.createElement("a");name.href=cast.profile;name.target="_blank";name.rel="noopener noreferrer";name.textContent=(index+1)+"位 "+cast.name;name.style.cssText="display:block;color:#f4f7f5;font-size:12px;font-weight:800;text-decoration:underline";
+        const details=[cast.age?String(cast.age)+"歳":"",cast.measurements||cast.size||""].filter(Boolean).join("｜");
+        const bio=document.createElement("div");bio.textContent=details||"確認済みプロフィール";bio.style.cssText="margin-top:4px;color:#cbd9d0;font-size:10px;line-height:1.5";
+        const basis=document.createElement("div");basis.textContent="独立"+entry.scores.length+"媒体の比較評価："+entry.average.toFixed(1)+"点";basis.style.cssText="margin-top:3px;color:#aebeb4;font-size:10px";
+        info.append(name,bio,basis);card.append(photo,info);group.append(card);
+      });
+    }else{
+      const note=document.createElement("div");note.textContent="人気キャスト：写真・プロフィール・複数媒体の照合が揃った掲載候補はまだありません。";note.style.cssText="margin:8px 0 2px;color:#aebeb4;font-size:10px;line-height:1.5";group.append(note);
+    }
+    cityheavenStoreList.append(group);
+  });
+}
 function renderStoreTop(){
   storeTopList.replaceChildren();
   const query=q.value.trim().toLocaleLowerCase();
