@@ -203,7 +203,7 @@
   const check=async card=>{
    const count=card.querySelector(".bakusai-count"),latest=card.querySelector(".bakusai-latest");
    try{
-    const url=API.replace(/\\/api\\/stores\\/cityheaven-ranking$/,"/api/bakusai/thread-status")
+    const url=API.replace(/\/api\/stores\/cityheaven-ranking$/,"/api/bakusai/thread-status")
       +"?window=24h&url="+encodeURIComponent(card.dataset.boardUrl);
     const response=await fetch(url,{cache:"no-store",mode:"cors",signal:AbortSignal.timeout(45000)});
     const data=await response.json();
