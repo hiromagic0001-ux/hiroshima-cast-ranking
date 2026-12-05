@@ -406,6 +406,24 @@ function render(){const multiMode=sort.value==="multi";multiPanel.style.display=
 q.addEventListener('input',render);storeFilter.addEventListener('change',render);sort.addEventListener('change',render);document.getElementById('manualRefresh').addEventListener('click',()=>{clearBoardCache();if(sort.value==='board')render();loadMultiSourceRanking(true);});refreshStoreOptions();render();loadMultiSourceRanking();loadStoreDirectoryForFilter();
 </script>
 <script>
+/* Recovery: if the ranking boot sequence did not start, retry once after page load. */
+window.addEventListener("load", () => {
+  setTimeout(() => {
+    const percent = document.getElementById("multiProgressPercent");
+    const label = document.getElementById("multiProgressLabel");
+    const diagnostic = document.getElementById("runtimeDiagnostic");
+    if (percent && percent.dataset.progress === "0%" && label && /起動待ち/.test(label.textContent || "")) {
+      if (typeof window.loadMultiSourceRanking === "function") {
+        diagnostic && (diagnostic.textContent = "診断：起動待ちを検出｜ランキング取得を再試行");
+        window.loadMultiSourceRanking(true);
+      } else {
+        diagnostic && (diagnostic.textContent = "診断：ランキング取得関数を起動できません｜JavaScript初期化エラー");
+      }
+    }
+  }, 900);
+});
+</script>
+<script>
 if ("serviceWorker" in navigator) { window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js?v=20261205-progress-recovery").catch(() => {})); }
 </script>
 
