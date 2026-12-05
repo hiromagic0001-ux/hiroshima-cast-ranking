@@ -368,9 +368,10 @@ function renderMultiSource(){
     if(x.profile){const a=document.createElement("a");a.className="profile-link";a.href=x.profile;a.target="_blank";a.rel="noopener noreferrer";a.textContent=photoUrl?"写真・公式プロフィール":"写真を掲載元で確認";info.append(a);}
     const naturalStoreValues=[x.storeName,x.shopName,x.store,...Object.values(x.sources||{}).map(v=>v?.storeName||v?.shopName||v?.store)].filter(v=>typeof v==="string");
     const isNaturalCast=naturalStoreValues.some(v=>/natural/i.test(v));
+    const naturalCastKey=String(x.name||"").normalize("NFKC").replace(/[♡♥\s　]/g,"");
     const naturalXLinks={"はな":["https://x.com/natural_87_hana"],"もね":["https://x.com/natural_mone","https://x.com/mone_natural"],"みお":["https://x.com/mio4859"],"まい":["https://x.com/ma254258?s=11"]};
-    const castXLinks=isNaturalCast?naturalXLinks[x.name]:null;
-    if(Array.isArray(castXLinks)&&castXLinks.length){const xLine=document.createElement("div");xLine.className="sub";xLine.style.marginTop="6px";xLine.textContent="Xアカウント：";castXLinks.forEach((url,index)=>{const link=document.createElement("a");link.href=url;link.target="_blank";link.rel="noopener noreferrer";link.textContent=castXLinks.length>1?"Xアカウント"+(index+1):"Xアカウントを開く";link.style.cssText="display:inline-block;margin-right:10px;color:#a5e2bd";xLine.append(link);});info.append(xLine);}
+    const castXLinks=isNaturalCast?naturalXLinks[naturalCastKey]:null;
+    if(Array.isArray(castXLinks)&&castXLinks.length){const xLine=document.createElement("div");xLine.className="sub";xLine.style.marginTop="6px";const xLabel=document.createElement("span");xLabel.textContent="X：";xLine.append(xLabel);castXLinks.forEach(url=>{const link=document.createElement("a");link.href=url;link.target="_blank";link.rel="noopener noreferrer";link.textContent=url;link.style.cssText="display:inline-block;margin-right:10px;color:#a5e2bd;overflow-wrap:anywhere";xLine.append(link);});info.append(xLine);}
     const count=document.createElement("div");count.className="count";
     count.textContent=eligible?x.score+"点":"総合順位なし";
     el.append(rank,info,count);multiList.append(el);
