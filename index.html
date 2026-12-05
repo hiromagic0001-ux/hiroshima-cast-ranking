@@ -164,7 +164,7 @@ function renderCityHeavenStores(){
   const source=multiStoreSources.find(x=>x.id==="cityheaven_shop_ranking");
   if(!source||!source.ok||!Array.isArray(source.records)||!source.records.length){cityheavenStores.style.display="none";return;}
   cityheavenStores.style.display="block";
-  cityheavenStoreNote.textContent="取得 "+source.recordCount+"店舗。店舗順位・口コミ件数は店舗人気の指標です。各店舗の人気キャストは、所属確認済みかつ独立2媒体以上の評価があり、写真とプロフィールを確認できた人から最大3名を掲載します。店舗人気と個人評価は混ぜません。";
+  cityheavenStoreNote.textContent="";
   const publisherFor=id=>id==="fuzoku_repeat"||id==="fuzoku_reviews"?"fuzoku_japan":id;
   source.records.forEach(x=>{
     const group=document.createElement("div");group.style.cssText="padding:8px 0 12px;border-top:1px solid #2b4438";
