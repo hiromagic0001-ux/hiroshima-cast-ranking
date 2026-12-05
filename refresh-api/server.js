@@ -303,6 +303,7 @@ const server = http.createServer(async (req, res) => {
       baseThreadUrl.pathname = baseThreadUrl.pathname.replace(/(?:\/(?:p|tp|rw)=\d+)+\/?$/, "").replace(/\/$/, "") + "/";
       const pageCount = replyCount !== null && replyCount > 0 ? Math.ceil(replyCount / 50) : 1;
       const recent30Only = requestUrl.searchParams.get("window") === "30d";
+      const previousDayOnly = requestUrl.searchParams.get("window") === "previous-day";
       const nowJstForWindow = new Date(Date.now() + 9 * 60 * 60 * 1000);
       const cutoff30ForWindow = new Date(nowJstForWindow.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
       // Store ranking needs only the trailing 30 days. Fetch newest pages first
@@ -364,9 +365,12 @@ const server = http.createServer(async (req, res) => {
         }
       };
       const recent24Only = requestUrl.searchParams.get("window") === "24h";
-      if (recent24Only) {
+      if (recent24Only || previousDayOnly) {
         const checkedPages = [];
-        const cutoff24ForFetch = Date.now() - 24 * 60 * 60 * 1000;
+        const nowJstForDaily = new Date(Date.now() + 9 * 60 * 60 * 1000);
+        const previousDayDate = new Date(Date.UTC(nowJstForDaily.getUTCFullYear(), nowJstForDaily.getUTCMonth(), nowJstForDaily.getUTCDate() - 1)).toISOString().slice(0, 10);
+        const previousDayStartAt = Date.parse(previousDayDate + "T00:00:00+09:00");
+        const cutoff24ForFetch = previousDayOnly ? previousDayStartAt : Date.now() - 24 * 60 * 60 * 1000;
         // Bakusai page 1 is the newest page; walk toward larger page numbers.
         const recent24PageNumbers = Array.from({ length: maxPagesToFetch }, (_, index) => index + 1);
         for (const pageNo of recent24PageNumbers) {
@@ -455,6 +459,11 @@ const server = http.createServer(async (req, res) => {
       const cutoff24At = Date.now() - 24 * 60 * 60 * 1000;
       const timestampedPublicPosts = datedPublicPosts.filter(post => Number.isFinite(post.timestamp));
       const recent24RawCount = timestampedPublicPosts.filter(post => post.timestamp >= cutoff24At && post.timestamp <= Date.now()).length;
+      const nowJstForDailyCount = new Date(Date.now() + 9 * 60 * 60 * 1000);
+      const previousDay = new Date(Date.UTC(nowJstForDailyCount.getUTCFullYear(), nowJstForDailyCount.getUTCMonth(), nowJstForDailyCount.getUTCDate() - 1)).toISOString().slice(0, 10);
+      const previousDayStartAt = Date.parse(previousDay + "T00:00:00+09:00");
+      const previousDayEndAt = previousDayStartAt + 24 * 60 * 60 * 1000;
+      const previousDayRawCount = timestampedPublicPosts.filter(post => post.timestamp >= previousDayStartAt && post.timestamp < previousDayEndAt).length;
       const oldestTimestamp = timestampedPublicPosts.length ? Math.min(...timestampedPublicPosts.map(post => post.timestamp)) : null;
       const newestTimestamp = timestampedPublicPosts.length ? Math.max(...timestampedPublicPosts.map(post => post.timestamp)) : null;
       const allPostsTimestamped = timestampedPublicPosts.length === extractedPosts.size;
@@ -462,6 +471,10 @@ const server = http.createServer(async (req, res) => {
       const newestAlreadyOlderThan24h = Boolean(newestTimestamp !== null && newestTimestamp < cutoff24At);
       const recent24PagesParsed = recent24Only ? pageFetches.length === pageNumbers.length && pageFetches.every(page => page.ok && page.parsed > 0) : fetchedPagesParsed;
       const recent24Complete = Boolean(hasPostMarkers && allPostsTimestamped && recent24PagesParsed && (allPagesFetched || recent24BoundaryReached || newestAlreadyOlderThan24h));
+      const previousDayBoundaryReached = Boolean(oldestTimestamp !== null && oldestTimestamp < previousDayStartAt);
+      const newestOlderThanPreviousDay = Boolean(newestTimestamp !== null && newestTimestamp < previousDayStartAt);
+      const previousDayComplete = Boolean(previousDayOnly && hasPostMarkers && allPostsTimestamped && recent24PagesParsed && (allPagesFetched || previousDayBoundaryReached || newestOlderThanPreviousDay));
+      const previousDayCount = previousDayComplete ? previousDayRawCount : null;
       // Never report zero when the thread's own latest-post label proves activity
       // within the rolling 24-hour window. In that case the per-post timestamp parser
       // has missed records, so the count is unknown rather than zero.
@@ -517,7 +530,7 @@ const server = http.createServer(async (req, res) => {
         diagnostics: { htmlBytes: Buffer.byteLength(html), bodyTextLength: bodyText.length, postNumberAnchors, extractedPosts: posts.length, parsedPublicPosts: extractedPosts.size, recent365Count, recent365Complete, recent365Cutoff, recent30Count, recent30Complete, recent30Cutoff, recent24Count, recent24Complete, oldestParsedPostDate, latestPageFetch, pageFetches, pageCount, recent24Only, recent24PagesParsed, recent24RawCount, recent24Complete, latestLabelText, latestLabelTimestamp, latestLabelIsRecent, oldestTimestamp, newestTimestamp, allPostsTimestamped, recent24BoundaryReached, pageDateSamples: pageFetches.map(page => ({page:page.page,parsed:page.parsed,minPostNo:page.minPostNo,maxPostNo:page.maxPostNo})), postDateSamples: [...extractedPosts.values()].slice(0, 25).map(post => ({postNo:post.postNo,date:post.date})), paginationLinks, structuralSamples },
         activeUrl: switched ? successorUrl : target.toString(), successorUrl, switched,
         latestPostAt,
-        recent365Count, recent365Complete, recent365Cutoff, recent30Count, recent30Complete, recent30Cutoff, recent24Count, recent24Complete, oldestParsedPostDate, recent365Mentions, recent30Mentions,
+        recent365Count, recent365Complete, recent365Cutoff, recent30Count, recent30Complete, recent30Cutoff, recent24Count, recent24Complete, previousDay, previousDayCount, previousDayComplete, previousDayStartAt, previousDayEndAt, oldestParsedPostDate, recent365Mentions, recent30Mentions,
         visibilitySuppression,
         posts,
         postsAvailable: posts.length > 0,
