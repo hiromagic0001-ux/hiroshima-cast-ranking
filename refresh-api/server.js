@@ -2488,7 +2488,7 @@ const server = http.createServer(async (req, res) => {
           : normalizeName(item.name) === normalizeName("メイ") || normalizeName(item.name) === normalizeName("MEI")
             ? ["https://yoasobi-heaven.com/ja/hiroshima/YA3401/rush/girlid-14020683/"]
             : normalizeName(item.name) === normalizeName("ユノハ") || normalizeName(item.name) === normalizeName("YUNOHA")
-              ? ["https://yoasobi-heaven.com/ja/hiroshima/YA3401/rush/girlid-28810342/"]
+              ? ["https://www.cityheaven.net/hiroshima/A3401/A340101/rush/girlid-28810342/"]
               : []
         : [];
       const profileUrls = [...new Set([item.profile, ...sourceRecords.map(record => record?.href), ...userVerifiedProfileUrls]
