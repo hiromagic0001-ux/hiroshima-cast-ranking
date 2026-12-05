@@ -354,6 +354,7 @@ function renderMultiSource(){
     info.append(name);
     if(store)info.append(store);
     info.append(sub,details,signals,coverage,reasonLabel);
+    if(isMaiNatural){const decoration=document.createElement("span");decoration.textContent="🐜";decoration.setAttribute("aria-label","飾り");decoration.style.cssText="display:inline-block;margin-top:5px;font-size:18px;line-height:1";info.append(decoration);}
     const popularity=findPopularityEvidence(x);
     if(popularity){
       const panel=document.createElement("div");panel.style.cssText="margin-top:8px;padding:9px 10px;border:1px solid #526b5e;border-radius:9px;background:#13231d";
