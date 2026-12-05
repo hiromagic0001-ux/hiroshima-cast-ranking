@@ -224,10 +224,13 @@ function renderMultiSource(){
     signals.textContent=x.sourceScores?.length?x.sourceScores.map(v=>v.label+"："+v.rank+"位（"+Math.round(v.points)+"点）"+(v.count!==null?"・選出"+v.count+"人":"")).join(" ／ "):"人気指標の複数媒体照合待ち";
     const coverage=document.createElement("div");coverage.className="sub";
     coverage.textContent="評価媒体："+(x.sourceCount??0)+"独立媒体（"+(x.evaluatedSourceCount??x.sourceScores?.length??0)+"指標）｜配点カバー率："+(x.scoreCoverage??0)+"%";
-    const storeName=[x.storeName,x.shopName,x.store,...Object.values(x.sources||{}).map(v=>v?.storeName||v?.shopName||v?.store)].find(v=>typeof v==="string"&&v.trim())||"店舗名未確認";
-    const store=document.createElement("div");store.className="store-name";store.textContent="店舗："+storeName;
+    const storeName=[x.storeName,x.shopName,x.store,...Object.values(x.sources||{}).map(v=>v?.storeName||v?.shopName||v?.store)].find(v=>typeof v==="string"&&v.trim())||"";
+    const store=storeName?document.createElement("div"):null;
+    if(store){store.className="store-name";store.textContent="店舗："+storeName;}
     const reasonLabel=document.createElement("div");reasonLabel.className="reason-label";reasonLabel.textContent="人気理由";
-    info.append(name,store,sub,details,signals,coverage,reasonLabel);
+    info.append(name);
+    if(store)info.append(store);
+    info.append(sub,details,signals,coverage,reasonLabel);
     const popularity=findPopularityEvidence(x);
     if(popularity){
       const panel=document.createElement("div");panel.style.cssText="margin-top:8px;padding:9px 10px;border:1px solid #526b5e;border-radius:9px;background:#13231d";
@@ -237,7 +240,7 @@ function renderMultiSource(){
       const sourceLink=document.createElement("a");sourceLink.href=popularity.source;sourceLink.target="_blank";sourceLink.rel="noopener noreferrer";sourceLink.textContent="根拠："+popularity.label;sourceLink.style.cssText="font-size:11px;color:#a5e2bd";
       panel.append(heading,ul,sourceLink);info.append(panel);
     }
-    if(popularity&&popularity.storeName&&!storeName.includes("未確認")){}else if(popularity&&popularity.storeName){store.textContent="店舗："+popularity.storeName;}
+    if(popularity&&popularity.storeName){if(store){store.textContent="店舗："+popularity.storeName;}else{const recoveredStore=document.createElement("div");recoveredStore.className="store-name";recoveredStore.textContent="店舗："+popularity.storeName;name.after(recoveredStore);}}
     if(Array.isArray(x.profileReasons)&&x.profileReasons.length){const profilePanel=document.createElement("div");profilePanel.style.cssText="margin-top:8px;padding:9px 10px;border:1px solid #526b5e;border-radius:9px;background:#13231d";const profileHeading=document.createElement("div");profileHeading.style.cssText="font-size:11px;font-weight:700;color:#a5e2bd;margin-bottom:5px";profileHeading.textContent="店舗プロフィール記載の特徴（人気理由の断定ではありません）";profilePanel.append(profileHeading);x.profileReasons.forEach(reason=>{if(!reason||!reason.text)return;const line=document.createElement("div");line.style.cssText="font-size:11px;line-height:1.6;color:#e8eee9;margin-top:4px";line.textContent=reason.label+"："+reason.text;profilePanel.append(line);});info.append(profilePanel);}
     if(x.profile){const a=document.createElement("a");a.className="profile-link";a.href=x.profile;a.target="_blank";a.rel="noopener noreferrer";a.textContent=photoUrl?"写真・公式プロフィール":"写真を掲載元で確認";info.append(a);}
     const count=document.createElement("div");count.className="count";
