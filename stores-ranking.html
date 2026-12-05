@@ -185,7 +185,7 @@
   const cards=[...list.querySelectorAll(".store[data-board-url]")];
   const jstNow=new Date(Date.now()+9*60*60*1000);
   const previousDay=new Date(Date.UTC(jstNow.getUTCFullYear(),jstNow.getUTCMonth(),jstNow.getUTCDate()-1)).toISOString().slice(0,10);
-  const cacheKey="bakusai_previous_day_v1_"+previousDay;
+  const cacheKey="bakusai_previous_day_v2_"+previousDay;
   let dailyCache={};try{dailyCache=JSON.parse(localStorage.getItem(cacheKey)||"{}")||{};}catch{}
   const check=async card=>{
    const count=card.querySelector(".bakusai-count"),latest=card.querySelector(".bakusai-latest");
