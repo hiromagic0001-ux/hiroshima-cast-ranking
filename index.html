@@ -195,7 +195,7 @@ function renderCityHeavenStores(){
         const photo=document.createElement("img");photo.src=cast.profileImageUrl;photo.alt=cast.name+"のプロフィール写真";photo.loading="lazy";photo.referrerPolicy="no-referrer";photo.style.cssText="width:64px;height:82px;object-fit:cover;object-position:center top;border-radius:7px;background:#263a32";photo.onerror=()=>{photo.remove();};
         const info=document.createElement("div");info.style.cssText="flex:1;min-width:0";
         const name=document.createElement("a");name.href=cast.profile;name.target="_blank";name.rel="noopener noreferrer";name.textContent=(index+1)+"位 "+cast.name;name.style.cssText="display:block;color:#f4f7f5;font-size:12px;font-weight:800;text-decoration:underline";
-        const details=[cast.age?String(cast.age)+"歳":"",cast.measurements||cast.size||""].filter(Boolean).join("｜");
+        const details=[cast.age?String(cast.age)+"歳":"",cast.body||cast.measurements||cast.size||""].filter(Boolean).join("｜");
         const bio=document.createElement("div");bio.textContent=details||"確認済みプロフィール";bio.style.cssText="margin-top:4px;color:#cbd9d0;font-size:10px;line-height:1.5";
         const basis=document.createElement("div");basis.textContent="独立"+entry.scores.length+"媒体の比較評価："+entry.average.toFixed(1)+"点";basis.style.cssText="margin-top:3px;color:#aebeb4;font-size:10px";
         info.append(name,bio,basis);card.append(photo,info);group.append(card);
