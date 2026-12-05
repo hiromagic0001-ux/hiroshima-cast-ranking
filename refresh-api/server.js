@@ -2691,6 +2691,28 @@ const server = http.createServer(async (req, res) => {
         candidate: item.name, rosterName: getUniqueRosterPhotoMatches(item)[0]?.name
       }))
     }));
+    // Apply already-verified Fuzoku roster data before any profile-page network checks.
+    // A unique exact-name portrait match is sufficient; its store label comes from
+    // the roster page title, not from an inferred cast affiliation.
+    let rosterPhotoAppliedCount = 0;
+    let rosterStoreAppliedCount = 0;
+    for (const item of output) {
+      const matches = getUniqueRosterPhotoMatches(item);
+      if (matches.length !== 1) continue;
+      const record = matches[0];
+      if (!item.profileImageUrl) {
+        item.profileImageUrl = record.imageUrl;
+        item.profileImageSource = record.href || "https://fuzoku.jp/hiroshimacoco/girllist/";
+        rosterPhotoAppliedCount++;
+      }
+      if (!item.storeName && record.store && item.storeVerification !== "conflicting_sources") {
+        item.storeName = record.store;
+        item.storeVerification = "roster_exact_name_match";
+        rosterStoreAppliedCount++;
+      }
+    }
+    console.info(JSON.stringify({ event: "fuzoku_roster_verified_data_applied",
+      rosterPhotoAppliedCount, rosterStoreAppliedCount }));
     // DTO Hiroshima cast-list fallback: fetch the directory once, then match each
     // missing-photo candidate by an exact normalized name. Never use a neighboring card.
     let dtoPhotoRosterPromise = null;
