@@ -2555,6 +2555,10 @@ const server = http.createServer(async (req, res) => {
       const storeNames = [...new Set([
         ...sourceRecords.map(record => cleanStoreLabel(record?.store || record?.storeName || record?.shopName || contextStore(record))),
         ...profileUrls.map(cityHeavenStoreFromUrl),
+        // These exact RUSH profile URLs were supplied by the user and are scoped
+        // to the RUSH shop path; use them as an explicit store affiliation only
+        // for the matching, hard-coded cast/profile pair above.
+        ...(userVerifiedProfileUrls.length ? ["RUSH"] : []),
         ...(cityHeavenRosterStores.length === 1 ? cityHeavenRosterStores : [])
       ].map(value => value ? cleanStoreLabel(value) : null).filter(value => value && !isGenericStoreLabel(value)))];
       const normalizedStores = [...new Set(storeNames.map(normalizeStoreLabel))];
