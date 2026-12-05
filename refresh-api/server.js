@@ -3492,70 +3492,7 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, "0.0.0.0", () => {
   console.log("Hiroshima cast refresh API listening on " + PORT);
-  // Run one real production retrieval after startup so source access and
-  // cast matching are verified in Render logs, not inferred from deployment.
-  const warmup = setTimeout(async () => {
-    try {
-      const response = await fetch("http://127.0.0.1:" + PORT + "/api/casts/multi-source-ranking");
-      const payload = await response.json();
-      console.info(JSON.stringify({ event: "multi_source_ranking_warmup",
-        httpStatus: response.status, ok: payload.ok, candidateCount: payload.candidateCount,
-        rankingCount: payload.rankingCount, ambiguousNameGroups: payload.ambiguousNameGroups,
-        sourceStats: payload.sourceStats, cityheavenStoreCastAudit: payload.cityheavenStoreCastAudit || null,
-        cityheavenShopLinkAudit: payload.storeRankingSources?.find(x => x.id === "cityheaven_shop_ranking")?.diagnostics || null,
-        cityheavenShopSamples: payload.storeRankingSources?.find(x => x.id === "cityheaven_shop_ranking")?.records || [],
-        identityMatchMethodCounts: (payload.records || []).reduce((counts, item) => {
-          for (const method of item.identityMatchMethods || []) counts[method] = (counts[method] || 0) + 1;
-          return counts;
-        }, {}),
-        rankedCastAudit: (payload.records || []).filter(x => x.score !== null).map(x => ({
-          name: x.name, score: x.score, sourceCount: x.sourceCount,
-          sources: Object.keys(x.sources || {}), identityMatchMethods: x.identityMatchMethods || [],
-          age: x.age, body: x.body
-        })),
-        sourceOverlapAudit: payload.sourceOverlapAudit || {},
-        unrankedSourceCoverage: (payload.records || []).filter(x => x.score === null).reduce((counts, item) => {
-          for (const id of Object.keys(item.sources || {})) counts[id] = (counts[id] || 0) + 1;
-          return counts;
-        }, {}),
-        unrankedMultiSourceAudit: (payload.records || []).filter(x => x.score === null && Object.keys(x.sources || {}).length > 1).slice(0, 100).map(x => ({
-          name: x.name, sources: Object.keys(x.sources || {}),
-          sourceRanks: Object.fromEntries(Object.entries(x.sources || {}).map(([id, record]) => [id, record.rank ?? null])),
-          identityMatchMethods: x.identityMatchMethods || [], discoverySources: x.discoverySources || [],
-          age: x.age, body: x.body, status: x.status
-        })),
-        waitingCastAudit: (payload.records || []).filter(x => x.score === null).slice(0, 40).map(x => ({
-          name: x.name, sources: Object.keys(x.sources || {}),
-          identityMatchMethods: x.identityMatchMethods || [], discoverySources: x.discoverySources || [],
-          age: x.age, body: x.body, status: x.status
-        })) }));
-      const alternateChecks = await Promise.all([
-        "https://cvnk.jp/hiroshima/hiroshima-city/delivery-health",
-        "https://nsnn.jp/hiroshima-shi-cup-d/",
-        "https://note.com/it_ishiwatari_69/n/n2fdfee9b7cc4",
-        "https://r.jina.ai/https://fuzoku.jp/hiroshimacoco/girllist/ranking/",
-        "https://r.jina.ai/https://panecheck.com/ranking?area=hiroshima%2Fhiroshima&type=reviews",
-        "https://r.jina.ai/https://panecheck.com/hiroshima/hiroshima/girls",
-        "https://panecheck.com/hiroshima/hiroshima/deriheru",
-        "https://www.panecheck.com/hiroshima/hiroshima/deriheru",
-        "https://r.jina.ai/https://panecheck.com/hiroshima/hiroshima/deriheru",
-        "https://r.jina.ai/https://panecheck.com/hiroshima/hiroshima",
-        "https://r.jina.ai/https://nsnn.jp/hiroshima-shi-cup-d/",
-        "https://r.jina.ai/https://nsnn.jp/hiroshima/",
-        "https://r.jina.ai/https://nsnn.jp/hiroshima-shi-deriheru/"
-      ].map(async url => {
-        try {
-          const r = await fetch(url, { signal: AbortSignal.timeout(15000),
-            headers: { "user-agent": "Mozilla/5.0", "accept": "text/plain,text/html,*/*" } });
-          const body = await r.text();
-          return { url, status: r.status, htmlBytes: body.length, preview: body.slice(0, 700) };
-        } catch (error) { return { url, error: String(error?.message || error) }; }
-      }));
-      console.info(JSON.stringify({ event: "alternate_public_source_probe", checks: alternateChecks }));
-    } catch (error) {
-      console.error(JSON.stringify({ event: "multi_source_ranking_warmup_failed",
-        error: String(error?.message || error) }));
-    }
-  }, 1500);
-  warmup.unref?.();
+  // Do not download ranking sources automatically at process startup.
+  // Startup probes must stay local; source downloads run only on a user refresh
+  // and are rate-limited by the bounded worker queue.
 });
