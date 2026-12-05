@@ -2482,7 +2482,10 @@ const server = http.createServer(async (req, res) => {
         // affiliation. Do not promote labels such as "中区デリヘル" to store names.
         return null;
       };
-      const profileUrls = [...new Set([item.profile, ...sourceRecords.map(record => record?.href)]
+      const userVerifiedProfileUrls = normalizeName(item.name) === normalizeName("ブルマ") &&
+        normalizeStoreLabel(item.storeName || "") === normalizeStoreLabel("RUSH")
+        ? ["https://yoasobi-heaven.com/ja/hiroshima/YA3401/rush/girlid-64319837/"] : [];
+      const profileUrls = [...new Set([item.profile, ...sourceRecords.map(record => record?.href), ...userVerifiedProfileUrls]
         .filter(value => typeof value === "string" && (value.startsWith("https://") || value.startsWith("http://"))) )];
       const cityHeavenDirectory = sourceById.cityheaven_shop_ranking?.records || [];
       const cityHeavenStoreFromUrl = value => {
@@ -2652,7 +2655,7 @@ const server = http.createServer(async (req, res) => {
         } catch {}
       }
       if (item.profileImageUrl && item.storeName) return;
-      const allowedHosts = ["cityheaven.net", "fuzoku.jp", "nsnn.jp", "delicon.jp", "estama.jp", "fucolle.com", "cvnk.jp", "bestcastdata.jp", "undernavi.com", "dto.jp"];
+      const allowedHosts = ["cityheaven.net", "fuzoku.jp", "nsnn.jp", "delicon.jp", "estama.jp", "fucolle.com", "cvnk.jp", "bestcastdata.jp", "undernavi.com", "dto.jp", "yoasobi-heaven.com"];
       // A cast can have several independent public profile links. If the preferred
       // page has no portrait, try up to three other source pages instead of stopping
       // at the first URL. Keep the portrait checks strict on every page.
@@ -2687,7 +2690,7 @@ const server = http.createServer(async (req, res) => {
         // Some public cast-profile pages block server-side clients but are readable
         // through Jina Reader. Convert its Markdown image/link syntax for the same
         // strict portrait-CDN and cast-identity checks below.
-        if (!html && ["cityheaven.net", "nsnn.jp", "fuzoku.jp", "undernavi.com", "dto.jp"].some(host =>
+        if (!html && ["cityheaven.net", "nsnn.jp", "fuzoku.jp", "undernavi.com", "dto.jp", "yoasobi-heaven.com"].some(host =>
           parsed.hostname === host || parsed.hostname.endsWith("." + host))) {
           const readerResponse = await fetch("https://r.jina.ai/" + profileUrl, { signal: AbortSignal.timeout(9000), headers: {
             "user-agent": "Mozilla/5.0 (compatible; HiroshimaCastRefresh/1.0)",
