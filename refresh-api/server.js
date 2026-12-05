@@ -3158,15 +3158,20 @@ const server = http.createServer(async (req, res) => {
       missingImageSamples: profileTargets.filter(item => !item.profileImageUrl).slice(0, 12).map(item => ({ name: item.name, profileHost: (() => { try { return new URL(item.profile || Object.values(item.sources || {}).find(record => record?.href)?.href).hostname; } catch { return null; } })() })),
       missingImageSamples: profileTargets.filter(item => !item.profileImageUrl).slice(0, 12).map(item => ({ name: item.name, profileHost: (() => { try { return new URL(item.profile || Object.values(item.sources || {}).find(record => record?.href)?.href).hostname; } catch { return null; } })() })) }));
     const beforeStoreFilterCount = output.length;
-    const storeEligibleOutput = output.filter(item =>
-      typeof item.storeName === "string" && item.storeName.trim() &&
-      item.storeVerification !== "conflicting_sources");
-    const excludedUnknownStoreCount = beforeStoreFilterCount - storeEligibleOutput.length;
-    output.splice(0, output.length, ...storeEligibleOutput);
-    console.info(JSON.stringify({ event: "required_store_name_filter",
+    const isPachipocchariCast = item => {
+      const storeValues = [item.storeName, item.shopName, item.store,
+        ...Object.values(item.sources || {}).map(record => record?.storeName || record?.shopName || record?.store)]
+        .filter(value => typeof value === "string");
+      return storeValues.some(value => /ぽっちゃり/.test(value.normalize("NFKC")));
+    };
+    const visibleOutput = output.filter(item => !isPachipocchariCast(item));
+    const excludedPachipocchariCount = beforeStoreFilterCount - visibleOutput.length;
+    output.splice(0, output.length, ...visibleOutput);
+    console.info(JSON.stringify({ event: "pachipocchari_store_filter",
       beforeCount: beforeStoreFilterCount, retainedCount: output.length,
-      excludedUnknownOrConflictingStoreCount: excludedUnknownStoreCount,
-      missingStoreSamples: output.length ? [] : [] }));
+      excludedPachipocchariCount,
+      retainedWithoutVerifiedStoreCount: output.filter(item =>
+        !item.storeName || item.storeVerification === "conflicting_sources").length }));
     const rankingCount = output.filter(x => x.score !== null).length;
     // Cross-check only explicit cast-to-store affiliations against the CityHeaven
     // shop directory. This is an audit/discovery aid, never a cast ranking signal.
