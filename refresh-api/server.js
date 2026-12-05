@@ -328,10 +328,8 @@ const server = http.createServer(async (req, res) => {
           const postNo = Number(numberMatch[1]);
           const headerText = block.find('.res_header').first().text().replace(/\s+/g, ' ').trim();
           const bodyNode = block.find('.res_body,.resbody,[class*="res_body"],[class*="resbody"]').first();
-          if (!bodyNode.length) return;
           const dateMatch = headerText.match(/20\d{2}[年\/\.\-]\s?\d{1,2}[月\/\.\-]\s?\d{1,2}(?:日)?(?:\s*[（(]?[月火水木金土日](?:曜)?[）)]?)?(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?/);
           let excerpt = bodyNode.text().replace(/\s+/g, ' ').trim().replace(/\[匿名さん\]/g, '').trim();
-          if (!excerpt || excerpt.includes('この投稿は削除されました')) return;
           const existing = extractedPosts.get(postNo);
           if (!existing || excerpt.length > (existing.fullText?.length || existing.excerpt.length)) extractedPosts.set(postNo, { postNo, date: dateMatch ? dateMatch[0] : (existing?.date || null), excerpt: excerpt.slice(0, 220), fullText: excerpt });
         });
@@ -342,9 +340,7 @@ const server = http.createServer(async (req, res) => {
           const postNo = Number(idMatch[1]);
           const dateText = article.find('[itemprop="commentTime"]').first().text().replace(/\s+/g, ' ').trim();
           const bodyNode = article.find('[itemprop="commentText"], .resbody, .res_body, [class*="res_body"]').first();
-          if (!bodyNode.length) return;
           let excerpt = bodyNode.text().replace(/\s+/g, ' ').trim().replace(/\[匿名さん\]/g, '').replace(/返信移動/g, '').trim();
-          if (!excerpt || excerpt.includes('この投稿は削除されました')) return;
           const dateMatch = dateText.match(/20\d{2}[年\/.-]\s?\d{1,2}[月\/.-]\s?\d{1,2}(?:日)?(?:\s*[（(]?[月火水木金土日](?:曜)?[）)]?)?(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?/);
           const existing = extractedPosts.get(postNo);
           if (!existing || excerpt.length > (existing.fullText?.length || existing.excerpt.length)) extractedPosts.set(postNo, { postNo, date: dateMatch ? dateMatch[0] : (existing?.date || null), excerpt: excerpt.slice(0, 220), fullText: excerpt });
