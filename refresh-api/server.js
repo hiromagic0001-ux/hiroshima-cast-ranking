@@ -3125,13 +3125,19 @@ const server = http.createServer(async (req, res) => {
         }
       }
     };
-    // Re-audit every cast rendered by the app, including candidates still under evaluation.
-    // No score threshold or top-N cap: the UI renders the full candidate list.
+    // Re-check only missing profile details. Casts that already have both a
+    // verified portrait and a store affiliation do not need another network visit.
+    // This keeps the full candidate list intact while avoiding hundreds of redundant
+    // profile-page requests on every ranking refresh.
     const profileTargets = output.filter(item =>
-      item.profile || Object.values(item.sources || {}).some(record => record?.href)
+      (!item.profileImageUrl || !item.storeName) &&
+      (item.profile || Object.values(item.sources || {}).some(record => record?.href))
     );
+    const profileAlreadyComplete = output.length - profileTargets.length;
     multiSourceProgress.percent = 91;
-    multiSourceProgress.stage = `全${profileTargets.length}件の写真・店舗情報を再確認中`;
+    multiSourceProgress.stage = profileTargets.length
+      ? `写真・店舗情報の不足分を確認中（既存確認済み${profileAlreadyComplete}件／対象${profileTargets.length}件）`
+      : `写真・店舗情報は確認済み（${profileAlreadyComplete}件）`;
     multiSourceProgress.updatedAt = new Date().toISOString();
     // Keep the full cast-photo audit while using a moderate bounded queue.
     // Verified and failed profile lookups are cached for one hour, so each profile
