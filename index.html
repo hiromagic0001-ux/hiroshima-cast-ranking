@@ -296,7 +296,7 @@ function renderMultiSource(){
   }
   multiMeta.textContent="";
   if(!multiRecords.length){multiMeta.textContent="｜一致候補なし。未確認を無理に順位付けしていません。";return;}
-  const normalizeSearchText=value=>String(value??"").normalize("NFKC").toLocaleLowerCase().replace(/[\\s　]+/g,"");
+  const normalizeSearchText=value=>String(value??"").normalize("NFKC").toLocaleLowerCase().replace(/[\s　]+/g,"");
   const query=normalizeSearchText(q.value);
   const selectedStore=storeFilter.value;
   const filtered=multiRecords.filter(x=>{
