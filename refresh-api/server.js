@@ -2636,7 +2636,10 @@ const server = http.createServer(async (req, res) => {
           signatureCountsBySource[sourceId]?.get(signature) === 1);
         const uniqueBodyMatch = !!(bodyKey && bodyKey === item.identityBodySignature &&
           bodySignatureCountsBySource[sourceId]?.get(bodyKey) === 1);
-        return exactNameMatch || uniqueSignatureMatch || uniqueBodyMatch ? [record] : [];
+        const recordStoreKey = normalizeStoreLabel(record?.store || record?.storeName || record?.shopName || "");
+        const sameVerifiedStore = recordStoreKey.length >= 3 && [...candidateStoreKeys].some(key =>
+          key === recordStoreKey || key.startsWith(recordStoreKey) || recordStoreKey.startsWith(key));
+        return sameVerifiedStore && (exactNameMatch || uniqueSignatureMatch || uniqueBodyMatch) ? [record] : [];
       });
       const uniqueSourcePhotoMatches = [...new Map(sourcePhotoMatches.map(record => [record.imageUrl, record])).values()];
       // Do not pick an arbitrary portrait when the same normalized name belongs
@@ -2650,7 +2653,8 @@ const server = http.createServer(async (req, res) => {
         return uniqueImages.length === 1 ? uniqueImages[0] : null;
       })();
       const cityHeavenRosterImage = cityHeavenRosterImages.length === 1 ? cityHeavenRosterImages[0] : null;
-      if (matchedCastPhoto || cityHeavenRosterImage) {
+      if (item.storeName && item.storeVerification !== "conflicting_sources" &&
+          (matchedCastPhoto || cityHeavenRosterImage)) {
         try {
           const photoUrl = new URL(matchedCastPhoto?.imageUrl || cityHeavenRosterImage);
           if (photoUrl.protocol === "https:" && !/\.svg$/i.test(photoUrl.pathname) &&
@@ -2819,10 +2823,13 @@ const server = http.createServer(async (req, res) => {
           { label: "容姿・雰囲気（店舗紹介文）", text: extractProfileSection("容姿（スタイル）について", "性格・雰囲気について") },
           { label: "性格・接客（店舗紹介文）", text: extractProfileSection("性格・雰囲気について", "総合評価") }
         ].filter(reason => reason.text);
-        const result = { at: Date.now(), imageUrl, storeName: item.storeName || storeFromProfile || storeFromTitle, profileReasons, pageTitle };
+        const profileStoreName = item.storeName || storeFromProfile || storeFromTitle;
+        const result = { at: Date.now(),
+          imageUrl: profileStoreName && item.storeVerification !== "conflicting_sources" ? imageUrl : null,
+          storeName: profileStoreName, profileReasons, pageTitle };
         profileImageCache.set(profileUrl, result);
-        if (imageUrl) {
-          item.profileImageUrl = imageUrl;
+        if (result.imageUrl) {
+          item.profileImageUrl = result.imageUrl;
           item.profileImageSource = profileUrl;
         }
         if (!item.storeName && result.storeName) {
@@ -2838,7 +2845,7 @@ const server = http.createServer(async (req, res) => {
       }
       // Last-resort DTO roster lookup, only when the page explicitly labels the
       // portrait with this exact cast name (or the linked card text is an exact match).
-      if (!item.profileImageUrl) {
+      if (!item.profileImageUrl && item.storeName && item.storeVerification !== "conflicting_sources") {
         const dtoRows = await getDtoPhotoRoster();
         const exact = dtoRows.filter(row =>
           (row.alt && normalizeName(row.alt) === normalizeName(item.name)) ||
@@ -2880,6 +2887,16 @@ const server = http.createServer(async (req, res) => {
       missingStoreSamples: profileTargets.filter(item => !item.storeName).slice(0, 12).map(item => ({ name: item.name, profileHost: (() => { try { return new URL(item.profile || Object.values(item.sources || {}).find(record => record?.href)?.href).hostname; } catch { return null; } })(), pageTitle: item.profilePageTitle || null })),
       missingImageSamples: profileTargets.filter(item => !item.profileImageUrl).slice(0, 12).map(item => ({ name: item.name, profileHost: (() => { try { return new URL(item.profile || Object.values(item.sources || {}).find(record => record?.href)?.href).hostname; } catch { return null; } })() })),
       missingImageSamples: profileTargets.filter(item => !item.profileImageUrl).slice(0, 12).map(item => ({ name: item.name, profileHost: (() => { try { return new URL(item.profile || Object.values(item.sources || {}).find(record => record?.href)?.href).hostname; } catch { return null; } })() })) }));
+    const beforeStoreFilterCount = output.length;
+    const storeEligibleOutput = output.filter(item =>
+      typeof item.storeName === "string" && item.storeName.trim() &&
+      item.storeVerification !== "conflicting_sources");
+    const excludedUnknownStoreCount = beforeStoreFilterCount - storeEligibleOutput.length;
+    output.splice(0, output.length, ...storeEligibleOutput);
+    console.info(JSON.stringify({ event: "required_store_name_filter",
+      beforeCount: beforeStoreFilterCount, retainedCount: output.length,
+      excludedUnknownOrConflictingStoreCount: excludedUnknownStoreCount,
+      missingStoreSamples: output.length ? [] : [] }));
     const rankingCount = output.filter(x => x.score !== null).length;
     // Cross-check only explicit cast-to-store affiliations against the CityHeaven
     // shop directory. This is an audit/discovery aid, never a cast ranking signal.
