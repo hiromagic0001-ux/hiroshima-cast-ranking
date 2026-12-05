@@ -2697,6 +2697,13 @@ const server = http.createServer(async (req, res) => {
     let rosterPhotoAppliedCount = 0;
     let rosterStoreAppliedCount = 0;
     for (const item of output) {
+      // The roster page's global title ("広島で評判のお店はココです！") is
+      // not a shop affiliation. Clear that placeholder instead of treating it
+      // as verified store data; retain only independently named shop records.
+      if (item.storeName && isGenericStoreLabel(item.storeName)) {
+        item.storeName = null;
+        item.storeVerification = "not_found";
+      }
       const matches = getUniqueRosterPhotoMatches(item);
       if (matches.length !== 1) continue;
       const record = matches[0];
@@ -2705,7 +2712,8 @@ const server = http.createServer(async (req, res) => {
         item.profileImageSource = record.href || "https://fuzoku.jp/hiroshimacoco/girllist/";
         rosterPhotoAppliedCount++;
       }
-      if (!item.storeName && record.store && item.storeVerification !== "conflicting_sources") {
+      if (!item.storeName && record.store && !isGenericStoreLabel(record.store) &&
+          item.storeVerification !== "conflicting_sources") {
         item.storeName = record.store;
         item.storeVerification = "roster_exact_name_match";
         rosterStoreAppliedCount++;
@@ -2851,8 +2859,8 @@ const server = http.createServer(async (req, res) => {
       };
       profileUrls.sort((a, b) => profileHostPriority(a) - profileHostPriority(b));
       const preferredProfileUrl = profileUrls[0] || null;
-      item.profileImageUrl = null;
-      item.profileImageSource = null;
+      // Preserve a previously verified roster portrait while looking up only
+      // the missing affiliation. A failed profile-page request must not erase it.
       // Use a roster thumbnail only when the source record itself names this exact cast.
       // Never borrow an arbitrary image from another source record: it may be a shop banner.
       // Match exact profile URLs against both the Fuzoku and CityHeaven shop rosters.
