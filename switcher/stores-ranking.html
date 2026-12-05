@@ -73,7 +73,13 @@
   try{
    if(!force){const saved=cached(STORE_KEY);if(saved){render(saved);status.textContent="保存済み店舗データ｜取得日時："+new Date(saved.savedAt).toLocaleString("ja-JP");return;}}
    status.textContent="CityHeaven店舗ランキングのみを取得しています…";
-   const response=await fetch(API+(force?"?refresh=1":""),{cache:"no-store",mode:"cors"});
+   let response=null,lastError=null;
+   for(let attempt=0;attempt<2;attempt++){
+    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),50000);
+    try{response=await fetch(API+(force?"?refresh=1":""),{cache:"no-store",mode:"cors",signal:controller.signal});lastError=null;clearTimeout(timeout);break;}
+    catch(error){clearTimeout(timeout);lastError=error;if(attempt===0)await new Promise(resolve=>setTimeout(resolve,2500));}
+   }
+   if(!response)throw new Error(lastError?.name==="AbortError"?"API応答が50秒以内にありませんでした。再度更新してください。":"APIへの接続に失敗しました（再試行済み）。時間をおいて再度更新してください。");
    const data=await response.json();if(!response.ok||!data.ok||!Array.isArray(data.records))throw new Error(data.error||"店舗データを取得できませんでした");
    let previousRecords=[],previousWithin24h=false;try{const old=JSON.parse(localStorage.getItem(STORE_KEY)||"null");if(Array.isArray(old?.records)){previousRecords=old.records.map(x=>({href:x.href,reviewCount:x.reviewCount}));const oldAt=Number(old.savedAt)||Date.parse(old.checkedAt||"")||0;previousWithin24h=oldAt>0&&Date.now()-oldAt<24*60*60*1000;}}catch{}\n   const saved={...data,previousRecords,previousWithin24h,savedAt:Date.now()};localStorage.setItem(STORE_KEY,JSON.stringify(saved));render(saved);
    status.textContent="店舗ランキング更新完了："+data.records.length+"店舗｜"+new Date(saved.savedAt).toLocaleString("ja-JP");
