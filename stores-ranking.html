@@ -84,6 +84,9 @@
   if(key.includes("ラブマシーン")||key.includes("lovemachine")){
    matched.push({url:"https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13373351/tp=6/#tab=0",label:"ラブマシーン"});
   }
+  if(key.includes("ラズベリー")||key.includes("raspberry")){
+   matched.push({url:"https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13635610/tp=2/#tab=0",label:"ラズベリー"});
+  }
   return [...new Map(matched.map(v=>[v.url.split("#")[0],v])).values()];
  }
  async function render(data){
