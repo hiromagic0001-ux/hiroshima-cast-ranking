@@ -126,7 +126,7 @@
    const rank=document.createElement("div");rank.className="rank";rank.textContent=(visibleIndex+1)+"位";
    const name=document.createElement("a");name.className="storetitle";name.href=shop.href;name.target="_blank";name.rel="noopener noreferrer";name.textContent=shop.name;
    const review=document.createElement("div");review.className="review";
-   review.className="review bakusai-count";review.textContent="爆サイ24時間：確認中";
+   review.className="review bakusai-count";review.textContent="直近24時間の書き込み：確認中";
    head.append(rank,name,review);card.append(head);
    const latest=document.createElement("div");latest.className="latest bakusai-latest";
    latest.textContent="最新書き込み：確認中";
@@ -153,7 +153,7 @@
     const raspberryUrl="https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13635610/tp=2/#tab=0";
     if(!boardLinks.some(item=>item.url.split("#")[0]===raspberryUrl.split("#")[0]))boardLinks.unshift({url:raspberryUrl,label:"ラズベリー掲示板"});
    }
-   if(!boardLinks.length){review.textContent="爆サイ前日分：対象スレッド未登録";latest.textContent="最新書き込み：日時未取得";}
+   if(!boardLinks.length){review.textContent="直近24時間：対象スレッド未登録";latest.textContent="最新書き込み：日時未取得";}
    if(boardLinks.length){
     const board=document.createElement("div");board.className="board-links";
     const label=document.createElement("div");label.className="board-links-label";label.textContent="爆サイ掲示板";
@@ -183,34 +183,19 @@
  }
  async function checkBakusaiStatuses(){
   const cards=[...list.querySelectorAll(".store[data-board-url]")];
-  const jstNow=new Date(Date.now()+9*60*60*1000);
-  const previousDay=new Date(Date.UTC(jstNow.getUTCFullYear(),jstNow.getUTCMonth(),jstNow.getUTCDate()-1)).toISOString().slice(0,10);
-  const cacheKey="bakusai_previous_day_v4_"+previousDay;
-  let dailyCache={};try{dailyCache=JSON.parse(localStorage.getItem(cacheKey)||"{}")||{};}catch{}
   const check=async card=>{
    const count=card.querySelector(".bakusai-count"),latest=card.querySelector(".bakusai-latest");
    try{
-    let data=dailyCache[card.dataset.boardUrl];
-    // Reuse only proven-complete counts. Unknown/incomplete scans must be retried.
-    if(!data?.previousDayComplete||!Number.isFinite(data?.previousDayCount)){
-     const url=API.replace(/\\/api\\/stores\\/cityheaven-ranking$/,"/api/bakusai/thread-status")
-       +"?window=previous-day&url="+encodeURIComponent(card.dataset.boardUrl);
-     const response=await fetch(url,{cache:"no-store",mode:"cors",signal:AbortSignal.timeout(90000)});
-     data=await response.json();
-     if(!response.ok||!data.ok)throw new Error(data.detail||data.error||"取得失敗");
-     if(data.previousDayComplete&&Number.isFinite(data.previousDayCount)){
-      dailyCache[card.dataset.boardUrl]=data;
-      localStorage.setItem(cacheKey,JSON.stringify(dailyCache));
-     }else{
-      delete dailyCache[card.dataset.boardUrl];
-      try{localStorage.setItem(cacheKey,JSON.stringify(dailyCache));}catch{}
-     }
-    }
-    count.textContent="前日("+previousDay+")書き込み："+(data.previousDayComplete&&Number.isFinite(data.previousDayCount)?data.previousDayCount+"件":"未確認");
-     const latestMs=data.latestPostAt?Date.parse(data.latestPostAt):NaN;
-     latest.textContent="最新書き込み："+(Number.isFinite(latestMs)&&latestMs<=Date.now()+120000?new Date(latestMs).toLocaleString("ja-JP",{timeZone:"Asia/Tokyo"}):"日時未取得");
+    const url=API.replace(/\\/api\\/stores\\/cityheaven-ranking$/,"/api/bakusai/thread-status")
+      +"?window=24h&url="+encodeURIComponent(card.dataset.boardUrl);
+    const response=await fetch(url,{cache:"no-store",mode:"cors",signal:AbortSignal.timeout(90000)});
+    const data=await response.json();
+    if(!response.ok||!data.ok)throw new Error(data.detail||data.error||"取得失敗");
+    count.textContent="直近24時間の書き込み："+(data.recent24Complete&&Number.isFinite(data.recent24Count)?data.recent24Count+"件":"未確認");
+    const latestMs=data.latestPostAt?Date.parse(data.latestPostAt):NaN;
+    latest.textContent="最新書き込み："+(Number.isFinite(latestMs)&&latestMs<=Date.now()+120000?new Date(latestMs).toLocaleString("ja-JP",{timeZone:"Asia/Tokyo"}):"日時未取得");
    }catch(error){
-    count.textContent="前日("+previousDay+")書き込み：取得失敗（"+String(error?.message||"取得エラー").slice(0,70)+"）";
+    count.textContent="直近24時間の書き込み：取得失敗（"+String(error?.message||"取得エラー").slice(0,70)+"）";
     latest.textContent="最新書き込み：取得できません";
    }
   };
