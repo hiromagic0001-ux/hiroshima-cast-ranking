@@ -98,15 +98,16 @@ const storeOf=x=>{const u=x[4]||'';if(u.includes('fuzoku.jp/hiroshimacoco/')||u.
 const normalizeStoreKey=value=>String(value||"").normalize("NFKC").replace(/[\s　（）()・～〜「」『』【】☆★]/g,"").toLowerCase();
 const cityHeavenStoreKey=shop=>"cityheaven:"+shop.href;
 const multiStoreOf=x=>{
+ const shops=multiStoreSources.flatMap(s=>s.records||[]);
  const values=[x.store,x.shopName,x.storeName,...Object.values(x.sources||{}).map(v=>v?.store||v?.shopName||v?.storeName)].filter(v=>typeof v==="string"&&v.trim()&&v.trim()!=="店舗名未確認"&&!/広島で評判のお店はココです/.test(v));
- const explicit=values[0]||null;
- if(explicit){const matched=multiStoreSources.flatMap(s=>s.records||[]).find(shop=>normalizeStoreKey(shop.name)===normalizeStoreKey(explicit));return matched?cityHeavenStoreKey(matched):"named:"+explicit.trim();}
+ const explicit=values.find(v=>shops.some(shop=>normalizeStoreKey(shop.name)===normalizeStoreKey(v)));
+ if(explicit){const matched=shops.find(shop=>normalizeStoreKey(shop.name)===normalizeStoreKey(explicit));if(matched)return cityHeavenStoreKey(matched);}
  const castKey=normalizeStoreKey(x.name);
  const auditMatches=(cityheavenCastAudit?.matches||[]).filter(m=>normalizeStoreKey(m.castName)===castKey&&m.cityheavenShop);
  const auditStores=[...new Map(auditMatches.map(m=>[normalizeStoreKey(m.cityheavenShop),m.cityheavenShop])).values()];
- if(auditStores.length===1){const matched=multiStoreSources.flatMap(s=>s.records||[]).find(shop=>normalizeStoreKey(shop.name)===normalizeStoreKey(auditStores[0]));if(matched)return cityHeavenStoreKey(matched);}
+ if(auditStores.length===1){const matched=shops.find(shop=>normalizeStoreKey(shop.name)===normalizeStoreKey(auditStores[0]));if(matched)return cityHeavenStoreKey(matched);}
  const urls=[x.profile,...Object.values(x.sources||{}).map(v=>v?.href)].filter(v=>typeof v==="string");
- for(const raw of urls){try{const path=new URL(raw).pathname;const shop=multiStoreSources.flatMap(s=>s.records||[]).find(item=>{try{const shopPath=new URL(item.href).pathname.replace(/\/$/,"");return path.startsWith(shopPath+"/");}catch{return false;}});if(shop)return cityHeavenStoreKey(shop);}catch{}}
+ for(const raw of urls){try{const path=new URL(raw).pathname;const shop=shops.find(item=>{try{const shopPath=new URL(item.href).pathname.replace(/\/$/,"");return path.startsWith(shopPath+"/");}catch{return false;}});if(shop)return cityHeavenStoreKey(shop);}catch{}}
  if(urls.some(u=>u.includes("fuzoku.jp/hiroshimacoco/")||u.includes("/hiroshima_hyoban/")))return "coco";
  if(urls.some(u=>u.includes("/rush/")))return "rush";
  return "unknown";
@@ -221,10 +222,10 @@ function renderMultiSource(){
     const details=document.createElement("div");details.className="details";
     details.textContent="年齢："+(x.age??"未確認")+"　スリーサイズ："+(x.body||"未確認")+"　口コミ："+(x.reviewCount===null?"未確認":x.reviewCount+"件");
     const signals=document.createElement("div");signals.className="sub";
-    const visibleSourceScores=(Array.isArray(x.sourceScores)?x.sourceScores:[]).filter(v=>!/(cvnk|cvnk\\.jp)/i.test([v?.label,v?.sourceId,v?.sourceName,v?.name].filter(Boolean).join(" ")));
-    signals.textContent=visibleSourceScores.length?visibleSourceScores.map(v=>v.label+"："+v.rank+"位（"+Math.round(v.points)+"点）"+(v.count!==null?"・選出"+v.count+"人":"")).join(" ／ "):"確認済み媒体の人気指標は未確認";
+    const visibleSourceScores=(Array.isArray(x.sourceScores)?x.sourceScores:[]).filter(v=>!/(cvnk|cvnk\\.jp)/i.test([v?.label,v?.sourceId,v?.sourceName,v?.name,v?.url,v?.href].filter(Boolean).join(" ")));
+    signals.textContent=visibleSourceScores.length?visibleSourceScores.map(v=>v.label+"："+v.rank+"位（"+Math.round(v.points)+"点）"+(v.count!==null?"・選出"+v.count+"人":"")).join(" ／ "):"確認できる媒体別評価はありません";
     const coverage=document.createElement("div");coverage.className="sub";
-    coverage.textContent="確認済み評価媒体："+new Set(visibleSourceScores.map(v=>v.sourceId||v.sourceName||v.label)).size+"媒体｜配点カバー率："+(x.scoreCoverage??0)+"%";
+    coverage.textContent="確認済み評価媒体："+new Set(visibleSourceScores.map(v=>v.sourceId||v.sourceName||v.label)).size+"媒体｜配点カバー率："+(visibleSourceScores.length?Math.min(100,Number(x.scoreCoverage)||0):0)+"%";
     const storeName=[x.storeName,x.shopName,x.store,...Object.values(x.sources||{}).map(v=>v?.storeName||v?.shopName||v?.store)].find(v=>typeof v==="string"&&v.trim()&&v.trim()!=="店舗名未確認")||"";
     const store=storeName?document.createElement("div"):null;
     if(store){store.className="store-name";store.textContent="店舗："+storeName;}
