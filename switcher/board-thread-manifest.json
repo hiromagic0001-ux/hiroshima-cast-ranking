@@ -2271,80 +2271,80 @@
     },
     {
       "industry": "deli",
-      "store": "Ares(アース)☆超恋人軍団☆広島最大級！！",
+      "store": "ラブマシーン",
       "cast": "ノン",
       "type": "店舗スレッド内の言及",
       "url": "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13373351/",
       "mentionNames": [
         "ノン"
       ],
-      "detail": "アース32店舗スレッド"
+      "detail": "ラブマシーン店舗スレッド"
     },
     {
       "industry": "deli",
-      "store": "Ares(アース)☆超恋人軍団☆広島最大級！！",
+      "store": "ラブマシーン",
       "cast": "メイサ",
       "type": "店舗スレッド内の言及",
       "url": "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13373351/",
       "mentionNames": [
         "メイサ"
       ],
-      "detail": "アース32店舗スレッド"
+      "detail": "ラブマシーン店舗スレッド"
     },
     {
       "industry": "deli",
-      "store": "Ares(アース)☆超恋人軍団☆広島最大級！！",
+      "store": "ラブマシーン",
       "cast": "マシロ",
       "type": "店舗スレッド内の言及",
       "url": "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13373351/",
       "mentionNames": [
         "マシロ"
       ],
-      "detail": "アース32店舗スレッド"
+      "detail": "ラブマシーン店舗スレッド"
     },
     {
       "industry": "deli",
-      "store": "Ares(アース)☆超恋人軍団☆広島最大級！！",
+      "store": "ラブマシーン",
       "cast": "クラゲ",
       "type": "店舗スレッド内の言及",
       "url": "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13373351/",
       "mentionNames": [
         "クラゲ"
       ],
-      "detail": "アース32店舗スレッド"
+      "detail": "ラブマシーン店舗スレッド"
     },
     {
       "industry": "deli",
-      "store": "Ares(アース)☆超恋人軍団☆広島最大級！！",
+      "store": "ラブマシーン",
       "cast": "ラン",
       "type": "店舗スレッド内の言及",
       "url": "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13373351/",
       "mentionNames": [
         "ラン"
       ],
-      "detail": "アース32店舗スレッド"
+      "detail": "ラブマシーン店舗スレッド"
     },
     {
       "industry": "deli",
-      "store": "Ares(アース)☆超恋人軍団☆広島最大級！！",
+      "store": "ラブマシーン",
       "cast": "カヤノ",
       "type": "店舗スレッド内の言及",
       "url": "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13373351/",
       "mentionNames": [
         "カヤノ"
       ],
-      "detail": "アース32店舗スレッド"
+      "detail": "ラブマシーン店舗スレッド"
     },
     {
       "industry": "deli",
-      "store": "Ares(アース)☆超恋人軍団☆広島最大級！！",
+      "store": "ラブマシーン",
       "cast": "キアラ",
       "type": "店舗スレッド内の言及",
       "url": "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13373351/",
       "mentionNames": [
         "キアラ"
       ],
-      "detail": "アース32店舗スレッド"
+      "detail": "ラブマシーン店舗スレッド"
     },
     {
       "industry": "deli",
@@ -2366,12 +2366,21 @@
     },
     {
       "industry": "deli",
-      "store": "ぽぽろん",
+      "store": "ぽぼろん",
       "cast": "店舗スレッド",
       "type": "店舗スレッド",
       "url": "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13487101/tp=1/#tab=0",
       "mentionNames": [],
-      "detail": "ぽぽろん店舗スレッド"
+      "detail": "ぽぼろん店舗スレッド"
+    },
+    {
+      "industry": "deli",
+      "store": "ラブマシーン",
+      "cast": "店舗スレッド",
+      "type": "店舗スレッド",
+      "url": "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13373351/tp=6/#tab=0",
+      "mentionNames": [],
+      "detail": "ラブマシーン店舗スレッド"
     }
   ]
 }
