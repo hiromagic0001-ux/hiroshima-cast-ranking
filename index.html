@@ -74,20 +74,21 @@ const entries=[
 ];
 const boardChecks=new Map();const boardYearCounts=new Map();
 const BOARD_CACHE_KEY='hiroshima-cast-ranking:board-status:v4';const BOARD_CACHE_TTL=60*60*1000;
-const BOARD_SOURCE_KEY='hiroshima-cast-ranking:bakusai-active-thread:v1';
-const BOARD_DEFAULT_URL='https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13486778/';
-function activeBoardSource(){try{const saved=localStorage.getItem(BOARD_SOURCE_KEY);if(saved){const u=new URL(saved);if(u.protocol==='https:'&&u.hostname==='bakusai.com'&&u.pathname.includes('/thr_res/')&&u.pathname.includes('/ctgid=103/')&&u.pathname.includes('/bid=1886/')&&u.pathname.includes('/tid='))return u.toString();}}catch{}return BOARD_DEFAULT_URL;}
-function saveActiveBoardSource(url){try{const u=new URL(url);if(u.protocol!=='https:'||u.hostname!=='bakusai.com'||!u.pathname.includes('/ctgid=103/')||!u.pathname.includes('/bid=1886/')||!u.pathname.includes('/tid='))return;localStorage.setItem(BOARD_SOURCE_KEY,u.toString());document.querySelectorAll('[data-bakusai-source]').forEach(a=>a.href=u.toString());}catch{}}
+const BOARD_SOURCE_KEY='hiroshima-cast-ranking:bakusai-active-threads:v2';
+const BOARD_DEFAULT_URLS=['https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13486778/','https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13611600/'];
+function activeBoardSources(){try{const saved=JSON.parse(localStorage.getItem(BOARD_SOURCE_KEY)||'null');if(Array.isArray(saved)){const valid=saved.filter(raw=>{try{const u=new URL(raw);return u.protocol==='https:'&&u.hostname==='bakusai.com'&&u.pathname.includes('/thr_res/')&&u.pathname.includes('/ctgid=103/')&&u.pathname.includes('/bid=1886/')&&u.pathname.includes('/tid=');}catch{return false;}});if(valid.length)return [...new Set([...BOARD_DEFAULT_URLS,...valid])];}const legacy=localStorage.getItem('hiroshima-cast-ranking:bakusai-active-thread:v1');if(legacy)return [...new Set([...BOARD_DEFAULT_URLS,legacy])];}catch{}return BOARD_DEFAULT_URLS.slice();}
+function activeBoardSource(){const urls=activeBoardSources();return urls[urls.length-1];}
+function saveActiveBoardSource(url,previousUrl){try{const u=new URL(url);if(u.protocol!=='https:'||u.hostname!=='bakusai.com'||!u.pathname.includes('/ctgid=103/')||!u.pathname.includes('/bid=1886/')||!u.pathname.includes('/tid='))return;let urls=activeBoardSources();if(previousUrl)urls=urls.filter(x=>!x.includes('/tid='+String(previousUrl).match(/tid=(\d+)/)?.[1]+'/'));urls=[...new Set([...urls,u.toString()])];localStorage.setItem(BOARD_SOURCE_KEY,JSON.stringify(urls));document.querySelectorAll('[data-bakusai-source]').forEach(a=>a.href=u.toString());}catch{}}
 function readBoardCache(key){try{const all=JSON.parse(localStorage.getItem(BOARD_CACHE_KEY)||'{}');const saved=all[key];if(!saved||!Number.isFinite(saved.savedAt)||Date.now()-saved.savedAt>=BOARD_CACHE_TTL||!saved.data?.ok)return null;return saved.data;}catch{return null;}}
 function writeBoardCache(key,data){if(!data?.ok)return;try{const all=JSON.parse(localStorage.getItem(BOARD_CACHE_KEY)||'{}');all[key]={savedAt:Date.now(),data};localStorage.setItem(BOARD_CACHE_KEY,JSON.stringify(all));}catch(error){window.__castDiag?.('掲示板キャッシュ保存不可：'+String(error?.message||error));}}
 function clearBoardCache(){boardChecks.clear();boardYearCounts.clear();try{localStorage.removeItem(BOARD_CACHE_KEY);}catch{}}
 function loadBoardCount(personalUrl,target,name){
- const url=activeBoardSource(),key=url+'|'+String(name||'');
+ const urls=activeBoardSources(),key=urls.join('|')+'|'+String(name||'');
  if(boardChecks.has(key)){boardChecks.get(key).then(data=>showBoardCount(target,data,name));return;}
  const cached=readBoardCache(key);if(cached){const task=Promise.resolve(cached);boardChecks.set(key,task);task.then(data=>showBoardCount(target,data,name));return;}
- const task=fetch('https://hiroshima-cast-refresh-api.onrender.com/api/bakusai/thread-status?url='+encodeURIComponent(url)+'&names='+encodeURIComponent(name||''),{cache:'no-store'})
-  .then(r=>r.ok?r.json():Promise.reject(new Error('http_'+r.status)))
-  .then(data=>{if(data.switched&&data.activeUrl){saveActiveBoardSource(data.activeUrl);try{localStorage.removeItem(BOARD_CACHE_KEY);}catch{}}writeBoardCache(key,data);return data;})
+ const task=Promise.all(urls.map(url=>fetch('https://hiroshima-cast-refresh-api.onrender.com/api/bakusai/thread-status?url='+encodeURIComponent(url)+'&names='+encodeURIComponent(name||''),{cache:'no-store'}).then(r=>r.ok?r.json():Promise.reject(new Error('http_'+r.status))).then(data=>{if(data.switched&&data.activeUrl)saveActiveBoardSource(data.activeUrl,url);return {url,data};})))
+  .then(results=>{const good=results.filter(x=>x.data?.ok);if(!good.length)return {ok:false};const mentions={};const keys=new Set(good.flatMap(x=>Object.keys(x.data.recent365Mentions||{})));for(const n of keys){const rows=good.map(x=>x.data.recent365Mentions?.[n]).filter(Boolean);mentions[n]={count:rows.reduce((sum,x)=>sum+Number(x.count||0),0),postNumbers:rows.flatMap((x,i)=>x.postNumbers||[])};}const complete=good.length===urls.length&&good.every(x=>x.data.recent365Complete);return {ok:true,recent365Mentions:mentions,recent365Complete:complete,checkedAt:good.map(x=>x.data.checkedAt).filter(Boolean).sort().at(-1)||new Date().toISOString(),sourceUrls:good.map(x=>x.data.activeUrl||x.url),sourceResults:good.map(x=>({url:x.url,replyCount:x.data.replyCount,complete:x.data.recent365Complete,switched:x.data.switched}))};})
+  .then(data=>{writeBoardCache(key,data);return data;})
   .catch(()=>({ok:false}));
  boardChecks.set(key,task);task.then(data=>showBoardCount(target,data,name));
 }
@@ -101,7 +102,7 @@ function showBoardCount(target,data,name){
  target.textContent=complete
   ? '指定スレッド内の名前一致投稿（直近365日）：'+count+'件（全範囲確認済み）'+checked
   : '指定スレッド内の名前一致投稿：'+count+'件を確認（全範囲未確認・順位対象外）'+checked;
- const source=document.createElement('a');source.href=activeBoardSource();source.target='_blank';source.rel='noopener';source.textContent='参照中の爆サイスレッドを開く';source.dataset.bakusaiSource='1';source.className='forum-link';target.append(source);
+ activeBoardSources().forEach((url,index)=>{const source=document.createElement('a');source.href=url;source.target='_blank';source.rel='noopener';source.textContent='爆サイ参照スレッド'+(index+1)+'を開く';source.dataset.bakusaiSource='1';source.className='forum-link';target.append(source);});
  if(data.switched){const note=document.createElement('div');note.className='sub';note.textContent='999レス到達を検知し、次スレッドへリンクを更新しました。';target.append(note);}
 }
 const storeOf=x=>{const u=x[4]||'';if(u.includes('fuzoku.jp/hiroshimacoco/')||u.includes('/hiroshima_hyoban/'))return 'coco';if(u.includes('/rush/')||u.includes('ranking-deli.jp/hiroshima/area151/style2/252/'))return 'rush';return 'unknown';};
