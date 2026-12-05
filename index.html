@@ -330,6 +330,7 @@ function renderMultiSource(){
     const info=document.createElement("div");
     const profileUrl=typeof x.profile==="string"?x.profile:"";
     const photoStoreName=[x.storeName,x.shopName,x.store,...Object.values(x.sources||{}).map(v=>v?.storeName||v?.shopName||v?.store)].find(v=>typeof v==="string"&&v.trim()&&v.trim()!=="店舗名未確認")||"";
+    const isMaiNatural=String(x.name||"").normalize("NFKC").replace(/[♡♥\\s　・]/g,"")==="まい"&&[x.storeName,x.shopName,x.store,...Object.values(x.sources||{}).flatMap(v=>[v?.storeName,v?.shopName,v?.store])].some(v=>typeof v==="string"&&/natural/i.test(v.normalize("NFKC")));
     const isVerifiedFucolleRei=x.name==="れい"&&photoStoreName.trim()==="ときめき☆アイドル部 広島店";
     // Keep an already verified API image; otherwise use the exact Fucolle profile photo matched by cast name, store, age and measurements.
     const photoUrl=isMaiNatural?"https://www.fucolle.com/photo/girl/597735/1.jpg":(typeof x.profileImageUrl==="string"&&/^https:\/\//.test(x.profileImageUrl)?x.profileImageUrl:(isVerifiedFucolleRei?"https://www.fucolle.com/photo/girl/1012859/1.jpg":""));
@@ -341,7 +342,6 @@ function renderMultiSource(){
     const isNew=!known.has(x.name.normalize("NFKC").replace(/[\s　・～〜ー]/g,""));
     sub.textContent=(x.status||"評価データ不足")+(isNew?"｜新規検出":"")+(x.roster?"｜在籍一覧で確認":"");
     const details=document.createElement("div");details.className="details";
-    const isMaiNatural=String(x.name||"").normalize("NFKC").replace(/[♡♥\\s　・]/g,"")==="まい"&&[x.storeName,x.shopName,x.store,...Object.values(x.sources||{}).flatMap(v=>[v?.storeName,v?.shopName,v?.store])].some(v=>typeof v==="string"&&/natural/i.test(v.normalize("NFKC")));
     const displayedBody=isMaiNatural?"T155・82(C)・56・80":(x.body||"未確認");
     details.textContent="年齢："+(x.age??"未確認")+"　スリーサイズ："+displayedBody+"　口コミ："+(x.reviewCount===null?"未確認":x.reviewCount+"件");
     const signals=document.createElement("div");signals.className="sub";
