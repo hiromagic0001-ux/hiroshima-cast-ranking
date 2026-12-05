@@ -298,22 +298,7 @@ const server = http.createServer(async (req, res) => {
       // not arbitrary page metadata (which can contain unrelated/future timestamps).
       const newestReplyHeader = $('[id="res_block"]').first().find('.res_header').first().text().replace(/\s+/g, ' ').trim();
       const newestReplyDate = newestReplyHeader.match(/20\d{2}[年\/.\-]\s?\d{1,2}[月\/.\-]\s?\d{1,2}(?:日)?(?:\s*[（(]?[月火水木金土日](?:曜)?[）)]?)?\s+\d{1,2}:\d{2}(?::\d{2})?/);
-      const parseDisplayJst = value => {
-        const match = String(value || "").match(/(20\d{2})[年\/.\-]\s?(\d{1,2})[月\/.\-]\s?(\d{1,2})(?:日)?(?:\s*[（(]?[月火水木金土日](?:曜)?[）)]?)?(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
-        if (!match || match[4] === undefined) return null;
-        return Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(match[4]) - 9, Number(match[5]), Number(match[6] || 0));
-      };
-      const latestLabelTimestampForDisplay = parseDisplayJst(latestLabelText);
-      // Prefer the date attached to the highest numbered reply parsed from the
-      // newest pages. The page-level label is only a fallback when no reply was parsed.
-      const newestParsedReply = [...extractedPosts.values()].sort((a, b) => b.postNo - a.postNo)[0];
-      const newestParsedReplyTimestamp = newestParsedReply?.date ? parseDisplayJst(newestParsedReply.date) : null;
-      const newestReplyTimestamp = newestReplyDate ? parseDisplayJst(newestReplyDate[0]) : null;
-      const chosenLatestTimestamp = newestParsedReplyTimestamp ?? newestReplyTimestamp ?? latestLabelTimestampForDisplay;
-      // Do not expose stale/future timestamps as the newest reply.
-      const latestPostAt = Number.isFinite(chosenLatestTimestamp) && chosenLatestTimestamp <= Date.now() + 120000
-        ? new Date(chosenLatestTimestamp).toISOString()
-        : null;
+      let latestPostAt = null;
       // Bakusai currently renders post numbers in span.res_rotundate (not links),
       // with date and body in sibling .res_header and .res_body elements.
       const extractedPosts = new Map();
@@ -443,6 +428,14 @@ const server = http.createServer(async (req, res) => {
         if (!match || match[4] === undefined) return null;
         return Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(match[4]) - 9, Number(match[5]), Number(match[6] || 0));
       };
+      // Determine the latest time only after all fetched pages have been parsed.
+      const newestParsedReply = [...extractedPosts.values()].sort((a, b) => b.postNo - a.postNo)[0];
+      const newestParsedReplyTimestamp = newestParsedReply?.date ? parseJstPostTimestamp(newestParsedReply.date) : null;
+      const fallbackLatestTimestamp = (newestReplyDate ? parseJstPostTimestamp(newestReplyDate[0]) : null) ?? parseJstPostTimestamp(latestLabelText);
+      const chosenLatestTimestamp = newestParsedReplyTimestamp ?? fallbackLatestTimestamp;
+      latestPostAt = Number.isFinite(chosenLatestTimestamp) && chosenLatestTimestamp <= Date.now() + 120000
+        ? new Date(chosenLatestTimestamp).toISOString()
+        : null;
       const datedPublicPosts = [...extractedPosts.values()].map(post => {
         const match = String(post.date || "").match(/(20\d{2})\D+(\d{1,2})\D+(\d{1,2})/);
         if (!match) return null;
