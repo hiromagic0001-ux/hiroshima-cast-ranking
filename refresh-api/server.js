@@ -296,13 +296,14 @@ const server = http.createServer(async (req, res) => {
       }
       // Derive the displayed latest-post time only from the newest actual reply,
       // not arbitrary page metadata (which can contain unrelated/future timestamps).
-      const newestReplyHeader = $('[id="res_block"]').first().find('.res_header').first().text().replace(/\\s+/g, ' ').trim();
-      const newestReplyDate = newestReplyHeader.match(/20\\d{2}[年\\/.\\-]\\s?\\d{1,2}[月\\/.\\-]\\s?\\d{1,2}(?:日)?(?:\\s*[（(]?[月火水木金土日](?:曜)?[）)]?)?\\s+\\d{1,2}:\\d{2}(?::\\d{2})?/);
-      const newestReplyNormalized = newestReplyDate ? newestReplyDate[0].replace(/年|月/g, '/').replace(/日/g, '').replace(/[.]/g, '/').replace(/[（(]?[月火水木金土日](?:曜)?[）)]?/g, '').trim().replace(' ', 'T') : '';
-      const newestReplyParsed = newestReplyNormalized ? Date.parse(newestReplyNormalized + '+09:00') : NaN;
-      // Never show a future time as the latest post; treat it as unavailable instead.
-      const latestPostAt = Number.isFinite(newestReplyParsed) && newestReplyParsed <= Date.now() + 120000
-        ? new Date(newestReplyParsed).toISOString()
+      const newestReplyHeader = $('[id="res_block"]').first().find('.res_header').first().text().replace(/\s+/g, ' ').trim();
+      const newestReplyDate = newestReplyHeader.match(/20\d{2}[年\/.\-]\s?\d{1,2}[月\/.\-]\s?\d{1,2}(?:日)?(?:\s*[（(]?[月火水木金土日](?:曜)?[）)]?)?\s+\d{1,2}:\d{2}(?::\d{2})?/);
+      const latestLabelTimestampForDisplay = parseJstPostTimestamp(latestLabelText);
+      const newestReplyTimestamp = newestReplyDate ? parseJstPostTimestamp(newestReplyDate[0]) : null;
+      const chosenLatestTimestamp = newestReplyTimestamp ?? latestLabelTimestampForDisplay;
+      // Do not expose stale/future timestamps as the newest reply.
+      const latestPostAt = Number.isFinite(chosenLatestTimestamp) && chosenLatestTimestamp <= Date.now() + 120000
+        ? new Date(chosenLatestTimestamp).toISOString()
         : null;
       // Bakusai currently renders post numbers in span.res_rotundate (not links),
       // with date and body in sibling .res_header and .res_body elements.
@@ -393,7 +394,7 @@ const server = http.createServer(async (req, res) => {
           pageFetches.push(...results);
           checkedPages.push(...batch);
           const timestamps = [...extractedPosts.values()].map(post => {
-            const match = String(post.date || "").match(/(20\\d{2})[年\\/\\.\\-]\\s?(\\d{1,2})[月\\/\\.\\-]\\s?(\\d{1,2})(?:日)?(?:\\s*[（(]?[月火水木金土日](?:曜)?[）)]?)?\\s+(\\d{1,2}):(\\d{2})(?::(\\d{2}))?/);
+            const match = String(post.date || "").match(/(20\d{2})[年\\/\\.\\-]\\s?(\d{1,2})[月\\/\\.\\-]\\s?(\d{1,2})(?:日)?(?:\\s*[（(]?[月火水木金土日](?:曜)?[）)]?)?\\s+(\d{1,2}):(\d{2})(?::(\d{2}))?/);
             return match ? Date.UTC(Number(match[1]), Number(match[2])-1, Number(match[3]), Number(match[4])-9, Number(match[5]), Number(match[6] || 0)) : null;
           }).filter(Number.isFinite);
           const oldest = timestamps.length ? Math.min(...timestamps) : null;
@@ -1227,10 +1228,10 @@ const server = http.createServer(async (req, res) => {
       const reviewMatch = cardText.match(/(?:口コミ|クチコミ|レビュー)\\s*[:：]?\\s*([\\d,]+)\\s*件/i) || cardText.match(/([\\d,]+)\\s*件\\s*(?:の)?(?:口コミ|クチコミ|レビュー)/i);
       // Only accept a date explicitly associated with the newest review/post.
       // Ranking-page retrieval time must never be presented as a post timestamp.
-      const latestPostLabel = cardText.match(/(?:最新(?:の)?口コミ|口コミ投稿日|最新(?:の)?書き込み|最新投稿|最終投稿|投稿日)\\s*[:：]?\\s*((?:20\\d{2})[年\\/.\\-]\\s?\\d{1,2}[月\\/.\\-]\\s?\\d{1,2}日?(?:\\s*\\d{1,2}:\\d{2}(?::\\d{2})?)?)/i);
+      const latestPostLabel = cardText.match(/(?:最新(?:の)?口コミ|口コミ投稿日|最新(?:の)?書き込み|最新投稿|最終投稿|投稿日)\\s*[:：]?\\s*((?:20\d{2})[年\\/.\\-]\\s?\d{1,2}[月\\/.\\-]\\s?\d{1,2}日?(?:\\s*\d{1,2}:\d{2}(?::\d{2})?)?)/i);
       let latestPostAt = null;
       if (latestPostLabel) {
-        const normalizedDate = latestPostLabel[1].replace(/年|月/g, "/").replace(/日/g, "").replace(/[.]/g, "/").replace(/\\s+/g, " ").trim();
+        const normalizedDate = latestPostLabel[1].replace(/年|月/g, "/").replace(/日/g, "").replace(/[.]/g, "/").replace(/\s+/g, " ").trim();
         const parsedDate = Date.parse(normalizedDate);
         if (Number.isFinite(parsedDate)) latestPostAt = new Date(parsedDate).toISOString();
       }
@@ -2072,7 +2073,7 @@ const server = http.createServer(async (req, res) => {
             }
             seen.add(href);
             records.push({ name, href, age: Number(ageMatch[1]), imageUrl,
-              profile: profileMatch ? profileMatch[0].replace(/\\s+/g, "") : null,
+              profile: profileMatch ? profileMatch[0].replace(/\s+/g, "") : null,
               rank: null, metric: "NSNN掲載の広島流川デリヘル新着・在籍プロフィール（発見専用）",
               context: label.slice(0, 320) });
           });
@@ -2704,7 +2705,7 @@ const server = http.createServer(async (req, res) => {
         const rows = [];
         $dto("a[href]").each((_, element) => {
           const anchor = $dto(element);
-          const anchorName = anchor.text().replace(/\\s+/g, " ").trim();
+          const anchorName = anchor.text().replace(/\s+/g, " ").trim();
           const image = anchor.find("img").first();
           const alt = String(image.attr("alt") || "").replace(/^Image\\s*\\d*:\\s*/i, "").trim();
           const imageRaw = image.attr("data-src") || image.attr("data-lazy-src") ||
