@@ -185,7 +185,7 @@
   const cards=[...list.querySelectorAll(".store[data-board-url]")];
   const jstNow=new Date(Date.now()+9*60*60*1000);
   const previousDay=new Date(Date.UTC(jstNow.getUTCFullYear(),jstNow.getUTCMonth(),jstNow.getUTCDate()-1)).toISOString().slice(0,10);
-  const cacheKey="bakusai_previous_day_v2_"+previousDay;
+  const cacheKey="bakusai_previous_day_v3_"+previousDay;
   let dailyCache={};try{dailyCache=JSON.parse(localStorage.getItem(cacheKey)||"{}")||{};}catch{}
   const check=async card=>{
    const count=card.querySelector(".bakusai-count"),latest=card.querySelector(".bakusai-latest");
@@ -200,7 +200,8 @@
      dailyCache[card.dataset.boardUrl]=data;localStorage.setItem(cacheKey,JSON.stringify(dailyCache));
     }
     count.textContent="前日("+previousDay+")書き込み："+(data.previousDayComplete&&Number.isFinite(data.previousDayCount)?data.previousDayCount+"件":"未確認");
-    latest.textContent="最新書き込み："+(data.latestPostAt?new Date(data.latestPostAt).toLocaleString("ja-JP",{timeZone:"Asia/Tokyo"}):"日時未取得");
+     const latestMs=data.latestPostAt?Date.parse(data.latestPostAt):NaN;
+     latest.textContent="最新書き込み："+(Number.isFinite(latestMs)&&latestMs<=Date.now()+120000?new Date(latestMs).toLocaleString("ja-JP",{timeZone:"Asia/Tokyo"}):"日時未取得");
    }catch(error){
     count.textContent="前日("+previousDay+")書き込み：取得失敗（"+String(error?.message||"取得エラー").slice(0,70)+"）";
     latest.textContent="最新書き込み：取得できません";
