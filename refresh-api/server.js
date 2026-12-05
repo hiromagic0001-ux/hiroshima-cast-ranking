@@ -2482,9 +2482,13 @@ const server = http.createServer(async (req, res) => {
         // affiliation. Do not promote labels such as "中区デリヘル" to store names.
         return null;
       };
-      const userVerifiedProfileUrls = normalizeName(item.name) === normalizeName("ブルマ") &&
-        normalizeStoreLabel(item.storeName || "") === normalizeStoreLabel("RUSH")
-        ? ["https://yoasobi-heaven.com/ja/hiroshima/YA3401/rush/girlid-64319837/"] : [];
+      const userVerifiedProfileUrls = normalizeStoreLabel(item.storeName || "") === normalizeStoreLabel("RUSH")
+        ? normalizeName(item.name) === normalizeName("ブルマ")
+          ? ["https://yoasobi-heaven.com/ja/hiroshima/YA3401/rush/girlid-64319837/"]
+          : normalizeName(item.name) === normalizeName("メイ") || normalizeName(item.name) === normalizeName("MEI")
+            ? ["https://yoasobi-heaven.com/ja/hiroshima/YA3401/rush/girlid-14020683/"]
+            : []
+        : [];
       const profileUrls = [...new Set([item.profile, ...sourceRecords.map(record => record?.href), ...userVerifiedProfileUrls]
         .filter(value => typeof value === "string" && (value.startsWith("https://") || value.startsWith("http://"))) )];
       const cityHeavenDirectory = sourceById.cityheaven_shop_ranking?.records || [];
