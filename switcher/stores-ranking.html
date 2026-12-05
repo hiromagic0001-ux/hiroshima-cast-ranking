@@ -83,7 +83,7 @@
   const key=storeKey(shop.name),aliases=[];
   if(key.includes("煌き")||key.includes("kirameki"))aliases.push(storeKey("煌き KIRAMEKI"));
    if(key.includes("アース")||key.includes("ares"))aliases.push(storeKey("Ares(アース)"));
-  if(key.includes("ぽぼろん")||key.includes("ぽぽろん"))aliases.push(storeKey("ぽぼろん"),storeKey("ぽぽろん"));
+  if(key.includes("ぽぼろん")||key.includes("ぽぽろん")||key.includes("ポポロン")){aliases.push(storeKey("ぽぼろん"),storeKey("ぽぽろん"));Object.keys(groups).filter(k=>k.includes("ぽぼろん")||k.includes("ぽぽろん")).forEach(k=>aliases.push(k));}
   if(key.includes("ラブマシーン")||key.includes("lovemachine"))aliases.push(storeKey("ラブマシーン"),storeKey("ラブマシーン広島"),storeKey("Love Machine"));
   if(key.includes("広島痴女性感フェチ倶楽部")||key.includes("痴女性感フェチ")){aliases.push(storeKey("広島痴女性感フェチ倶楽部"));Object.keys(groups).filter(k=>k.includes("広島痴女性感フェチ")||k.includes("痴女性感フェチ")).forEach(k=>aliases.push(k));}
   if(key.includes("フルフル")||key.includes("furufuru")){
@@ -100,6 +100,7 @@
    matched.push({url:"https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13627057/tp=1/#tab=0",label:"フルフル"});
   }
   if(key.includes("広島痴女性感フェチ倶楽部")||key.includes("痴女性感フェチ")){matched.push({url:"https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=12307906/tp=8/#tab=0",label:"広島痴女性感フェチ倶楽部"});}
+  if(key.includes("ぽぼろん")||key.includes("ぽぽろん")||key.includes("ポポロン")){matched.push({url:"https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13487101/tp=1/#tab=0",label:"ぽぼろん"});}
   if(key.includes("ラブマシーン")||key.includes("lovemachine")){
    matched.push({url:"https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13373351/tp=6/#tab=0",label:"ラブマシーン"});
   }
