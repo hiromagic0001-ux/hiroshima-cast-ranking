@@ -2483,13 +2483,15 @@ const server = http.createServer(async (req, res) => {
         return null;
       };
       const userVerifiedProfileUrls = normalizeStoreLabel(item.storeName || "") === normalizeStoreLabel("RUSH")
-        ? normalizeName(item.name) === normalizeName("ブルマ")
-          ? ["https://yoasobi-heaven.com/ja/hiroshima/YA3401/rush/girlid-64319837/"]
-          : normalizeName(item.name) === normalizeName("メイ") || normalizeName(item.name) === normalizeName("MEI")
-            ? ["https://yoasobi-heaven.com/ja/hiroshima/YA3401/rush/girlid-14020683/"]
-            : normalizeName(item.name) === normalizeName("ユノハ") || normalizeName(item.name) === normalizeName("YUNOHA")
-              ? ["https://www.cityheaven.net/hiroshima/A3401/A340101/rush/girlid-28810342/"]
-              : []
+        ? [normalizeName(item.name)].some(name => [normalizeName("ブルマ"), normalizeName("ブルマー")].includes(name))
+          ? ["https://www.cityheaven.net/hiroshima/A3401/A340101/rush/girlid-64319837/"]
+          : normalizeName(item.name) === normalizeName("ミウ")
+            ? ["https://www.cityheaven.net/hiroshima/A3401/A340101/rush/girlid-53813734/"]
+            : normalizeName(item.name) === normalizeName("メイ") || normalizeName(item.name) === normalizeName("MEI")
+              ? ["https://yoasobi-heaven.com/ja/hiroshima/YA3401/rush/girlid-14020683/"]
+              : normalizeName(item.name) === normalizeName("ユノハ") || normalizeName(item.name) === normalizeName("YUNOHA")
+                ? ["https://www.cityheaven.net/hiroshima/A3401/A340101/rush/girlid-28810342/"]
+                : []
         : [];
       const profileUrls = [...new Set([item.profile, ...sourceRecords.map(record => record?.href), ...userVerifiedProfileUrls]
         .filter(value => typeof value === "string" && (value.startsWith("https://") || value.startsWith("http://"))) )];
