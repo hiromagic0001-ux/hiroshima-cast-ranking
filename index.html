@@ -375,6 +375,7 @@ function renderMultiSource(){
     const naturalXLinks={"はな":["https://x.com/natural_87_hana"],"もね":["https://x.com/natural_mone","https://x.com/mone_natural"],"みお":["https://x.com/mio4859"],"まい":["https://x.com/ma254258?s=11","https://x.com/__mai0__?s=11"]};
     const castXLinks=isNaturalCast?naturalXLinks[naturalCastKey]:null;
     if(Array.isArray(castXLinks)&&castXLinks.length){const xLine=document.createElement("div");xLine.className="sub";xLine.style.marginTop="6px";const xLabel=document.createElement("span");xLabel.textContent="X：";xLine.append(xLabel);castXLinks.forEach(url=>{const link=document.createElement("a");link.href=url;link.target="_blank";link.rel="noopener noreferrer";link.textContent=url;link.style.cssText="display:inline-block;margin-right:10px;color:#a5e2bd;overflow-wrap:anywhere";xLine.append(link);});info.append(xLine);}
+    if(isMaiNatural){const forum=document.createElement("a");forum.className="forum-link";forum.href="https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1888/tid=13238971/";forum.target="_blank";forum.rel="noopener noreferrer";forum.textContent="爆サイ個人スレッド｜NATURAL まい";info.append(forum);}
     const count=document.createElement("div");count.className="count";
     count.textContent=eligible?x.score+"点":"総合順位なし";
     el.append(rank,info,count);multiList.append(el);
