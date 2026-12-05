@@ -1137,7 +1137,7 @@ const server = http.createServer(async (req, res) => {
       }
       const name = String(cardName || a.text().replace(/\s+/g, " ").trim() || match[3]).trim();
       if (!name || name.length > 120) return;
-      const reviewMatch = cardText.match(/(?:口コミ|クチコミ|レビュー)\\s*[:：]?\\s*([\\d,]+)\\s*件/i) || cardText.match(/([\\d,]+)\\s*件\\s*(?:の)?(?:口コミ|クチコミ|レビュー)/i);
+      const reviewMatch = cardText.match(/(?:口コミ|クチコミ|レビュー)\s*[:：]?\s*([\d,]+)\s*件/i) || cardText.match(/([\d,]+)\s*件\s*(?:の)?(?:口コミ|クチコミ|レビュー)/i);
       records.push({ name, sourceRank: records.length + 1, rank: null, href: absolute.href,
         reviewCount: reviewMatch ? Number(reviewMatch[1].replace(/,/g, "")) : null,
         metric: "CityHeaven広島店舗口コミ件数順", context: cardText.slice(0, 700) });
