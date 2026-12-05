@@ -2950,7 +2950,7 @@ const server = http.createServer(async (req, res) => {
       try {
         let html = "";
         try {
-          const response = await fetch(profileUrl, { signal: AbortSignal.timeout(8000), headers: {
+          const response = await fetch(profileUrl, { signal: AbortSignal.timeout(6000), headers: {
             "user-agent": "Mozilla/5.0 (compatible; HiroshimaCastRefresh/1.0)",
             "accept": "text/html,application/xhtml+xml"
           }});
@@ -2965,7 +2965,7 @@ const server = http.createServer(async (req, res) => {
         // strict portrait-CDN and cast-identity checks below.
         if (!html && ["cityheaven.net", "nsnn.jp", "fuzoku.jp", "undernavi.com", "dto.jp", "yoasobi-heaven.com"].some(host =>
           parsed.hostname === host || parsed.hostname.endsWith("." + host))) {
-          const readerResponse = await fetch("https://r.jina.ai/" + profileUrl, { signal: AbortSignal.timeout(9000), headers: {
+          const readerResponse = await fetch("https://r.jina.ai/" + profileUrl, { signal: AbortSignal.timeout(7000), headers: {
             "user-agent": "Mozilla/5.0 (compatible; HiroshimaCastRefresh/1.0)",
             "accept": "text/plain"
           }});
@@ -3138,7 +3138,7 @@ const server = http.createServer(async (req, res) => {
     // is fetched at most once per refresh window instead of being retried by every cast.
     for (let index = 0; index < profileTargets.length; index += 24) {
       const batch = profileTargets.slice(index, index + 24);
-      await mapWithConcurrency(batch, 6, enrichProfile);
+      await mapWithConcurrency(batch, 8, enrichProfile);
       multiSourceProgress.percent = profileTargets.length
         ? 91 + Math.round((index + batch.length) / profileTargets.length * 5) : 96;
       multiSourceProgress.stage = `写真・店舗情報を補完中（${Math.min(index + batch.length, profileTargets.length)}/${profileTargets.length}件）`;
