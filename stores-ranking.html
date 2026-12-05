@@ -113,15 +113,17 @@
   }
   return [...new Map(matched.map(v=>[v.url.split("#")[0],v])).values()];
  }
+ const EXCLUDED_STORE_NAMES=["ぽっちゃりmateマシュマロ"];
+ function isExcludedStore(shop){const name=String(shop?.name||"").normalize("NFKC").replace(/[\s　・☆★]/g,"").toLowerCase();return EXCLUDED_STORE_NAMES.some(value=>name.includes(value.normalize("NFKC").replace(/[\s　・☆★]/g,"").toLowerCase()));}
  async function render(data){
   await loadBoardLinks();
   list.replaceChildren();
   const previous=new Map((data.previousWithin24h?data.previousRecords||[]:[]).map(x=>[String(x.href||""),x.reviewCount]));
   const castCache=cached(CAST_KEY),casts=castCache?.records||[];
-  (data.records||[]).forEach(shop=>{
+  (data.records||[]).filter(shop=>!isExcludedStore(shop)).forEach((shop,visibleIndex)=>{
    const card=document.createElement("section");card.className="store";
    const head=document.createElement("div");head.className="storehead";
-   const rank=document.createElement("div");rank.className="rank";rank.textContent=shop.rank+"位";
+   const rank=document.createElement("div");rank.className="rank";rank.textContent=(visibleIndex+1)+"位";
    const name=document.createElement("a");name.className="storetitle";name.href=shop.href;name.target="_blank";name.rel="noopener noreferrer";name.textContent=shop.name;
    const review=document.createElement("div");review.className="review";
    review.textContent="爆サイ24時間：未確認";
@@ -192,7 +194,7 @@
    }
    list.append(card);
   });
-  if(!data.records?.length)status.textContent="店舗データがありません。手動更新してください。";
+  if(!(data.records||[]).some(shop=>!isExcludedStore(shop)))status.textContent="掲載対象の店舗データがありません。手動更新してください。";
  }
  async function load(force=false){
   button.disabled=true;button.textContent="店舗ランキングを取得中…";
