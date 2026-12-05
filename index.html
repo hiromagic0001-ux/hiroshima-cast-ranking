@@ -277,7 +277,11 @@ function renderMultiSource(){
   const coverageSummary=document.createElement("div");
   coverageSummary.className="sub";
   coverageSummary.textContent="正式総合順位の条件：独立3媒体以上・配点カバー率60%以上。条件未達のキャストは順位・点数を付けません。";
-  multiMeta.append(coverageSummary);
+  const hiddenUnknownStoreCount=multiRecords.filter(x=>multiStoreOf(x)==="unknown").length;
+  const storeCountSummary=document.createElement("div");
+  storeCountSummary.className="sub";
+  storeCountSummary.textContent="取得候補："+multiRecords.length+"名｜店舗所属確認済み："+(multiRecords.length-hiddenUnknownStoreCount)+"名｜店舗未確認のため非表示："+hiddenUnknownStoreCount+"名";
+  multiMeta.append(coverageSummary,storeCountSummary);
   ordered.forEach((x)=>{
     const eligible=x.scoreEligible===true&&x.score!==null;
     const el=document.createElement("article");el.className="item";
