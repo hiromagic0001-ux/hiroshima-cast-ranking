@@ -281,9 +281,13 @@ const server = http.createServer(async (req, res) => {
         if (!Number.isFinite(parsed) && /^\d{10,13}$/.test(raw)) parsed = Number(raw) * (raw.length === 10 ? 1000 : 1);
         if (Number.isFinite(parsed) && parsed > 0) dateCandidates.push(parsed);
       });
-      const visibleDates = bodyText.match(/(?:20\d{2})[年\/.\-]\s?\d{1,2}[月\/.\-]\s?\d{1,2}日?(?:\s*[T ]\s*\d{1,2}:\d{2}(?::\d{2})?)?/g) || [];
+      const visibleDatePattern = /20\d{2}[年\/.\-]\s?\d{1,2}[月\/.\-]\s?\d{1,2}日?(?:\s*[（(]?[月火水木金土日](?:曜)?[）)]?)?(?:\s*[T ]\s*\d{1,2}:\d{2}(?::\d{2})?)?/g;
+      const visibleDates = [...bodyText.matchAll(visibleDatePattern)].map(match => match[0]);
+      const latestLabelText = $(".last-posted-at").first().text().replace(/\s+/g, " ").trim();
+      const latestLabelMatch = latestLabelText.match(visibleDatePattern);
+      if (latestLabelMatch) visibleDates.push(latestLabelMatch[0]);
       for (const raw of visibleDates) {
-        const normalized = raw.replace(/年|月/g, "/").replace(/日/g, "").replace(/[.]/g, "/").replace(/\s*T\s*/, " ");
+        const normalized = raw.replace(/年|月/g, "/").replace(/日/g, "").replace(/[.]/g, "/").replace(/[（(]?[月火水木金土日](?:曜)?[）)]?/g, "").replace(/\s*T\s*/, " ");
         const parsed = Date.parse(normalized);
         if (Number.isFinite(parsed) && parsed > 0) dateCandidates.push(parsed);
       }
@@ -317,7 +321,7 @@ const server = http.createServer(async (req, res) => {
           const headerText = block.find('.res_header').first().text().replace(/\s+/g, ' ').trim();
           const bodyNode = block.find('.res_body').first();
           if (!bodyNode.length) return;
-          const dateMatch = headerText.match(/20\d{2}[年\/.\-]\s?\d{1,2}[月\/.\-]\s?\d{1,2}(?:日)?(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?/);
+          const dateMatch = headerText.match(/20\d{2}[年\/\.\-]\s?\d{1,2}[月\/\.\-]\s?\d{1,2}(?:日)?(?:\s*[（(]?[月火水木金土日](?:曜)?[）)]?)?(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?/);
           let excerpt = bodyNode.text().replace(/\s+/g, ' ').trim().replace(/\[匿名さん\]/g, '').trim();
           if (!excerpt || excerpt.includes('この投稿は削除されました')) return;
           const existing = extractedPosts.get(postNo);
@@ -333,7 +337,7 @@ const server = http.createServer(async (req, res) => {
           if (!bodyNode.length) return;
           let excerpt = bodyNode.text().replace(/\s+/g, ' ').trim().replace(/\[匿名さん\]/g, '').replace(/返信移動/g, '').trim();
           if (!excerpt || excerpt.includes('この投稿は削除されました')) return;
-          const dateMatch = dateText.match(/20\d{2}[年\/.-]\s?\d{1,2}[月\/.-]\s?\d{1,2}(?:日)?(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?/);
+          const dateMatch = dateText.match(/20\d{2}[年\/.-]\s?\d{1,2}[月\/.-]\s?\d{1,2}(?:日)?(?:\s*[（(]?[月火水木金土日](?:曜)?[）)]?)?(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?/);
           const existing = extractedPosts.get(postNo);
           if (!existing || excerpt.length > (existing.fullText?.length || existing.excerpt.length)) extractedPosts.set(postNo, { postNo, date: dateMatch ? dateMatch[0] : (existing?.date || null), excerpt: excerpt.slice(0, 220), fullText: excerpt });
         });
@@ -386,7 +390,7 @@ const server = http.createServer(async (req, res) => {
       const cutoffJst = new Date(nowJst.getTime() - 365 * 24 * 60 * 60 * 1000);
       const recent365Cutoff = cutoffJst.toISOString().slice(0, 10);
       const parseJstPostTimestamp = value => {
-        const match = String(value || "").match(/(20\d{2})[年\/\.\-]\s?(\d{1,2})[月\/\.\-]\s?(\d{1,2})(?:日)?(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+        const match = String(value || "").match(/(20\d{2})[年\/\.\-]\s?(\d{1,2})[月\/\.\-]\s?(\d{1,2})(?:日)?(?:\s*[（(]?[月火水木金土日](?:曜)?[）)]?)?(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
         if (!match || match[4] === undefined) return null;
         return Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(match[4]) - 9, Number(match[5]), Number(match[6] || 0));
       };
