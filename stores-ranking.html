@@ -56,7 +56,7 @@
     const key=storeKey(row.store),url=String(row.url).split("#")[0].split("?")[0];
     const unique=key+"|"+url;if(seen.has(unique))return;seen.add(unique);
     const tid=(url.match(/tid=(\d+)/)||[])[1];
-    const labels={"13373351":"アース31","13486778":"煌き101"};
+    const labels={"13373351":"アース32","13486778":"煌き101","13611600":"ラブマシーン33"};
     (boardLinksByStore[key] ||= []).push({url,label:labels[tid]||"掲示板を開く"});
    });
   }catch(error){boardLinksByStore={};}
