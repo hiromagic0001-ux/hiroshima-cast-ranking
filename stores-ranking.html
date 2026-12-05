@@ -196,17 +196,17 @@
        +"?window=previous-day&url="+encodeURIComponent(card.dataset.boardUrl);
      const response=await fetch(url,{cache:"no-store",mode:"cors",signal:AbortSignal.timeout(45000)});
      data=await response.json();
-     if(!response.ok||!data.ok)throw new Error(data.error||"取得失敗");
+     if(!response.ok||!data.ok)throw new Error(data.detail||data.error||"取得失敗");
      dailyCache[card.dataset.boardUrl]=data;localStorage.setItem(cacheKey,JSON.stringify(dailyCache));
     }
     count.textContent="前日("+previousDay+")書き込み："+(data.previousDayComplete&&Number.isFinite(data.previousDayCount)?data.previousDayCount+"件":"未確認");
     latest.textContent="最新書き込み："+(data.latestPostAt?new Date(data.latestPostAt).toLocaleString("ja-JP",{timeZone:"Asia/Tokyo"}):"日時未取得");
    }catch(error){
-    count.textContent="爆サイ24時間：未確認";
-    latest.textContent="最新書き込み：日時未取得";
+    count.textContent="前日("+previousDay+")書き込み：取得失敗（"+String(error?.message||"取得エラー").slice(0,70)+"）";
+    latest.textContent="最新書き込み：取得できません";
    }
   };
-  for(let i=0;i<cards.length;i+=3)await Promise.all(cards.slice(i,i+3).map(check));
+  for(let i=0;i<cards.length;i++){await check(cards[i]);if(i<cards.length-1)await new Promise(resolve=>setTimeout(resolve,1200));}
  }
  async function load(force=false){
   button.disabled=true;button.textContent="店舗ランキングを取得中…";
