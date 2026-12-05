@@ -185,19 +185,26 @@
   const cards=[...list.querySelectorAll(".store[data-board-url]")];
   const jstNow=new Date(Date.now()+9*60*60*1000);
   const previousDay=new Date(Date.UTC(jstNow.getUTCFullYear(),jstNow.getUTCMonth(),jstNow.getUTCDate()-1)).toISOString().slice(0,10);
-  const cacheKey="bakusai_previous_day_v3_"+previousDay;
+  const cacheKey="bakusai_previous_day_v4_"+previousDay;
   let dailyCache={};try{dailyCache=JSON.parse(localStorage.getItem(cacheKey)||"{}")||{};}catch{}
   const check=async card=>{
    const count=card.querySelector(".bakusai-count"),latest=card.querySelector(".bakusai-latest");
    try{
     let data=dailyCache[card.dataset.boardUrl];
-    if(!data){
-     const url=API.replace(/\/api\/stores\/cityheaven-ranking$/,"/api/bakusai/thread-status")
+    // Reuse only proven-complete counts. Unknown/incomplete scans must be retried.
+    if(!data?.previousDayComplete||!Number.isFinite(data?.previousDayCount)){
+     const url=API.replace(/\\/api\\/stores\\/cityheaven-ranking$/,"/api/bakusai/thread-status")
        +"?window=previous-day&url="+encodeURIComponent(card.dataset.boardUrl);
      const response=await fetch(url,{cache:"no-store",mode:"cors",signal:AbortSignal.timeout(90000)});
      data=await response.json();
      if(!response.ok||!data.ok)throw new Error(data.detail||data.error||"取得失敗");
-     dailyCache[card.dataset.boardUrl]=data;localStorage.setItem(cacheKey,JSON.stringify(dailyCache));
+     if(data.previousDayComplete&&Number.isFinite(data.previousDayCount)){
+      dailyCache[card.dataset.boardUrl]=data;
+      localStorage.setItem(cacheKey,JSON.stringify(dailyCache));
+     }else{
+      delete dailyCache[card.dataset.boardUrl];
+      try{localStorage.setItem(cacheKey,JSON.stringify(dailyCache));}catch{}
+     }
     }
     count.textContent="前日("+previousDay+")書き込み："+(data.previousDayComplete&&Number.isFinite(data.previousDayCount)?data.previousDayCount+"件":"未確認");
      const latestMs=data.latestPostAt?Date.parse(data.latestPostAt):NaN;
