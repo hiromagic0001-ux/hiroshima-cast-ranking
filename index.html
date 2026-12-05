@@ -195,7 +195,7 @@ function renderMultiSource(){
   multiMeta.textContent="";
   if(!multiRecords.length){multiMeta.textContent="｜一致候補なし。未確認を無理に順位付けしていません。";return;}
   const query=q.value.trim().toLocaleLowerCase();
-  const filtered=multiRecords.filter(x=>multiStoreOf(x)!=="unknown"&&(!query||[x.name,x.status,x.profile].join(" ").toLocaleLowerCase().includes(query))&&(storeFilter.value==="all"||multiStoreOf(x)===storeFilter.value));
+  const filtered=multiRecords.filter(x=>multiStoreOf(x)!=="unknown"&&(!query||[x.name,x.status,x.profile,x.storeName,x.shopName,x.store,storeOptionLabel(multiStoreOf(x))].filter(Boolean).join(" ").toLocaleLowerCase().includes(query))&&(storeFilter.value==="all"||multiStoreOf(x)===storeFilter.value));
   const ranked=filtered.filter(x=>x.scoreEligible===true&&x.score!==null);
   const unranked=filtered.filter(x=>!(x.scoreEligible===true&&x.score!==null));
   const ordered=[...ranked,...unranked];
