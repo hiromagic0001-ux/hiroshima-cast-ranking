@@ -11,7 +11,7 @@ let rankingLinkAuditJob = null;
 let cachedMultiSourceRanking = null;
 let cachedCityHeavenStoreRanking = null;
 let multiSourcePartialRanking = null;
-let multiSourceProgress = { active: false, completed: 0, total: 10, percent: 0, stage: "未開始", updatedAt: new Date().toISOString() };
+let multiSourceProgress = { active: false, completed: 0, total: 9, percent: 0, stage: "未開始", updatedAt: new Date().toISOString() };
 
 function send(res, status, body, origin) {
   res.writeHead(status, {
@@ -1159,7 +1159,7 @@ const server = http.createServer(async (req, res) => {
   if (pathname === "/api/casts/multi-source-ranking" && req.method === "GET") {
     if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);
     if (cachedMultiSourceRanking && Date.now() - cachedMultiSourceRanking.cachedAtMs < 15 * 60 * 1000) {
-      multiSourceProgress = { active: false, completed: 10, total: 10, percent: 100, stage: "キャッシュ済みデータを表示", updatedAt: new Date().toISOString() };
+      multiSourceProgress = { active: false, completed: 9, total: 9, percent: 100, stage: "キャッシュ済みデータを表示", updatedAt: new Date().toISOString() };
       return send(res, 200, { ...cachedMultiSourceRanking.payload, cached: true }, origin);
     }
     if (multiSourceProgress.active && multiSourcePartialRanking) return send(res, 200, { ...multiSourcePartialRanking, cached: true }, origin);
@@ -1181,7 +1181,7 @@ const server = http.createServer(async (req, res) => {
       { id: "nsnn_deli_discovery", label: "NSNN・広島流川デリヘルの新着／在籍キャスト（発見専用）", url: "https://nsnn.jp/hiroshima-shi-deriheru/",
         fallbackUrls: ["https://r.jina.ai/https://nsnn.jp/hiroshima-shi-deriheru/"] },
     ];
-    multiSourceProgress = { active: true, completed: 0, started: 0, inFlight: 0, total: sources.length, percent: 1, stage: "10媒体の取得を開始", updatedAt: new Date().toISOString() };
+    multiSourceProgress = { active: true, completed: 0, started: 0, inFlight: 0, total: sources.length, percent: 1, stage: "9媒体の取得を開始", updatedAt: new Date().toISOString() };
     const normalizeName = value => String(value || "").normalize("NFKC")
       .replace(/\s*\(\d{1,2}\)\s*$/, "")
       // Parenthesized kana in Japanese cast names is usually a reading,
