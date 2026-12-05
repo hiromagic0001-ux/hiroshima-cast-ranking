@@ -153,24 +153,7 @@
     const raspberryUrl="https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13635610/tp=2/#tab=0";
     if(!boardLinks.some(item=>item.url.split("#")[0]===raspberryUrl.split("#")[0]))boardLinks.unshift({url:raspberryUrl,label:"ラズベリー掲示板"});
    }
-   if(boardLinks.length){
-    review.textContent="爆サイ24時間：取得中…";
-    latest.textContent="最新書き込み：取得中…";
-    fetch(BAKUSAI_API+"?window=24h&url="+encodeURIComponent(boardLinks[0].url),{cache:"no-store",mode:"cors",signal:AbortSignal.timeout(60000)})
-     .then(response=>response.json().then(result=>({response,result})))
-     .then(({response,result})=>{
-      if(!response.ok||!result?.ok||result.recent24Complete!==true||!Number.isFinite(result.recent24Count)){
-       review.textContent="爆サイ24時間：未確認";
-       latest.textContent="最新書き込み："+(result?.latestPostAt?new Date(result.latestPostAt).toLocaleString("ja-JP"):"日時未取得");
-       return;
-      }
-      review.textContent="爆サイ24時間："+result.recent24Count.toLocaleString("ja-JP")+"件";
-      latest.textContent="最新書き込み："+(result.latestPostAt?new Date(result.latestPostAt).toLocaleString("ja-JP"):"日時未取得");
-     })
-     .catch(()=>{review.textContent="爆サイ24時間：未確認";latest.textContent="最新書き込み：日時未取得";});
-   }else{
-    review.textContent="爆サイ24時間：対象スレッド未登録";
-   }
+   if(!boardLinks.length){review.textContent="爆サイ前日分：対象スレッド未登録";latest.textContent="最新書き込み：日時未取得";}
    if(boardLinks.length){
     const board=document.createElement("div");board.className="board-links";
     const label=document.createElement("div");label.className="board-links-label";label.textContent="爆サイ掲示板";
