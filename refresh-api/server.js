@@ -2501,22 +2501,6 @@ const server = http.createServer(async (req, res) => {
       // duplicated display name.
       const cityHeavenRoster = sourceById.cityheaven_shop_rosters?.records || [];
       const candidateNameKey = normalizeName(item.name);
-      const candidateSignature = item.identitySignature || null;
-      const candidateBodySignature = item.identityBodySignature || null;
-      const signatureMatches = candidateSignature
-        ? cityHeavenRoster.filter(record => identitySignature(record.context) === candidateSignature)
-        : [];
-      const bodySignatureMatches = !signatureMatches.length && candidateBodySignature
-        ? cityHeavenRoster.filter(record => bodySignature(record.context) === candidateBodySignature)
-        : [];
-      const exactNameMatches = [...new Map(cityHeavenRoster
-        .filter(record => normalizeName(record.name) === candidateNameKey && rosterStoreMatches(record))
-        .map(record => [record.href || (record.name + "|" + record.store), record])).values()];
-      // Promotional display suffixes can make a verified shop-roster name look
-      // different (e.g. "いちご★プレミアム☆彡" vs roster name "いちご").
-      // Permit a prefix match only when the source independently confirms the
-      // same shop, the roster match is unique, and the portrait filename ID
-      // exactly equals that roster profile's girlid.
       // Store-first identity resolution: only compare a cast against profiles
       // from the same explicitly verified shop. This rule applies to every cast,
       // not to a hand-maintained list of individual profile URLs.
@@ -2530,6 +2514,22 @@ const server = http.createServer(async (req, res) => {
         return rosterStoreKey.length >= 3 && [...candidateStoreKeys].some(key =>
           key === rosterStoreKey || key.startsWith(rosterStoreKey) || rosterStoreKey.startsWith(key));
       };
+      const candidateSignature = item.identitySignature || null;
+      const candidateBodySignature = item.identityBodySignature || null;
+      const signatureMatches = candidateSignature
+        ? cityHeavenRoster.filter(record => rosterStoreMatches(record) && identitySignature(record.context) === candidateSignature)
+        : [];
+      const bodySignatureMatches = !signatureMatches.length && candidateBodySignature
+        ? cityHeavenRoster.filter(record => rosterStoreMatches(record) && bodySignature(record.context) === candidateBodySignature)
+        : [];
+      const exactNameMatches = [...new Map(cityHeavenRoster
+        .filter(record => normalizeName(record.name) === candidateNameKey && rosterStoreMatches(record))
+        .map(record => [record.href || (record.name + "|" + record.store), record])).values()];
+      // Promotional display suffixes can make a verified shop-roster name look
+      // different (e.g. "いちご★プレミアム☆彡" vs roster name "いちご").
+      // Permit a prefix match only when the source independently confirms the
+      // same shop, the roster match is unique, and the portrait filename ID
+      // exactly equals that roster profile's girlid.
       const promotionalStoreMatches = [...new Map(cityHeavenRoster
         .filter(record => {
           const rosterName = normalizeName(record?.name);
