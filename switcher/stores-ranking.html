@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#123d31"><title>広島市 店舗人気ランキング</title>
+<style>
+:root{color-scheme:dark;--bg:#0c1714;--panel:#172721;--line:#2d443b;--green:#a5e2bd;--muted:#a9b9b0}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f4f7f5;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN",Meiryo,sans-serif}header{background:#123d31;padding:22px 16px 18px;border-bottom:1px solid #315849}h1{font-size:22px;margin:0 0 7px}header p{margin:0;color:#d2e6db;font-size:12px;line-height:1.6}main{max-width:760px;margin:auto;padding:14px}nav{max-width:760px;margin:10px auto;padding:0 14px;font-size:12px}a{color:#a5e2bd;text-underline-offset:3px}.navlink{display:inline-block;margin:0 8px 8px 0;padding:9px 12px;border:1px solid #8bc7a4;border-radius:9px;background:#20372d;color:#d7f7e4;text-decoration:none;font-weight:700}.status{font-size:12px;color:var(--muted);margin:10px 2px;line-height:1.6}button{width:100%;margin:8px 0 10px;padding:12px;border:1px solid #8bc7a4;border-radius:10px;background:#20372d;color:#d7f7e4;font:inherit;font-weight:700}.store{padding:12px;margin:10px 0;background:var(--panel);border:1px solid var(--line);border-radius:12px}.storehead{display:flex;gap:10px;align-items:center}.rank{min-width:32px;font-size:18px;font-weight:800;color:var(--green)}.storetitle{flex:1;font-size:15px;font-weight:700}.review{font-size:12px;color:var(--muted);white-space:nowrap}.castheading{margin:12px 0 6px;color:var(--green);font-size:12px;font-weight:800}.cast{display:flex;gap:9px;padding:8px 0;border-top:1px solid #2d443b}.cast img{width:64px;height:82px;object-fit:cover;object-position:center top;border-radius:7px;background:#263a32}.castinfo{min-width:0;font-size:12px;line-height:1.6}.castinfo a{font-weight:700;color:#f4f7f5}.sub{font-size:11px;color:var(--muted)}.empty{font-size:11px;color:var(--muted);padding:7px 0}
+</style></head><body>
+<header><h1>広島市 店舗人気ランキング</h1><p>24時間でリセットされる口コミ件数を取得時点で比較した店舗ランキング</p></header>
+<nav><a class="navlink" href="/">キャストランキングへ ↗</a><a class="navlink" href="/stores.html#deli">店舗ホームページ一覧 ↗</a></nav>
+<main><div id="status" class="status">保存済みデータを確認しています…</div><button id="refresh">店舗ランキングを手動更新</button><div id="list"></div></main>
+<script>
+(()=> {
+ const API="https://hiroshima-cast-refresh-api.onrender.com/api/stores/cityheaven-ranking";
+ const STORE_KEY="hiroshima-cast-ranking:store-popularity:v1";
+ const CAST_KEY="hiroshima-cast-ranking:multi-source:v4";
+ const TTL=60*60*1000;
+ const status=document.getElementById("status"),list=document.getElementById("list"),button=document.getElementById("refresh");
+ const norm=v=>String(v||"").normalize("NFKC").replace(/[\s　（）()・～〜「」『』【】☆★]/g,"").toLowerCase();
+ function cached(key){try{const x=JSON.parse(localStorage.getItem(key)||"null");return x&&Number.isFinite(x.savedAt)&&Date.now()-x.savedAt<TTL?x:null;}catch{return null;}}
+ function castStoreMatches(cast,shop){
+  const shopName=norm(shop.name);
+  const declared=[cast.store,cast.storeName,cast.shopName,...Object.values(cast.sources||{}).map(v=>v?.store||v?.storeName||v?.shopName)].filter(Boolean);
+  if(declared.some(v=>norm(v)===shopName))return true;
+  const shopPath=new URL(shop.href).pathname.replace(/\/+$/,"");
+  const urls=[cast.profile,...Object.values(cast.sources||{}).map(v=>v?.href)].filter(v=>typeof v==="string");
+  return urls.some(raw=>{try{return new URL(raw).pathname.startsWith(shopPath+"/");}catch{return false;}});
+ }
+ function popularFor(shop,casts){
+  const publisher=id=>id==="fuzoku_repeat"||id==="fuzoku_reviews"?"fuzoku_japan":id;
+  return casts.filter(c=>{
+   if(!castStoreMatches(c,shop)||!/^https:\/\//i.test(String(c.profileImageUrl||""))||!/^https:\/\//i.test(String(c.profile||"")))return false;
+   const raw=(c.sourceScores||[]).filter(v=>v&&v.sourceId&&Number.isFinite(v.points));
+   const scores=[...new Map(raw.map(v=>[publisher(v.sourceId),v])).values()];
+   return scores.length>=2;
+  }).map(c=>{
+   const raw=(c.sourceScores||[]).filter(v=>v&&v.sourceId&&Number.isFinite(v.points));
+   const scores=[...new Map(raw.map(v=>[publisher(v.sourceId),v])).values()];
+   return {cast:c,average:scores.reduce((n,v)=>n+v.points,0)/scores.length};
+  }).sort((a,b)=>b.average-a.average||a.cast.name.localeCompare(b.cast.name,"ja")).slice(0,3);
+ }
+ function render(data){
+  list.replaceChildren();
+  const previous=new Map((data.previousWithin24h?data.previousRecords||[]:[]).map(x=>[String(x.href||""),x.reviewCount]));
+  const castCache=cached(CAST_KEY),casts=castCache?.records||[];
+  (data.records||[]).forEach(shop=>{
+   const card=document.createElement("section");card.className="store";
+   const head=document.createElement("div");head.className="storehead";
+   const rank=document.createElement("div");rank.className="rank";rank.textContent=shop.rank+"位";
+   const name=document.createElement("a");name.className="storetitle";name.href=shop.href;name.target="_blank";name.rel="noopener noreferrer";name.textContent=shop.name;
+   const review=document.createElement("div");review.className="review";
+   if(Number.isFinite(shop.reviewCount)){const old=previous.get(String(shop.href||""));const delta=Number.isFinite(old)?shop.reviewCount-old:null;review.textContent=shop.reviewCount.toLocaleString("ja-JP")+"件"+(delta===null?"":delta>0?" (＋"+delta+")":delta<0?" (−"+Math.abs(delta)+")":" (±0)");}else review.textContent="口コミ未確認";
+   head.append(rank,name,review);card.append(head);
+   const tops=popularFor(shop,casts);
+   if(tops.length){
+    const label=document.createElement("div");label.className="castheading";label.textContent="人気キャスト TOP "+tops.length;card.append(label);
+    tops.forEach((entry,i)=>{
+     const c=entry.cast,row=document.createElement("div");row.className="cast";
+     const img=document.createElement("img");img.src=c.profileImageUrl;img.alt=c.name+"のプロフィール写真";img.loading="lazy";img.referrerPolicy="no-referrer";img.onerror=()=>img.remove();
+     const info=document.createElement("div");info.className="castinfo";
+     const profile=document.createElement("a");profile.href=c.profile;profile.target="_blank";profile.rel="noopener noreferrer";profile.textContent=(i+1)+"位 "+c.name;
+     const details=document.createElement("div");details.className="sub";details.textContent=[c.age?c.age+"歳":"",c.body||c.measurements||c.size||""].filter(Boolean).join("｜");
+     const score=document.createElement("div");score.className="sub";score.textContent="独立2媒体以上の評価を確認";
+     info.append(profile,details,score);row.append(img,info);card.append(row);
+    });
+   }else{
+    const note=document.createElement("div");note.className="empty";note.textContent=casts.length?"写真・プロフィール・独立2媒体以上の条件を満たすキャストは未確認です。":"キャストランキングの保存データがありません。キャストランキングページを一度開くと、確認済みキャストをこの欄にも表示できます。";card.append(note);
+   }
+   list.append(card);
+  });
+  if(!data.records?.length)status.textContent="店舗データがありません。手動更新してください。";
+ }
+ async function load(force=false){
+  button.disabled=true;button.textContent="店舗ランキングを取得中…";
+  try{
+   if(!force){const saved=cached(STORE_KEY);if(saved){render(saved);status.textContent="保存済み店舗データ｜取得日時："+new Date(saved.savedAt).toLocaleString("ja-JP");return;}}
+   status.textContent="CityHeaven店舗ランキングのみを取得しています…";
+   const response=await fetch(API+(force?"?refresh=1":""),{cache:"no-store",mode:"cors"});
+   const data=await response.json();if(!response.ok||!data.ok||!Array.isArray(data.records))throw new Error(data.error||"店舗データを取得できませんでした");
+   let previousRecords=[];try{const old=JSON.parse(localStorage.getItem(STORE_KEY)||"null");if(Array.isArray(old?.records))previousRecords=old.records.map(x=>({href:x.href,reviewCount:x.reviewCount}));}catch{}
+   const saved={...data,previousRecords,savedAt:Date.now()};localStorage.setItem(STORE_KEY,JSON.stringify(saved));render(saved);
+   status.textContent="店舗ランキング更新完了："+data.records.length+"店舗｜"+new Date(saved.savedAt).toLocaleString("ja-JP");
+  }catch(error){const saved=cached(STORE_KEY);if(saved){render(saved);status.textContent="最新取得に失敗。保存済み店舗データを表示中："+String(error.message||error);}else status.textContent="取得失敗："+String(error.message||error);}
+  finally{button.disabled=false;button.textContent="店舗ランキングを手動更新";}
+ }
+ button.addEventListener("click",()=>load(true));
+ load(false);
+})();
+</script></body></html>
