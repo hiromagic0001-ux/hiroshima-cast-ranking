@@ -14,20 +14,20 @@
  const CAST_KEY="hiroshima-cast-ranking:multi-source:v4";
  const TTL=60*60*1000;
  const status=document.getElementById("status"),list=document.getElementById("list"),button=document.getElementById("refresh");
- const norm=v=>String(v||"").normalize("NFKC").replace(/[\\s　（）()・～〜「」『』【】☆★]/g,"").toLowerCase();
+ const norm=v=>String(v||"").normalize("NFKC").replace(/[\s　（）()・～〜「」『』【】☆★]/g,"").toLowerCase();
  function cached(key){try{const x=JSON.parse(localStorage.getItem(key)||"null");return x&&Number.isFinite(x.savedAt)&&Date.now()-x.savedAt<TTL?x:null;}catch{return null;}}
  function castStoreMatches(cast,shop){
   const shopName=norm(shop.name);
   const declared=[cast.store,cast.storeName,cast.shopName,...Object.values(cast.sources||{}).map(v=>v?.store||v?.storeName||v?.shopName)].filter(Boolean);
   if(declared.some(v=>norm(v)===shopName))return true;
-  const shopPath=new URL(shop.href).pathname.replace(/\\/+$/,"");
+  const shopPath=new URL(shop.href).pathname.replace(/\/+$/,"");
   const urls=[cast.profile,...Object.values(cast.sources||{}).map(v=>v?.href)].filter(v=>typeof v==="string");
   return urls.some(raw=>{try{return new URL(raw).pathname.startsWith(shopPath+"/");}catch{return false;}});
  }
  function popularFor(shop,casts){
   const publisher=id=>id==="fuzoku_repeat"||id==="fuzoku_reviews"?"fuzoku_japan":id;
   return casts.filter(c=>{
-   if(!castStoreMatches(c,shop)||!/^https:\\/\\//i.test(String(c.profileImageUrl||""))||!/^https:\\/\\//i.test(String(c.profile||"")))return false;
+   if(!castStoreMatches(c,shop)||!/^https:\/\//i.test(String(c.profileImageUrl||""))||!/^https:\/\//i.test(String(c.profile||"")))return false;
    const raw=(c.sourceScores||[]).filter(v=>v&&v.sourceId&&Number.isFinite(v.points));
    const scores=[...new Map(raw.map(v=>[publisher(v.sourceId),v])).values()];
    return scores.length>=2;
