@@ -1473,6 +1473,7 @@ const server = http.createServer(async (req, res) => {
             // CVNK cards link the cast to an official CityHeaven shop page.
             // Read that shop link from the same card instead of guessing from area text.
             let store = null;
+            let storeHref = null;
             let cardNode = a;
             for (let depth = 0; depth < 8 && cardNode.length && !store; depth++, cardNode = cardNode.parent()) {
               cardNode.find("a[href]").each((_, shopElement) => {
@@ -1486,12 +1487,18 @@ const server = http.createServer(async (req, res) => {
                     shopPathParts.length !== 4 || shopPathParts[0].toLowerCase() !== "hiroshima" ||
                     !/^A\d+$/i.test(shopPathParts[1]) || !/^A\d+$/i.test(shopPathParts[2])) return;
                 const label = shopAnchor.text().replace(/\s+/g, " ").trim();
-                const cleaned = cleanStoreLabel(label);
-                if (cleaned && !isGenericStoreLabel(cleaned) && cleaned.length <= 100) store = cleaned;
+                const cleaned = String(label || "").normalize("NFKC")
+                  .replace(/^【[^】]*(?:デリヘル|メンズエステ|エステ|ソープ|ヘルス)[^】]*】\\s*/, "").trim();
+                const genericStore = /^(?:中区デリヘル|広島デリヘル|デリヘル|メンズエステ|ソープランド|広島で評判のお店はココです)$/
+                  .test(cleaned.replace(/[\\s　!！。、・]/g, "").toLowerCase());
+                if (cleaned && !genericStore && cleaned.length <= 100) {
+                  store = cleaned;
+                  storeHref = shopUrl.href;
+                }
               });
             }
             seen.add(absolute.href);
-            records.push({ name, href: absolute.href, store, rank: null, imageUrl: extractLinkedImage(a, page.url || source.url, name),
+            records.push({ name, href: absolute.href, store, storeHref, rank: null, imageUrl: extractLinkedImage(a, page.url || source.url, name),
               age: ageMatch ? Number(ageMatch[1]) : null,
               profile: bodyMatch ? bodyMatch[0] : null,
               reviewCount: reviewMatch ? Number(reviewMatch[1].replace(/,/g, "")) : null,
