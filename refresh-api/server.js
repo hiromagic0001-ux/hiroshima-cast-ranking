@@ -315,11 +315,11 @@ const server = http.createServer(async (req, res) => {
         page$('[id="res_block"]').each((_, el) => {
           const block = page$(el);
           const numberText = block.find('.res_rotundate').first().text().replace(/\s+/g, ' ').trim();
-          const numberMatch = numberText.match(/^#(\d{1,4})$/);
+          const numberMatch = numberText.match(/#\s*(\d{1,4})/);
           if (!numberMatch) return;
           const postNo = Number(numberMatch[1]);
           const headerText = block.find('.res_header').first().text().replace(/\s+/g, ' ').trim();
-          const bodyNode = block.find('.res_body').first();
+          const bodyNode = block.find('.res_body,.resbody,[class*="res_body"],[class*="resbody"]').first();
           if (!bodyNode.length) return;
           const dateMatch = headerText.match(/20\d{2}[年\/\.\-]\s?\d{1,2}[月\/\.\-]\s?\d{1,2}(?:日)?(?:\s*[（(]?[月火水木金土日](?:曜)?[）)]?)?(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?/);
           let excerpt = bodyNode.text().replace(/\s+/g, ' ').trim().replace(/\[匿名さん\]/g, '').trim();
@@ -333,7 +333,7 @@ const server = http.createServer(async (req, res) => {
           if (!idMatch) return;
           const postNo = Number(idMatch[1]);
           const dateText = article.find('[itemprop="commentTime"]').first().text().replace(/\s+/g, ' ').trim();
-          const bodyNode = article.find('[itemprop="commentText"], .resbody').first();
+          const bodyNode = article.find('[itemprop="commentText"], .resbody, .res_body, [class*="res_body"]').first();
           if (!bodyNode.length) return;
           let excerpt = bodyNode.text().replace(/\s+/g, ' ').trim().replace(/\[匿名さん\]/g, '').replace(/返信移動/g, '').trim();
           if (!excerpt || excerpt.includes('この投稿は削除されました')) return;
@@ -350,7 +350,7 @@ const server = http.createServer(async (req, res) => {
           parsePostsFromPage(pageHtml);
           const page$ = cheerio.load(pageHtml);
           const blockPostNos = page$('[id="res_block"]').map((_, el) => {
-            const m = page$(el).find('.res_rotundate').first().text().match(/^#(\d{1,4})$/);
+            const m = page$(el).find('.res_rotundate').first().text().match(/#\s*(\d{1,4})/);
             return m ? Number(m[1]) : null;
           }).get().filter(Number.isFinite);
           const articlePostNos = page$('.res_list_article[id^="res"]').map((_, el) => {
