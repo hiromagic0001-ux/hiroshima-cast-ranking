@@ -294,7 +294,16 @@ const server = http.createServer(async (req, res) => {
         const parsed = Date.parse(normalized.replace(" ", "T") + (hasClock ? "+09:00" : "T00:00:00+09:00"));
         if (Number.isFinite(parsed) && parsed > 0) dateCandidates.push(parsed);
       }
-      const latestPostAt = dateCandidates.length ? new Date(Math.max(...dateCandidates)).toISOString() : null;
+      // Derive the displayed latest-post time only from the newest actual reply,
+      // not arbitrary page metadata (which can contain unrelated/future timestamps).
+      const newestReplyHeader = $('[id="res_block"]').first().find('.res_header').first().text().replace(/\\s+/g, ' ').trim();
+      const newestReplyDate = newestReplyHeader.match(/20\\d{2}[年\\/.\\-]\\s?\\d{1,2}[月\\/.\\-]\\s?\\d{1,2}(?:日)?(?:\\s*[（(]?[月火水木金土日](?:曜)?[）)]?)?\\s+\\d{1,2}:\\d{2}(?::\\d{2})?/);
+      const newestReplyNormalized = newestReplyDate ? newestReplyDate[0].replace(/年|月/g, '/').replace(/日/g, '').replace(/[.]/g, '/').replace(/[（(]?[月火水木金土日](?:曜)?[）)]?/g, '').trim().replace(' ', 'T') : '';
+      const newestReplyParsed = newestReplyNormalized ? Date.parse(newestReplyNormalized + '+09:00') : NaN;
+      // Never show a future time as the latest post; treat it as unavailable instead.
+      const latestPostAt = Number.isFinite(newestReplyParsed) && newestReplyParsed <= Date.now() + 120000
+        ? new Date(newestReplyParsed).toISOString()
+        : null;
       // Bakusai currently renders post numbers in span.res_rotundate (not links),
       // with date and body in sibling .res_header and .res_body elements.
       const extractedPosts = new Map();
