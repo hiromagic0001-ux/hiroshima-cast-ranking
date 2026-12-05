@@ -406,16 +406,6 @@ const server = http.createServer(async (req, res) => {
       const safeDatedPublicPosts = datedPublicPosts.filter(post => !isSensitiveSexualClaimPost(post));
       const recent365Count = safeDatedPublicPosts.filter(post => post.date >= recent365Cutoff).length;
       const recent30Count = safeDatedPublicPosts.filter(post => post.date >= recent30Cutoff).length;
-      const cutoff24At = Date.now() - 24 * 60 * 60 * 1000;
-      const timestampedPublicPosts = datedPublicPosts.filter(post => Number.isFinite(post.timestamp));
-      const recent24RawCount = timestampedPublicPosts.filter(post => post.timestamp >= cutoff24At && post.timestamp <= Date.now()).length;
-      const oldestTimestamp = timestampedPublicPosts.length ? Math.min(...timestampedPublicPosts.map(post => post.timestamp)) : null;
-      const newestTimestamp = timestampedPublicPosts.length ? Math.max(...timestampedPublicPosts.map(post => post.timestamp)) : null;
-      const allPostsTimestamped = timestampedPublicPosts.length === extractedPosts.size;
-      const recent24BoundaryReached = Boolean(oldestTimestamp !== null && oldestTimestamp <= cutoff24At);
-      const newestAlreadyOlderThan24h = Boolean(newestTimestamp !== null && newestTimestamp < cutoff24At);
-      const recent24Complete = Boolean(hasPostMarkers && allPostsTimestamped && fetchedPagesParsed && (allPagesFetched || recent24BoundaryReached || newestAlreadyOlderThan24h));
-      const recent24Count = recent24Complete ? recent24RawCount : null;
       const countMentionsSince = cutoff => Object.fromEntries(mentionNames.map(name => {
         const foldedName = foldKana(name);
         const hits = datedPublicPosts.filter(post => {
@@ -438,6 +428,16 @@ const server = http.createServer(async (req, res) => {
       const recent365Complete = Boolean(replyCount !== null && hasPostMarkers && allPostsDated && fetchedPagesParsed && (allPagesFetched || reached365Boundary));
       const reached30Boundary = Boolean(oldestParsedPostDate && oldestParsedPostDate <= recent30Cutoff);
       const recent30Complete = Boolean(replyCount !== null && hasPostMarkers && allPostsDated && fetchedPagesParsed && (allPagesFetched || reached30Boundary));
+      const cutoff24At = Date.now() - 24 * 60 * 60 * 1000;
+      const timestampedPublicPosts = datedPublicPosts.filter(post => Number.isFinite(post.timestamp));
+      const recent24RawCount = timestampedPublicPosts.filter(post => post.timestamp >= cutoff24At && post.timestamp <= Date.now()).length;
+      const oldestTimestamp = timestampedPublicPosts.length ? Math.min(...timestampedPublicPosts.map(post => post.timestamp)) : null;
+      const newestTimestamp = timestampedPublicPosts.length ? Math.max(...timestampedPublicPosts.map(post => post.timestamp)) : null;
+      const allPostsTimestamped = timestampedPublicPosts.length === extractedPosts.size;
+      const recent24BoundaryReached = Boolean(oldestTimestamp !== null && oldestTimestamp <= cutoff24At);
+      const newestAlreadyOlderThan24h = Boolean(newestTimestamp !== null && newestTimestamp < cutoff24At);
+      const recent24Complete = Boolean(hasPostMarkers && allPostsTimestamped && fetchedPagesParsed && (allPagesFetched || recent24BoundaryReached || newestAlreadyOlderThan24h));
+      const recent24Count = recent24Complete ? recent24RawCount : null;
       // In an individual cast thread, "上げるな" usually means "do not bump this thread":
       // replies push the thread upward and make the cast more visible. Do not confuse this
       // with a request to keep the cast out of a ranking.
