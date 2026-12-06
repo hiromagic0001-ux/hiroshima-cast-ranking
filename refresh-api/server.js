@@ -406,15 +406,15 @@ const server = http.createServer(async (req, res) => {
           try {
             if (attempt) await new Promise(resolve => setTimeout(resolve, 900));
             const pageHtml = await fetchHtml(pageUrl.toString());
-              const m = page$(el).find('.res_rotundate').first().text().match(/#\s*(\d{1,4})/);
+            parsePostsFromPage(pageHtml);
             const page$ = cheerio.load(pageHtml);
             const blockPostNos = page$('[id="res_block"]').map((_, el) => {
-              const m = page$(el).find('.res_rotundate').first().text().match(/#\\s*(\\d{1,4})/);
-              const m = (page$(el).attr('id') || '').match(/^res(\d{1,4})$/);
+              const matchBlock = page$(el).find('.res_rotundate').first().text().match(/#\s*(\d{1,4})/);
+              return matchBlock ? Number(matchBlock[1]) : null;
             }).get().filter(value => Number.isInteger(value) && value > 0);
             const articlePostNos = page$('.res_list_article[id^="res"]').map((_, el) => {
-              const m = (page$(el).attr('id') || '').match(/^res(\\d{1,4})$/);
-              return m ? Number(m[1]) : null;
+              const matchArticle = (page$(el).attr('id') || '').match(/^res(\d{1,4})$/);
+              return matchArticle ? Number(matchArticle[1]) : null;
             }).get().filter(value => Number.isInteger(value) && value > 0);
             const pagePostNos = [...new Set([...blockPostNos, ...articlePostNos])];
             return { page: pageNo, ok: true, parsed: pagePostNos.length, minPostNo: pagePostNos.length ? Math.min(...pagePostNos) : null, maxPostNo: pagePostNos.length ? Math.max(...pagePostNos) : null, retried: attempt > 0 };
