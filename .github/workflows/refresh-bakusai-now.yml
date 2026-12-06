@@ -1,6 +1,10 @@
 name: Refresh Bakusai 24h store counts
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/refresh-bakusai-now.yml'
   workflow_dispatch:
 
 permissions:
@@ -33,9 +37,10 @@ jobs:
           failed=0
           for thread in "${threads[@]}"; do
             echo "::group::${thread}"
-            if body=$(curl --fail --silent --show-error --max-time 45 -G \
+            if body=$(curl --fail --silent --show-error --max-time 90 -G \
               --data-urlencode "url=${thread}" \
               --data-urlencode "refresh=1" \
+            --data-urlencode "window=24h" \
               "${API}"); then
               echo "${body}"
               if echo "${body}" | grep -Eq '"ok"[[:space:]]*:[[:space:]]*true'; then
@@ -48,7 +53,7 @@ jobs:
               failed=$((failed+1))
             fi
             echo "::endgroup::"
-            sleep 5
+            sleep 12
           done
           echo "Refresh requests completed: success=${success}, failed_or_unverified=${failed}, configured_verified_threads=${#threads[@]}"
           test "${success}" -gt 0
