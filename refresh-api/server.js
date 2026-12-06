@@ -180,19 +180,25 @@ const server = http.createServer(async (req, res) => {
     const storageToken = process.env.CAST_STORAGE_API_TOKEN;
     const storageHeaders = storageToken ? { authorization: `Bearer ${storageToken}` } : null;
     let persistentCacheValue = { schemaVersion: 1, entries: {} };
+    let persistentSettingsValue = {};
     let persistentCacheReady = false;
     let cachedRawPosts = null;
     let cachedReplyCount = null;
     let cachedRawSavedAt = 0;
     if (storageUrl && storageHeaders) {
       try {
-        const cacheResponse = await fetch(new URL("/v1/data/bakusai_cache", storageUrl), {
+        // The storage bridge only permits established top-level keys. Keep this
+        // cache namespaced inside the existing settings object without replacing
+        // or discarding any other settings.
+        const cacheResponse = await fetch(new URL("/v1/data/settings", storageUrl), {
           headers: storageHeaders, signal: AbortSignal.timeout(8000)
         });
         const cacheData = await cacheResponse.json();
         if (cacheResponse.ok && cacheData.ok) {
-          persistentCacheValue = cacheData.found && cacheData.value && typeof cacheData.value === "object"
-            ? cacheData.value : { schemaVersion: 1, entries: {} };
+          persistentSettingsValue = cacheData.found && cacheData.value && typeof cacheData.value === "object" && !Array.isArray(cacheData.value)
+            ? cacheData.value : {};
+          persistentCacheValue = persistentSettingsValue.__bakusaiRawCacheV1 && typeof persistentSettingsValue.__bakusaiRawCacheV1 === "object"
+            ? persistentSettingsValue.__bakusaiRawCacheV1 : { schemaVersion: 1, entries: {} };
           if (!persistentCacheValue.entries || typeof persistentCacheValue.entries !== "object") persistentCacheValue.entries = {};
           persistentCacheReady = true;
           const saved = persistentCacheValue.entries[persistentCacheId];
@@ -690,7 +696,8 @@ const server = http.createServer(async (req, res) => {
         const keys = Object.keys(entries);
         for (const key of keys.sort((a,b) => Number(entries[a]?.savedAt || 0) - Number(entries[b]?.savedAt || 0)).slice(0, Math.max(0, keys.length - 100))) delete entries[key];
         try {
-          const saveResponse = await fetch(new URL("/v1/data/bakusai_cache", storageUrl), { method: "PUT", headers: { ...storageHeaders, "content-type": "application/json" }, body: JSON.stringify({ schemaVersion: 1, entries }), signal: AbortSignal.timeout(10000) });
+          const nextSettings = { ...persistentSettingsValue, __bakusaiRawCacheV1: { schemaVersion: 1, entries } };
+          const saveResponse = await fetch(new URL("/v1/data/settings", storageUrl), { method: "PUT", headers: { ...storageHeaders, "content-type": "application/json" }, body: JSON.stringify(nextSettings), signal: AbortSignal.timeout(10000) });
           const saved = await saveResponse.json();
           if (!saveResponse.ok || !saved.ok) throw new Error(saved.error || ("storage_http_" + saveResponse.status));
           console.log(JSON.stringify({ event: "bakusai_server_raw_cache_saved", cacheId: persistentCacheId, rawPostCount: rawCachePosts.length, replyCount }));
