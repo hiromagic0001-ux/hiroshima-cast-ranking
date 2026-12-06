@@ -1998,10 +1998,9 @@ const server = http.createServer(async (req, res) => {
           // CityHeaven CDN filename contains the exact girlid from that URL.
           // This avoids matching a neighboring cast's image by name or position.
           const cityHeavenPhotoMatches = [];
-          const profilePhotoRows = [];
-          for (let offset = 0; offset < uniqueStoreRoster.length; offset += 3) {
-            const batch = uniqueStoreRoster.slice(offset, offset + 3);
-            const rows = await Promise.all(batch.map(async record => {
+          // Individual profile pages also expose per-cast review totals. Process
+          // them concurrently; batches of three made the 265-profile pass too slow.
+          const profilePhotoRows = await mapWithConcurrency(uniqueStoreRoster, 18, async record => {
               const idMatch = String(record.href || "").match(/girlid-(\d+)/i);
               if (!idMatch) return { record, imageUrl: null, reason: "profile_id_missing" };
               const girlId = idMatch[1];
@@ -2058,9 +2057,7 @@ const server = http.createServer(async (req, res) => {
               } catch (error) {
                 return { record, imageUrl: null, reason: String(error?.message || error).slice(0, 120) };
               }
-            }));
-            profilePhotoRows.push(...rows);
-          }
+          });
           for (const row of profilePhotoRows) {
             if (!row.imageUrl) continue;
             row.record.imageUrl = row.imageUrl;
