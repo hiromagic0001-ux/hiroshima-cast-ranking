@@ -1315,7 +1315,7 @@ const server = http.createServer(async (req, res) => {
     if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);
     const force = requestUrl.searchParams.get("refresh") === "1";
     if (!force && cachedMultiSourceRanking && Date.now() - cachedMultiSourceRanking.cachedAtMs < 15 * 60 * 1000) {
-      multiSourceProgress = { active: false, completed: 9, total: 9, percent: 100, stage: "キャッシュ済みデータを表示", updatedAt: new Date().toISOString() };
+      multiSourceProgress = { active: false, completed: 10, total: 10, percent: 100, stage: "キャッシュ済みデータを表示", updatedAt: new Date().toISOString() };
       return send(res, 200, { ...cachedMultiSourceRanking.payload, cached: true }, origin);
     }
     if (multiSourceProgress.active && multiSourcePartialRanking) return send(res, 200, { ...multiSourcePartialRanking, cached: true }, origin);
@@ -1336,6 +1336,8 @@ const server = http.createServer(async (req, res) => {
       { id: "miss_heaven_2026", label: "CityHeaven公式・ミスヘブン2026広島予選（ユーザー投票）", url: "https://www.cityheaven.net/hiroshima/missheaven-winners/", fallbackUrls: ["https://r.jina.ai/https://www.cityheaven.net/hiroshima/missheaven-winners/"] },
       { id: "nsnn_deli_discovery", label: "NSNN・広島流川デリヘルの新着／在籍キャスト（発見専用）", url: "https://nsnn.jp/hiroshima-shi-deriheru/",
         fallbackUrls: ["https://r.jina.ai/https://nsnn.jp/hiroshima-shi-deriheru/"] },
+      { id: "cityheaven_shop_ranking", label: "CityHeaven公式・広島店舗ページと在籍キャスト口コミ数", url: "https://www.cityheaven.net/hiroshima/shop-ranking-204976/",
+        fallbackUrls: ["https://r.jina.ai/https://www.cityheaven.net/hiroshima/shop-ranking-204976/"] },
     ];
     multiSourceProgress = { active: true, completed: 0, started: 0, inFlight: 0, total: sources.length, percent: 1, stage: "9媒体の取得を開始", updatedAt: new Date().toISOString() };
     const normalizeName = value => String(value || "").normalize("NFKC")
