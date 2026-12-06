@@ -2859,9 +2859,14 @@ const server = http.createServer(async (req, res) => {
       const bodySignatureMatches = !signatureMatches.length && candidateBodySignature
         ? cityHeavenRoster.filter(record => rosterStoreMatches(record) && bodySignature(record.context) === candidateBodySignature)
         : [];
-      const exactNameMatches = [...new Map(cityHeavenRoster
+      // A display-name-only merge is not enough to attach a shop roster profile:
+      // two different shops can have casts with the same stage name. Require an
+      // independent age/body identity match before allowing exact-name fallback.
+      const hasStrongIdentityMatch = (item.identityMatchMethods || []).some(method =>
+        method !== "normalized_name");
+      const exactNameMatches = hasStrongIdentityMatch ? [...new Map(cityHeavenRoster
         .filter(record => normalizeName(record.name) === candidateNameKey && rosterStoreMatches(record))
-        .map(record => [record.href || (record.name + "|" + record.store), record])).values()];
+        .map(record => [record.href || (record.name + "|" + record.store), record])).values()] : [];
       // Promotional display suffixes can make a verified shop-roster name look
       // different (e.g. "いちご★プレミアム☆彡" vs roster name "いちご").
       // Permit a prefix match only when the source independently confirms the
@@ -2891,8 +2896,14 @@ const server = http.createServer(async (req, res) => {
       const cityHeavenRosterImages = [...new Set(cityHeavenRosterMatches
         .filter(record => record.imageUrl && isVerifiedImageAsset(record.imageUrl))
         .map(record => record.imageUrl))];
+      // Do not transfer an affiliation across candidates joined only by a
+      // normalized display name. Keep store labels only when identity was
+      // independently corroborated by age/body measurements or profile identity.
+      const trustedSourceStoreNames = hasStrongIdentityMatch
+        ? sourceRecords.map(record => cleanStoreLabel(record?.store || record?.storeName || record?.shopName || contextStore(record)))
+        : [];
       const storeNames = [...new Set([
-        ...sourceRecords.map(record => cleanStoreLabel(record?.store || record?.storeName || record?.shopName || contextStore(record))),
+        ...trustedSourceStoreNames,
         ...profileUrls.map(cityHeavenStoreFromUrl),
         ...(cityHeavenRosterStores.length === 1 ? cityHeavenRosterStores : [])
       ].map(value => value ? cleanStoreLabel(value) : null).filter(value => value && !isGenericStoreLabel(value)))];
