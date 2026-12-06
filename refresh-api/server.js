@@ -181,6 +181,9 @@ const server = http.createServer(async (req, res) => {
     const storageHeaders = storageToken ? { authorization: `Bearer ${storageToken}` } : null;
     let persistentCacheValue = { schemaVersion: 1, entries: {} };
     let persistentCacheReady = false;
+    let cachedRawPosts = null;
+    let cachedReplyCount = null;
+    let cachedRawSavedAt = 0;
     if (storageUrl && storageHeaders) {
       try {
         const cacheResponse = await fetch(new URL("/v1/data/bakusai_cache", storageUrl), {
@@ -194,10 +197,14 @@ const server = http.createServer(async (req, res) => {
           persistentCacheReady = true;
           const saved = persistentCacheValue.entries[persistentCacheId];
           const age = Date.now() - Number(saved?.savedAt || 0);
-          if (!forceBakusaiRefresh && saved?.payload?.recent24Complete === true &&
-              Number.isFinite(saved.payload.recent24Count) && age >= 0 && age < 24 * 60 * 60 * 1000) {
-            console.log(JSON.stringify({ event: "bakusai_server_cache_hit", cacheId: persistentCacheId, ageMs: age }));
-            return send(res, 200, { ...saved.payload, cached: true, cacheAgeMs: age }, origin);
+          if (!forceBakusaiRefresh && Array.isArray(saved?.rawPosts) && saved.rawPosts.length > 0 &&
+              Number.isFinite(saved.replyCount) && Number.isInteger(replyCount) &&
+              replyCount >= saved.replyCount && replyCount - saved.replyCount <= 180 &&
+              age >= 0 && age < 24 * 60 * 60 * 1000) {
+            cachedRawPosts = saved.rawPosts;
+            cachedReplyCount = saved.replyCount;
+            cachedRawSavedAt = saved.savedAt;
+            console.log(JSON.stringify({ event: "bakusai_server_raw_cache_candidate", cacheId: persistentCacheId, ageMs: age, cachedPosts: cachedRawPosts.length, newReplies: replyCount - cachedReplyCount }));
           }
         } else {
           console.log(JSON.stringify({ event: "bakusai_server_cache_read_failed", status: cacheResponse.status, error: cacheData?.error || null }));
@@ -344,6 +351,14 @@ const server = http.createServer(async (req, res) => {
       // Bakusai currently renders post numbers in span.res_rotundate (not links),
       // with date and body in sibling .res_header and .res_body elements.
       const extractedPosts = new Map();
+      if (cachedRawPosts) {
+        for (const post of cachedRawPosts) {
+          if (post && Number.isInteger(post.postNo) && post.postNo > 0 && typeof post.date === "string") {
+            extractedPosts.set(post.postNo, { postNo: post.postNo, date: post.date, excerpt: String(post.excerpt || "").slice(0,220), fullText: String(post.fullText || post.excerpt || "").slice(0,220) });
+          }
+        }
+      }
+      const usePersistentRawCache = Boolean(cachedRawPosts && extractedPosts.size > 0);
       const pageFetches = [];
       const baseThreadUrl = new URL(target.toString());
       baseThreadUrl.search = "";
@@ -471,9 +486,13 @@ const server = http.createServer(async (req, res) => {
         const nowJstForDaily = new Date(Date.now() + 9 * 60 * 60 * 1000);
         const previousDayDate = new Date(Date.UTC(nowJstForDaily.getUTCFullYear(), nowJstForDaily.getUTCMonth(), nowJstForDaily.getUTCDate() - 1)).toISOString().slice(0, 10);
         const previousDayStartAt = Date.parse(previousDayDate + "T00:00:00+09:00");
-        const cutoff24ForFetch = previousDayOnly ? previousDayStartAt : Date.now() - 24 * 60 * 60 * 1000;
-        // Bakusai page 1 is the newest page; walk toward larger page numbers.
-        const recent24PageNumbers = Array.from({ length: Math.min(maxPagesToFetch, 10) }, (_, index) => index + 1);
+        // Keep a 48-hour raw timestamp window so a persistent cache can be
+        // reused for up to 24 hours while still covering the current rolling day.
+        const cutoff24ForFetch = previousDayOnly ? previousDayStartAt : Date.now() - (usePersistentRawCache ? 0 : 48) * 60 * 60 * 1000;
+        // On a cache hit, refresh only enough newest pages to cover newly added
+        // reply numbers; on a cold start, walk until the 48-hour safety boundary.
+        const cachedNewPageCount = usePersistentRawCache ? Math.max(1, Math.ceil(Math.max(0, replyCount - cachedReplyCount) / 20)) : 0;
+        const recent24PageNumbers = Array.from({ length: Math.min(maxPagesToFetch, usePersistentRawCache ? cachedNewPageCount : 10) }, (_, index) => index + 1);
         // Fetch recent pages in small batches: preserve the 24-hour boundary check
         // without serially waiting on every page.
         for (let offset = 0; offset < recent24PageNumbers.length; offset += 3) {
@@ -486,7 +505,9 @@ const server = http.createServer(async (req, res) => {
           }).filter(Number.isFinite);
           const oldest = timestamps.length ? Math.min(...timestamps) : null;
           const newest = timestamps.length ? Math.max(...timestamps) : null;
-          if ((oldest !== null && oldest <= cutoff24ForFetch) || (newest !== null && newest < cutoff24ForFetch)) break;
+          if (usePersistentRawCache) {
+            if (checkedPages.length >= recent24PageNumbers.length) break;
+          } else if ((oldest !== null && oldest <= cutoff24ForFetch) || (newest !== null && newest < cutoff24ForFetch)) break;
         }
         pageNumbers = checkedPages;
       } else if (recent30Only) {
@@ -653,19 +674,29 @@ const server = http.createServer(async (req, res) => {
           replyCount >= 999 ? "999レス到達を確認しましたが、同一タイトルの後継スレッドを確認できません。現行リンクを維持しました。" :
           "999レス未満です。現行スレッドを維持しました。"
       };
-      if (requestUrl.searchParams.get("window") === "24h" && recent24Complete === true && Number.isFinite(recent24Count) && persistentCacheReady && persistentCacheId) {
-        const cachePayload = { ok: true, title, replyCount, activeUrl: switched ? successorUrl : target.toString(), successorUrl, switched, latestPostAt, recent24Count, recent24Complete, posts, postsAvailable: posts.length > 0, checkedAt: responsePayload.checkedAt };
-        const entries = { ...persistentCacheValue.entries, [persistentCacheId]: { savedAt: Date.now(), payload: cachePayload } };
+      const rawCacheCutoff = Date.now() - 48 * 60 * 60 * 1000;
+      const rawCachePosts = [...extractedPosts.values()].filter(post => {
+        const timestamp = post.date ? parseJstPostTimestamp(post.date) : null;
+        return Number.isFinite(timestamp) && timestamp >= rawCacheCutoff;
+      }).map(post => ({ postNo: post.postNo, date: post.date, excerpt: String(post.excerpt || "").slice(0,220), fullText: String(post.fullText || post.excerpt || "").slice(0,220) }));
+      const rawCacheOldest = rawCachePosts.reduce((oldest, post) => {
+        const timestamp = parseJstPostTimestamp(post.date);
+        return timestamp < oldest ? timestamp : oldest;
+      }, Infinity);
+      const rawCacheCoverageComplete = allPostsTimestamped && (rawCacheOldest <= rawCacheCutoff || allPagesFetched || (newestTimestamp !== null && newestTimestamp < rawCacheCutoff));
+      if (requestUrl.searchParams.get("window") === "24h" && recent24Complete === true && Number.isFinite(recent24Count) && rawCacheCoverageComplete && persistentCacheReady && persistentCacheId && rawCachePosts.length) {
+        const cacheEntry = { savedAt: Date.now(), replyCount, rawPosts: rawCachePosts }; 
+        const entries = { ...persistentCacheValue.entries, [persistentCacheId]: cacheEntry };
         const keys = Object.keys(entries);
         for (const key of keys.sort((a,b) => Number(entries[a]?.savedAt || 0) - Number(entries[b]?.savedAt || 0)).slice(0, Math.max(0, keys.length - 100))) delete entries[key];
         try {
           const saveResponse = await fetch(new URL("/v1/data/bakusai_cache", storageUrl), { method: "PUT", headers: { ...storageHeaders, "content-type": "application/json" }, body: JSON.stringify({ schemaVersion: 1, entries }), signal: AbortSignal.timeout(10000) });
           const saved = await saveResponse.json();
           if (!saveResponse.ok || !saved.ok) throw new Error(saved.error || ("storage_http_" + saveResponse.status));
-          console.log(JSON.stringify({ event: "bakusai_server_cache_saved", cacheId: persistentCacheId, recent24Count }));
+          console.log(JSON.stringify({ event: "bakusai_server_raw_cache_saved", cacheId: persistentCacheId, rawPostCount: rawCachePosts.length, replyCount }));
         } catch (cacheError) { console.log(JSON.stringify({ event: "bakusai_server_cache_save_failed", cacheId: persistentCacheId, error: String(cacheError?.message || cacheError) })); }
       }
-      return send(res, 200, { ...responsePayload, cached: false }, origin);
+      return send(res, 200, { ...responsePayload, cached: usePersistentRawCache, cacheAgeMs: usePersistentRawCache ? Date.now() - cachedRawSavedAt : null }, origin);
     } catch (error) {
       return send(res, 502, { ok: false, error: "bakusai_fetch_failed", detail: String(error?.message || error) }, origin);
     }
