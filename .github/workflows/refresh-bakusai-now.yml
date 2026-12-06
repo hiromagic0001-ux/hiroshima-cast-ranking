@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/refresh-bakusai-now.yml'
+  schedule:
+    - cron: '0 15 * * *' # 00:00 JST daily
   workflow_dispatch:
 
 permissions:
@@ -47,10 +49,11 @@ jobs:
               --data-urlencode "window=24h" \
               "${API}"); then
               echo "${body}"
-              if echo "${body}" | grep -Eq '"ok"[[:space:]]*:[[:space:]]*true'; then
+              if echo "${body}" | jq -e '.ok == true and .recent24Complete == true and .diagnostics.allPostsTimestamped == true and (.recent24Count | type == "number")' >/dev/null; then
                 success=$((success+1))
               else
                 failed=$((failed+1))
+                echo "not_fully_verified: recent24Complete / allPostsTimestamped / numeric recent24Count required"
               fi
             else
               echo "request_failed"
@@ -60,4 +63,4 @@ jobs:
             sleep 12
           done
           echo "Refresh requests completed: success=${success}, failed_or_unverified=${failed}, configured_verified_threads=${#threads[@]}"
-          test "${success}" -gt 0
+          test "${success}" -eq "${#threads[@]}"
