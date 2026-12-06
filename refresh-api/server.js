@@ -3322,6 +3322,37 @@ const server = http.createServer(async (req, res) => {
     };
     multiSourceProgress = { active: false, completed: sources.length, total: sources.length, percent: 100,
       stage: payload.ok ? "取得・照合・集計が完了" : "一部取得に失敗・確認完了", updatedAt: new Date().toISOString() };
+    // Persist the shared cast dataset from the API server itself. This must not
+    // depend on a visitor opening the browser ranking page first.
+    if (Array.isArray(payload.records) && payload.records.length) {
+      const storageUrl = process.env.CAST_STORAGE_URL;
+      const storageToken = process.env.CAST_STORAGE_API_TOKEN;
+      if (storageUrl && storageToken) {
+        try {
+          const endpoint = new URL("/v1/data/casts", storageUrl);
+          const headers = { authorization: `Bearer ${storageToken}` };
+          const existingResponse = await fetch(endpoint, { headers, signal: AbortSignal.timeout(15000) });
+          if (existingResponse.ok) {
+            const existing = await existingResponse.json();
+            if (Number(existing.value?.savedAt) > Date.now()) {
+              console.log(JSON.stringify({ event: "shared_cast_data_preserve_newer", existingSavedAt: existing.value.savedAt }));
+            } else {
+              const sharedPayload = { schemaVersion: 1, savedAt: Date.now(), checkedAt: payload.checkedAt || new Date().toISOString(), records: payload.records, sourceStats: Array.isArray(payload.sourceStats) ? payload.sourceStats : [] };
+              const saveResponse = await fetch(endpoint, { method: "PUT", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(sharedPayload), signal: AbortSignal.timeout(20000) });
+              const saved = await saveResponse.json();
+              if (!saveResponse.ok || !saved.ok) throw new Error(saved.error || ("storage_http_" + saveResponse.status));
+              console.log(JSON.stringify({ event: "shared_cast_data_saved", records: sharedPayload.records.length, savedAt: sharedPayload.savedAt }));
+            }
+          } else {
+            throw new Error("storage_read_http_" + existingResponse.status);
+          }
+        } catch (error) {
+          console.log(JSON.stringify({ event: "shared_cast_data_save_failed", error: String(error?.message || error) }));
+        }
+      } else {
+        console.log(JSON.stringify({ event: "shared_cast_data_storage_not_configured" }));
+      }
+    }
     if (payload.ok) cachedMultiSourceRanking = { cachedAtMs: Date.now(), payload };
     multiSourcePartialRanking = null;
     return res.writableEnded ? undefined : send(res, payload.ok ? 200 : 502, payload, origin);
