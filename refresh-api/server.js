@@ -2111,18 +2111,18 @@ const server = http.createServer(async (req, res) => {
             async record => {
               try {
                 const profileUrl = new URL(record.href);
-                const girlId = profileUrl.pathname.match(/girlid-(\\d+)/i)?.[1];
+                const girlId = profileUrl.pathname.match(/girlid-(\d+)/i)?.[1];
                 if (!girlId) return { record, ok: false, reason: "profile_id_missing" };
-                profileUrl.pathname = profileUrl.pathname.replace(/girlid-\\d+\\/?$/i, "reviews/");
+                profileUrl.pathname = profileUrl.pathname.replace(/girlid-\d+\/?$/i, "reviews/");
                 profileUrl.search = "";
                 profileUrl.searchParams.set("girlid", girlId);
                 const reviewPage = await fetchPage({ id: "cityheaven_cast_review_total_retry",
                   label: "CityHeaven公式キャスト別口コミ件数再確認", url: profileUrl.href, timeoutMs: 10000 });
-                const reviewText = reviewPage.$("body").text().replace(/\\s+/g, " ").trim();
+                const reviewText = reviewPage.$("body").text().replace(/\s+/g, " ").trim();
                 const patterns = [
-                  /口コミの信頼性向上への取り組みについて\\s*([0-9,]+)\\s*件/,
-                  /口コミ(?:総数|件数|数)?\\s*[:：]?\\s*([0-9,]+)\\s*件/,
-                  /([0-9,]+)\\s*件(?:の)?口コミ/
+                  /口コミの信頼性向上への取り組みについて\s*([0-9,]+)\s*件/,
+                  /口コミ(?:総数|件数|数)?\s*[:：]?\s*([0-9,]+)\s*件/,
+                  /([0-9,]+)\s*件(?:の)?口コミ/
                 ];
                 let count = null;
                 for (const pattern of patterns) {
