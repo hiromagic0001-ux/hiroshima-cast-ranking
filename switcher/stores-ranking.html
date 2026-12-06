@@ -115,11 +115,13 @@
  }
  const EXCLUDED_STORE_NAMES=["ぽっちゃりmateマシュマロ"];
  function isExcludedStore(shop){const name=String(shop?.name||"").normalize("NFKC").replace(/[\s　・☆★]/g,"").toLowerCase();return name.includes("ぽっちゃり")||name.includes("ポッチャリ".normalize("NFKC").toLowerCase())||EXCLUDED_STORE_NAMES.some(value=>name.includes(value.normalize("NFKC").replace(/[\s　・☆★]/g,"").toLowerCase()));}
+ let savedCastRecordsPromise=null;
+ async function loadSavedCastRecords(){if(!savedCastRecordsPromise){savedCastRecordsPromise=fetch("https://hiroshima-cast-refresh-api.onrender.com/api/storage/data/casts",{cache:"no-store",mode:"cors"}).then(async response=>{if(!response.ok)throw new Error("HTTP "+response.status);const payload=await response.json();return payload.ok&&Array.isArray(payload.value?.records)?payload.value.records:[];}).catch(error=>{savedCastRecordsPromise=null;console.warn("cast data load failed:",error);return [];});}return savedCastRecordsPromise;}
  async function render(data,forceBakusai=false){
   await loadBoardLinks();
   list.replaceChildren();
   const previous=new Map((data.previousWithin24h?data.previousRecords||[]:[]).map(x=>[String(x.href||""),x.reviewCount]));
-  const castCache=cached(CAST_KEY),casts=castCache?.records||[];
+  const casts=await loadSavedCastRecords();
   castDataNotice.hidden=casts.length>0;
   castDataNotice.textContent=casts.length?"":"キャストランキングの保存データがありません。キャストランキングページを一度開くと、確認済みキャストを店舗別に表示できます。";
   (data.records||[]).filter(shop=>!isExcludedStore(shop)).forEach((shop,visibleIndex)=>{
