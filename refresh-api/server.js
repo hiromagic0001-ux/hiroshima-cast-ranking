@@ -1313,7 +1313,8 @@ const server = http.createServer(async (req, res) => {
   // only for a composite score when a cast is confirmed by at least two ranking sources.
   if (pathname === "/api/casts/multi-source-ranking" && req.method === "GET") {
     if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);
-    if (cachedMultiSourceRanking && Date.now() - cachedMultiSourceRanking.cachedAtMs < 15 * 60 * 1000) {
+    const force = requestUrl.searchParams.get("refresh") === "1";
+    if (!force && cachedMultiSourceRanking && Date.now() - cachedMultiSourceRanking.cachedAtMs < 15 * 60 * 1000) {
       multiSourceProgress = { active: false, completed: 9, total: 9, percent: 100, stage: "キャッシュ済みデータを表示", updatedAt: new Date().toISOString() };
       return send(res, 200, { ...cachedMultiSourceRanking.payload, cached: true }, origin);
     }
