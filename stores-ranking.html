@@ -180,7 +180,27 @@
      const c=entry.cast,row=document.createElement("div");row.className="cast";
      const img=document.createElement("img");img.src=c.profileImageUrl;img.alt=c.name+"のプロフィール写真";img.loading="lazy";img.referrerPolicy="no-referrer";img.onerror=()=>img.remove();
      const info=document.createElement("div");info.className="castinfo";
-     const profile=document.createElement("a");profile.href=c.profile;profile.target="_b async function checkBakusaiStatuses(force=false){
+   const tops=popularFor(shop,casts);
+   if(tops.length){
+    const label=document.createElement("div");label.className="castheading";label.textContent="人気キャスト TOP "+tops.length;card.append(label);
+    tops.forEach((entry,i)=>{
+     const c=entry.cast,row=document.createElement("div");row.className="cast";
+     const img=document.createElement("img");img.src=c.profileImageUrl;img.alt=c.name+"のプロフィール写真";img.loading="lazy";img.referrerPolicy="no-referrer";img.onerror=()=>img.remove();
+     const info=document.createElement("div");info.className="castinfo";
+     const profile=document.createElement("a");profile.href=c.profile;profile.target="_blank";profile.rel="noopener noreferrer";profile.textContent=(i+1)+"位 "+c.name;
+     const details=document.createElement("div");details.className="sub";details.textContent=[c.age?c.age+"歳":"",c.body||c.measurements||c.size||""].filter(Boolean).join("｜");
+     const score=document.createElement("div");score.className="sub";score.textContent="独立2媒体以上の評価を確認";
+     info.append(profile,details,score);row.append(img,info);card.append(row);
+    });
+   }else{
+    const note=document.createElement("div");note.className="empty";note.textContent=casts.length?"写真・プロフィール・独立2媒体以上の条件を満たすキャストは未確認です。":"キャストランキングの保存データがありません。キャストランキングページを一度開くと、確認済みキャストをこの欄にも表示できます。";card.append(note);
+   }
+   list.append(card);
+  });
+  if(!(data.records||[]).some(shop=>!isExcludedStore(shop)))status.textContent="掲載対象の店舗データがありません。手動更新してください。";
+  checkBakusaiStatuses(forceBoardRefresh);
+  forceBoardRefresh=false;
+ }
   const cards=[...list.querySelectorAll(".store[data-board-url]")];
   const check=async (card,index)=>{
    const count=card.querySelector(".bakusai-count"),latest=card.querySelector(".bakusai-latest"),state=card.querySelector(".bakusai-state");
@@ -246,19 +266,6 @@
   if(blocked)status.textContent="爆サイ側のアクセス制限を検知。保存済み結果は保持し、残りの確認を中断しました。";
   else if(cachedCount===cards.length)status.textContent="保存済みの24時間集計を表示中（自動取得なし）";
   else status.textContent="爆サイ確認完了："+cards.length+"件を処理｜各掲示板は24時間に1回だけ自動更新";
- }
- if(attempt<2){await new Promise(resolve=>setTimeout(resolve,1200*(attempt+1)));continue;}
-       throw lastError;
-      }
-     }
-     if(!data)throw lastError||new Error("取得失敗");
-     dailyCache[card.dataset.boardUrl]=data;localStorage.setItem(cacheKey,JSON.stringify(dailyCache));
-    }
-    count.textContent="前日("+previousDay+")書き込み："+(data.previousDayComplete&&Number.isFinite(data.previousDayCount)?data.previousDayCount+"件":"未確認");
-    latest.textContent="最新書き込み："+(data.latestPostAt?new Date(data.latestPostAt).toLocaleString("ja-JP",{timeZone:"Asia/Tokyo"}):"日時未取得");
-   }catch(error){count.textContent="爆サイ24時間：未確認";latest.textContent="最新書き込み：日時未取得";}
-  };
-  for(let i=0;i<cards.length;i++){await check(cards[i]);if(i<cards.length-1)await new Promise(resolve=>setTimeout(resolve,1200));}
  }
  async function load(force=false){
   button.disabled=true;button.textContent="店舗ランキングを取得中…";
