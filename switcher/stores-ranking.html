@@ -305,7 +305,7 @@
   const noBoardLinkCount=completedCards.size;
   const updateBoardProgress=(stage="爆サイ24時間件数を確認中")=>{
    const completed=completedCards.size;
-   const percent=total?Math.min(95,Math.floor(5+(completed/total)*90)):0;
+   const percent=total?Math.min(100,Math.floor((completed/total)*100)):0;
    showProgress({percent,stage:stage+"："+completed+"/"+total+"店舗（リンク未設定："+noBoardLinkCount+"店舗）"});
   };
   updateBoardProgress();
