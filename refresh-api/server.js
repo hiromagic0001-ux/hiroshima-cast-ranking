@@ -318,6 +318,19 @@ const server = http.createServer(async (req, res) => {
       const maxPagesToFetch = Math.min(pageCount, 100);
       let pageNumbers = Array.from({ length: maxPagesToFetch }, (_, i) => pageCount - i);
       if (!pageNumbers.includes(1) && pageCount <= 20) pageNumbers.push(1);
+      const findPostDate = node => {
+        const candidates = [node.text(), node.find('.res_header,[itemprop="commentTime"]').text()];
+        node.find('time,[datetime],[data-time],[title]').each((_, el) => {
+          const attrs = el.attribs || {};
+          candidates.push(attrs.datetime, attrs['data-time'], attrs.title);
+        });
+        const datePattern = /20\\d{2}[年\\/.-]\\s?\\d{1,2}[月\\/.-]\\s?\\d{1,2}(?:日)?(?:\\s*[（(]?[月火水木金土日](?:曜)?[）)])?(?:[T\\s]+\\d{1,2}:\\d{2}(?::\\d{2})?(?:\\s?(?:Z|[+-]\\d{2}:?\\d{2}))?)?/;
+        for (const candidate of candidates) {
+          const match = String(candidate || '').replace(/T(?=\\d{1,2}:)/g, ' ').match(datePattern);
+          if (match) return match[0];
+        }
+        return null;
+      };
       const parsePostsFromPage = pageHtml => {
         const page$ = cheerio.load(pageHtml);
         page$('[id="res_block"]').each((_, el) => {
@@ -330,7 +343,7 @@ const server = http.createServer(async (req, res) => {
           if (!Number.isInteger(postNo) || postNo < 1) return;
           const headerText = block.find('.res_header').first().text().replace(/\s+/g, ' ').trim();
           const bodyNode = block.find('.res_body,.resbody,[class*="res_body"],[class*="resbody"]').first();
-          const dateMatch = headerText.match(/20\d{2}[年\/\.\-]\s?\d{1,2}[月\/\.\-]\s?\d{1,2}(?:日)?(?:\s*[（(]?[月火水木金土日](?:曜)?[）)]?)?(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?/);
+          const dateMatch = findPostDate(block);
           let excerpt = bodyNode.text().replace(/\s+/g, ' ').trim().replace(/\[匿名さん\]/g, '').trim();
           const existing = extractedPosts.get(postNo);
           if (!existing || excerpt.length > (existing.fullText?.length || existing.excerpt.length)) extractedPosts.set(postNo, { postNo, date: dateMatch ? dateMatch[0] : (existing?.date || null), excerpt: excerpt.slice(0, 220), fullText: excerpt });
@@ -344,7 +357,7 @@ const server = http.createServer(async (req, res) => {
           const dateText = article.find('[itemprop="commentTime"]').first().text().replace(/\s+/g, ' ').trim();
           const bodyNode = article.find('[itemprop="commentText"], .resbody, .res_body, [class*="res_body"]').first();
           let excerpt = bodyNode.text().replace(/\s+/g, ' ').trim().replace(/\[匿名さん\]/g, '').replace(/返信移動/g, '').trim();
-          const dateMatch = dateText.match(/20\d{2}[年\/.-]\s?\d{1,2}[月\/.-]\s?\d{1,2}(?:日)?(?:\s*[（(]?[月火水木金土日](?:曜)?[）)]?)?(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?/);
+          const dateMatch = findPostDate(article);
           const existing = extractedPosts.get(postNo);
           if (!existing || excerpt.length > (existing.fullText?.length || existing.excerpt.length)) extractedPosts.set(postNo, { postNo, date: dateMatch ? dateMatch[0] : (existing?.date || null), excerpt: excerpt.slice(0, 220), fullText: excerpt });
         });
