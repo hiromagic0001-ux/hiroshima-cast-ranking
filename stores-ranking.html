@@ -87,24 +87,45 @@
  let castCacheDiagnostic="共有キャストデータを確認できませんでした。";
  async function loadSharedCastCache(){
   const local=cached(CAST_KEY);
-  if(local){castCacheDiagnostic="端末内の保存済みキャストデータを使用";return local;}
+  const officialReviewRows=data=>(data?.records||[]).filter(record=>{
+   const value=record?.sources?.cityheaven_shop_rosters?.reviewCount;
+   return value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value))&&Number(value)>=0;
+  }).length;
+  const localRows=officialReviewRows(local);
+  const localAge=Date.now()-Number(local?.savedAt||0);
+  const localFresh=Boolean(local&&localAge>=0&&localAge<15*60*1000);
+  // A fresh local snapshot is safe only when it already contains official
+  // per-cast review totals. Otherwise check shared storage before reusing it.
+  if(localFresh&&localRows>0){
+   castCacheDiagnostic="公式口コミ数を含む端末内データを使用（"+localRows+"件）";
+   return local;
+  }
   const base="https://hiroshima-cast-refresh-api.onrender.com";
   try{
-   const response=await fetch(base+"/api/storage/data/casts",{cache:"no-store",mode:"cors",signal:AbortSignal.timeout(8000)});
+   const response=await fetch(base+"/api/storage/data/casts",{cache:"no-store",mode:"cors",signal:AbortSignal.timeout(12000)});
    const data=await response.json().catch(()=>null),value=data?.value;
    if(response.ok&&data?.ok&&Array.isArray(value?.records)&&value.records.length){
     const shared={...value,savedAt:Number(value.savedAt)||Date.now()};
-    try{localStorage.setItem(CAST_KEY,JSON.stringify(shared));}catch{}
-    castCacheDiagnostic="共有ストレージから"+shared.records.length+"件を取得しました。";return shared;
+    const sharedRows=officialReviewRows(shared);
+    if(!local||sharedRows>localRows||Number(shared.savedAt)>Number(local.savedAt||0)){
+     try{localStorage.setItem(CAST_KEY,JSON.stringify(shared));}catch{}
+     castCacheDiagnostic="共有ストレージから最新データ"+shared.records.length+"件（公式口コミ数："+sharedRows+"件）を取得";
+     return shared;
+    }
    }
-   castCacheDiagnostic="共有ストレージ応答："+response.status+" / "+String(data?.error||"データ形式または件数を確認");
+   castCacheDiagnostic="共有ストレージ応答："+response.status+" / "+String(data?.error||"新しいデータなし");
   }catch(error){castCacheDiagnostic="共有ストレージ接続失敗："+String(error?.message||error).slice(0,100);}
+  if(local){
+   castCacheDiagnostic="共有データ未更新のため端末内データを暫定表示（公式口コミ数："+localRows+"件）";
+   return local;
+  }
   try{
-   const response=await fetch(base+"/api/casts/multi-source-ranking",{cache:"no-store",mode:"cors",signal:AbortSignal.timeout(8000)});
+   const response=await fetch(base+"/api/casts/multi-source-ranking",{cache:"no-store",mode:"cors",signal:AbortSignal.timeout(90000)});
    const data=await response.json().catch(()=>null);
    if(response.ok&&Array.isArray(data?.records)&&data.records.length){
     const fallback={...data,savedAt:Date.now()};try{localStorage.setItem(CAST_KEY,JSON.stringify(fallback));}catch{}
-    castCacheDiagnostic="ランキングAPIから"+fallback.records.length+"件を取得しました。";return fallback;
+    castCacheDiagnostic="ランキングAPIから"+fallback.records.length+"件（公式口コミ数："+officialReviewRows(fallback)+"件）を取得";
+    return fallback;
    }
    castCacheDiagnostic+=" / ランキングAPI："+response.status+" "+String(data?.error||"データなし");
   }catch(error){castCacheDiagnostic+=" / ランキングAPI接続失敗："+String(error?.message||error).slice(0,80);}
