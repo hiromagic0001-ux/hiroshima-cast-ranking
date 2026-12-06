@@ -2000,13 +2000,13 @@ const server = http.createServer(async (req, res) => {
           const cityHeavenPhotoMatches = [];
           // Individual profile pages also expose per-cast review totals. Process
           // them concurrently; batches of three made the 265-profile pass too slow.
-          const profilePhotoRows = await mapWithConcurrency(uniqueStoreRoster, 18, async record => {
+          const profilePhotoRows = await mapWithConcurrency(uniqueStoreRoster, 30, async record => {
               const idMatch = String(record.href || "").match(/girlid-(\d+)/i);
               if (!idMatch) return { record, imageUrl: null, reason: "profile_id_missing" };
               const girlId = idMatch[1];
               try {
                 const detail = await fetchPage({ id: "cityheaven_cast_profile_photo",
-                  label: "CityHeaven個別プロフィール写真取得", url: record.href });
+                  label: "CityHeaven個別プロフィール写真取得", url: record.href, timeoutMs: 6500 });
                 const $detail = detail.$;
                  const profileText = $detail("body").text().replace(/\s+/g, " ").trim();
                  const profileReviewMatch = profileText.match(/口コミ(?:数|件数)?\s*[:：]?\s*([0-9,]+)\s*件/) || profileText.match(/([0-9,]+)\s*件(?:の)?口コミ/);
