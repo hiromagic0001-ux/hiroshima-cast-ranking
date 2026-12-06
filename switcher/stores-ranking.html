@@ -279,7 +279,8 @@
   const allCards=[...list.querySelectorAll(".store")];
   const cards=allCards.filter(card=>card.dataset.boardUrl);
   const total=allCards.length;
-  const completedCards=new Set(allCards.filter(card=>!card.dataset.boardUrl));
+  // Stores without a Bakusai board URL are not checked and must not count as complete.
+  const completedCards=new Set();
   const updateBoardProgress=(stage="爆サイ24時間件数を確認中")=>{
    const completed=completedCards.size;
    const percent=total?Math.min(95,Math.floor(5+(completed/total)*90)):95;
