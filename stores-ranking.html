@@ -301,11 +301,12 @@
   // A store without a configured board is processed as rank-ineligible.
   const total=allCards.length;
   const noBoardLinkCount=allCards.length-cards.length;
-  const completedCards=new Set(allCards.filter(card=>!card.dataset.boardUrl));
+  const processedCards=new Set(allCards.filter(card=>!card.dataset.boardUrl));
+  const verifiedCards=new Set();
   const updateBoardProgress=(stage="爆サイ24時間件数を確認中")=>{
-   const completed=completedCards.size;
-   const percent=total?Math.min(100,Math.floor((completed/total)*100)):100;
-   showProgress({percent,stage:stage+"："+completed+"/"+total+"店舗（リンク未設定："+noBoardLinkCount+"店舗）"});
+   const processed=processedCards.size,verified=verifiedCards.size;
+   const percent=total?Math.min(100,Math.floor((processed/total)*100)):100;
+   showProgress({percent,stage:stage+"："+processed+"/"+total+"店舗処理済み｜有効件数確認："+verified+"店舗｜リンク未設定："+noBoardLinkCount+"店舗"});
   };
   updateBoardProgress();
   const check=async (card,index)=>{
@@ -316,8 +317,9 @@
    for(let n=0;n<boardUrls.length;n++){
     const boardUrl=boardUrls[n];let result=!force?readBoardStatus(boardUrl):null;
     if(!result){
-     state.textContent="掲示板確認："+(index+1)+"/"+cards.length+"店舗・掲示板"+(n+1)+"/"+boardUrls.length+"を確認中";
-     status.textContent="爆サイ24時間件数を確認中："+(index+1)+"/"+cards.length+"店舗｜"+storeName+"（掲示板"+(n+1)+"/"+boardUrls.length+"）";
+     const storePosition=allCards.indexOf(card)+1;
+     state.textContent="掲示板確認："+storePosition+"/"+total+"店舗目・掲示板"+(n+1)+"/"+boardUrls.length+"を確認中";
+     status.textContent="爆サイ24時間件数を確認中："+storePosition+"/"+total+"店舗目｜処理済み："+processedCards.size+"/"+total+"店舗｜"+storeName+"（掲示板"+(n+1)+"/"+boardUrls.length+"）";
      count.textContent="直近24時間の書き込み：確認中（通信中）";latest.textContent="最新書き込み：取得中";
      const heartbeat=setInterval(()=>{const sec=Math.floor((Date.now()-startedAt)/1000);state.textContent="掲示板確認："+(index+1)+"/"+cards.length+"店舗・通信中（"+sec+"秒）";},1000);
      try{
@@ -356,12 +358,15 @@
    latest.textContent="最新書き込み："+(newest?new Date(newest).toLocaleString("ja-JP",{timeZone:"Asia/Tokyo"}):"日時未取得");
    state.textContent="掲示板確認："+(allVerified?"完了（"+boardUrls.length+"掲示板合算）":error?"一部取得失敗":"取得完了・日時データ不足");
    if(generation!==renderGeneration)return false;
-   if(allVerified)completedCards.add(card);updateBoardProgress();return true;
+   processedCards.add(card);
+   if(allVerified)verifiedCards.add(card);
+   updateBoardProgress();
+   return true;
   };
   const cachedCount=cards.filter(card=>{let u=[];try{u=JSON.parse(card.dataset.boardUrls||'[]');}catch{}if(!u.length&&card.dataset.boardUrl)u=[card.dataset.boardUrl];return !force&&u.length>0&&u.every(url=>{const saved=readBoardStatus(url);return saved?.recent24Complete===true&&Number.isFinite(saved.recent24Count);});}).length;
-  for(const card of cards){let u=[];try{u=JSON.parse(card.dataset.boardUrls||'[]');}catch{}if(!u.length&&card.dataset.boardUrl)u=[card.dataset.boardUrl];if(!force&&u.length&&u.every(url=>{const saved=readBoardStatus(url);return saved?.recent24Complete===true&&Number.isFinite(saved.recent24Count);}))completedCards.add(card);}
+  for(const card of cards){let u=[];try{u=JSON.parse(card.dataset.boardUrls||'[]');}catch{}if(!u.length&&card.dataset.boardUrl)u=[card.dataset.boardUrl];if(!force&&u.length&&u.every(url=>{const saved=readBoardStatus(url);return saved?.recent24Complete===true&&Number.isFinite(saved.recent24Count);}))verifiedCards.add(card);}
   updateBoardProgress("爆サイ24時間件数を確認中");
-  if(cachedCount===cards.length&&completedCards.size===total&&total>0){
+  if(cachedCount===cards.length&&processedCards.size===total&&total>0){
    status.textContent="保存済みの24時間集計を表示中｜次回自動更新："+new Date(Math.max(...cards.map(card=>readBoardStatus(card.dataset.boardUrl)?.savedAt||0))+BOARD_STATUS_TTL).toLocaleString("ja-JP");
   }else{
    status.textContent="爆サイ24時間件数を確認中："+cachedCount+"/"+total+"店舗は保存済み";
@@ -370,7 +375,6 @@
   const worker=async()=>{
    while(generation===renderGeneration&&!blocked){
     const i=nextCardIndex++;if(i>=cards.length)return;
-    if(!force){let u=[];try{u=JSON.parse(cards[i].dataset.boardUrls||'[]');}catch{}if(!u.length&&cards[i].dataset.boardUrl)u=[cards[i].dataset.boardUrl];if(u.length&&u.every(url=>readBoardStatus(url)))continue;}
     const ok=await check(cards[i],i);
     if(!ok){blocked=true;return;}
    }
@@ -409,12 +413,13 @@
   if(blocked){
    status.textContent="爆サイ側のアクセス制限を検知。保存済み結果は保持し、残りの確認を中断しました。";
    updateBoardProgress("アクセス制限により中断");
-  }else if(total>0&&completedCards.size===total){
+  }else if(total>0&&processedCards.size===total){
    const verifiedCount=cards.filter(card=>card.querySelector(".bakusai-count")?.dataset.verified==="1").length;
-   status.textContent="爆サイ確認完了："+completedCards.size+"/"+total+"店舗を処理（有効件数："+verifiedCount+"店舗・掲示板リンク未設定："+noBoardLinkCount+"店舗は順位対象外）";
-   showProgress({percent:100,stage:"爆サイ確認完了："+completedCards.size+"/"+total+"店舗（有効件数が確認できた店舗のみ順位付け）"});
+   const unverifiedCount=total-verifiedCount;
+   status.textContent="爆サイ確認処理完了："+processedCards.size+"/"+total+"店舗（有効件数："+verifiedCount+"店舗・未確認："+unverifiedCount+"店舗・掲示板リンク未設定："+noBoardLinkCount+"店舗）。未確認店舗は順位対象外です。";
+   showProgress({percent:100,stage:"爆サイ確認完了："+processedCards.size+"/"+total+"店舗処理済み（有効件数："+verifiedCount+"店舗・未確認："+unverifiedCount+"店舗は順位対象外）"});
   }else{
-   status.textContent="爆サイ確認未完了："+completedCards.size+"/"+cards.length+"店舗を確認。有効な24時間件数を確認できた店舗のみ完了に含めます。掲示板リンク未設定："+noBoardLinkCount+"店舗。 ";
+   status.textContent="爆サイ確認未完了："+processedCards.size+"/"+total+"店舗を処理。有効件数確認："+verifiedCards.size+"店舗。確認済みの有効件数のみ順位付けします。掲示板リンク未設定："+noBoardLinkCount+"店舗。";
    updateBoardProgress("掲示板確認未完了");
   }
  }
