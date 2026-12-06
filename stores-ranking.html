@@ -66,8 +66,12 @@
    if(count===null||count===undefined||count===""||!Number.isFinite(Number(count))||Number(count)<0)continue;
    // Prefer the official roster's own store label and profile URL. A conflicting
    // secondary-source affiliation must not hide an explicitly verified shop roster.
-   const officialStoreMatch=[...storeAliases(official?.store||"")].some(alias=>shopAliases.has(alias));
-   if(!officialStoreMatch&&!castStoreMatches(cast,shop))continue;
+   const officialStore=String(official?.store||"").trim();
+   const officialStoreMatch=[...storeAliases(officialStore)].some(alias=>shopAliases.has(alias));
+   // If the official roster supplies its own store label, that label is the
+   // authoritative affiliation. Never fall back to a conflicting secondary
+   // storeName/profile path, which can leak a cast into another shop's top three.
+   if(officialStore ? !officialStoreMatch : !castStoreMatches(cast,shop))continue;
    const profileUrl=official?.href||cast.profile;
    if(!/^https:\/\//i.test(String(profileUrl||"")))continue;
    let identity=String(cast.name||"").normalize("NFKC").replace(/[^\p{L}\p{N}]/gu,"").toLocaleLowerCase("ja");
