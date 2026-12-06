@@ -185,6 +185,9 @@ const server = http.createServer(async (req, res) => {
     let cachedRawPosts = null;
     let cachedReplyCount = null;
     let cachedRawSavedAt = 0;
+    let persistentCacheSaved = null;
+    let persistentCacheAge = 0;
+    let replyCount = null;
     if (storageUrl && storageHeaders) {
       try {
         // The storage bridge only permits established top-level keys. Keep this
@@ -201,17 +204,8 @@ const server = http.createServer(async (req, res) => {
             ? persistentSettingsValue.__bakusaiRawCacheV1 : { schemaVersion: 1, entries: {} };
           if (!persistentCacheValue.entries || typeof persistentCacheValue.entries !== "object") persistentCacheValue.entries = {};
           persistentCacheReady = true;
-          const saved = persistentCacheValue.entries[persistentCacheId];
-          const age = Date.now() - Number(saved?.savedAt || 0);
-          if (!forceBakusaiRefresh && Array.isArray(saved?.rawPosts) && saved.rawPosts.length > 0 &&
-              Number.isFinite(saved.replyCount) && Number.isInteger(replyCount) &&
-              replyCount >= saved.replyCount && replyCount - saved.replyCount <= 180 &&
-              age >= 0 && age < 24 * 60 * 60 * 1000) {
-            cachedRawPosts = saved.rawPosts;
-            cachedReplyCount = saved.replyCount;
-            cachedRawSavedAt = saved.savedAt;
-            console.log(JSON.stringify({ event: "bakusai_server_raw_cache_candidate", cacheId: persistentCacheId, ageMs: age, cachedPosts: cachedRawPosts.length, newReplies: replyCount - cachedReplyCount }));
-          }
+          persistentCacheSaved = persistentCacheValue.entries[persistentCacheId] || null;
+          persistentCacheAge = Date.now() - Number(persistentCacheSaved?.savedAt || 0);
         } else {
           console.log(JSON.stringify({ event: "bakusai_server_cache_read_failed", status: cacheResponse.status, error: cacheData?.error || null }));
         }
@@ -274,7 +268,7 @@ const server = http.createServer(async (req, res) => {
         console.log(JSON.stringify({ event: "bakusai_access_blocked", title, htmlBytes: Buffer.byteLength(html), cooldownUntil: new Date(bakusaiAccessBlockedUntil).toISOString() }));
         return send(res, 502, { ok: false, error: "bakusai_access_blocked", detail: "爆サイ側からアクセスエラーページが返されました。投稿本文は取得できていません。アクセス集中を避けるため10分間は自動再取得を停止します。" }, origin);
       }
-      let replyCount = null;
+      replyCount = null;
       $('[class*="res_count"],[class*="rescount"],[class*="thread_count"],[data-res-count]').each((_, el) => {
         const value = $(el).attr("data-res-count") || $(el).text();
         const match = String(value).match(/([0-9,]{1,6})/);
@@ -291,6 +285,19 @@ const server = http.createServer(async (req, res) => {
       const responseIds = [...html.matchAll(/(?:id=["'](?:res|レス|response)[_-]?(\d{1,4})["']|data-res-no=["'](\d{1,4})["'])/gi)]
         .map(m => Number(m[1] || m[2])).filter(Number.isFinite);
       if (responseIds.length) replyCount = Math.max(replyCount || 0, ...responseIds);
+      // Compare the persistent raw cache only after the current thread's reply
+      // count has been parsed. Evaluating this before parsing caused a
+      // ReferenceError and prevented cache reuse on every request.
+      const cacheAgeMs = persistentCacheAge;
+      if (!forceBakusaiRefresh && Array.isArray(persistentCacheSaved?.rawPosts) && persistentCacheSaved.rawPosts.length > 0 &&
+          Number.isFinite(persistentCacheSaved.replyCount) && Number.isInteger(replyCount) &&
+          replyCount >= persistentCacheSaved.replyCount && replyCount - persistentCacheSaved.replyCount <= 180 &&
+          cacheAgeMs >= 0 && cacheAgeMs < 24 * 60 * 60 * 1000) {
+        cachedRawPosts = persistentCacheSaved.rawPosts;
+        cachedReplyCount = persistentCacheSaved.replyCount;
+        cachedRawSavedAt = persistentCacheSaved.savedAt;
+        console.log(JSON.stringify({ event: "bakusai_server_raw_cache_candidate", cacheId: persistentCacheId, ageMs: cacheAgeMs, cachedPosts: cachedRawPosts.length, newReplies: replyCount - cachedReplyCount }));
+      }
       let successorUrl = null;
       $('a[href*="/thr_res/"]').each((_, el) => {
         const label = $(el).text().replace(/\s+/g, " ").trim();
