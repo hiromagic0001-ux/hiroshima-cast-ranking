@@ -2011,6 +2011,25 @@ const server = http.createServer(async (req, res) => {
                  const profileText = $detail("body").text().replace(/\s+/g, " ").trim();
                  const profileReviewMatch = profileText.match(/口コミ(?:数|件数)?\s*[:：]?\s*([0-9,]+)\s*件/) || profileText.match(/([0-9,]+)\s*件(?:の)?口コミ/);
                  if (record.reviewCount == null && profileReviewMatch) record.reviewCount = Number(profileReviewMatch[1].replace(/,/g, ""));
+                // CityHeaven publishes the actual per-cast total on the official
+                // reviews page filtered by girlid, not in the profile body.
+                if (record.reviewCount == null) {
+                  try {
+                    const profileUrl = new URL(record.href);
+                    const girlId = profileUrl.pathname.match(/girlid-(\\d+)/i)?.[1];
+                    if (girlId) {
+                      profileUrl.pathname = profileUrl.pathname.replace(/girlid-\\d+\\/?$/i, "reviews/");
+                      profileUrl.search = "";
+                      profileUrl.searchParams.set("girlid", girlId);
+                      const reviewPage = await fetchPage({ id: "cityheaven_cast_review_total",
+                        label: "CityHeaven公式キャスト別口コミ一覧", url: profileUrl.href, timeoutMs: 6500 });
+                      const reviewText = reviewPage.$("body").text().replace(/\\s+/g, " ").trim();
+                      const totalMatch = reviewText.match(/口コミの信頼性向上への取り組みについて\\s*([0-9,]+)\\s*件/);
+                      if (totalMatch) record.reviewCount = Number(totalMatch[1].replace(/,/g, ""));
+                      if (record.reviewCount != null) record.reviewCountHref = profileUrl.href;
+                    }
+                  } catch {}
+                }
                 const rawImages = [];
                 const addRaw = value => {
                   const raw = String(value || "").trim();
