@@ -230,7 +230,7 @@
    if(rank)rank.textContent=eligible?(allCards.slice(0,index).filter(c=>c.querySelector(".bakusai-count")?.dataset.verified==="1").length+1)+"位":"順位対象外";
    list.append(card);
   });
-  status.textContent="爆サイ確認完了："+cards.length+"件を処理（確認済み件数のみ順位付け）";
+  if(!blocked)status.textContent="爆サイ確認完了："+cards.length+"件を処理（確認済み件数のみ順位付け）";
  }
  async function load(force=false){
   button.disabled=true;button.textContent="店舗ランキングを取得中…";
