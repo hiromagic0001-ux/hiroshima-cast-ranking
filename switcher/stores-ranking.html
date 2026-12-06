@@ -141,10 +141,9 @@
    (manifest.records||[]).forEach(row=>{
     if(!row?.store||!/^https:\/\/bakusai\.com\/thr_res\//i.test(String(row.url||""))||row.type==="個人スレッド")return;
     const url=String(row.url).split("#")[0].split("?")[0],tid=(url.match(/tid=(\d+)/)||[])[1];
-    if(!["13486778","13611600","13643509","13487101","13373351","13382984","13635610","13627057","12307906","13185096","13351876"].includes(tid))return;
     const key=storeKey(row.store),unique=key+"|"+url;if(seen.has(unique))return;seen.add(unique);
     const labels={"13486778":"煌き101","13611600":"アース33","13643509":"natural","13487101":"ぽぼろん","13373351":"ラブマシーン","13382984":"ラッシュ","13635610":"ラズベリー","13627057":"フルフル","12307906":"広島痴女性感フェチ倶楽部","13185096":"素人専門 百花繚乱","13351876":"ときめき☆アイドル部"};
-    (boardLinksByStore[key] ||= []).push({url,label:labels[tid]});
+    (boardLinksByStore[key] ||= []).push({url,label:labels[tid]||String(row.store)+"掲示板"});
    });
   }catch(error){boardLinksByStore={};}
   // Explicit store mapping fallback: keep the user-verified Love Machine thread visible
