@@ -380,7 +380,7 @@ const server = http.createServer(async (req, res) => {
           let excerpt = bodyNode.text().replace(/\s+/g, ' ').trim().replace(/\[匿名さん\]/g, '').replace(/返信移動/g, '').trim();
           const dateMatch = findPostDate(article);
           const existing = extractedPosts.get(postNo);
-          if (!existing || excerpt.length > (existing.fullText?.length || existing.excerpt.length)) extractedPosts.set(postNo, { postNo, date: dateMatch ? dateMatch[0] : (existing?.date || null), excerpt: excerpt.slice(0, 220), fullText: excerpt });
+          if (!existing || excerpt.length > (existing.fullText?.length || existing.excerpt.length)) extractedPosts.set(postNo, { postNo, date: dateMatch || (existing?.date || null), excerpt: excerpt.slice(0, 220), fullText: excerpt });
         });
       };
       const fetchPage = async pageNo => {
