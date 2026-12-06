@@ -326,15 +326,26 @@ const server = http.createServer(async (req, res) => {
       let pageNumbers = Array.from({ length: maxPagesToFetch }, (_, i) => pageCount - i);
       if (!pageNumbers.includes(1) && pageCount <= 20) pageNumbers.push(1);
       const findPostDate = node => {
-        const candidates = [node.text(), node.find('.res_header,[itemprop="commentTime"]').text()];
-        node.find('time,[datetime],[data-time],[title]').each((_, el) => {
+        const headerText = node.find('.res_header,[itemprop="commentTime"]').first().text().replace(/\s+/g, ' ').trim();
+        const candidates = [headerText, ...node.find('time,[datetime],[data-time],[title]').map((_, el) => {
           const attrs = el.attribs || {};
-          candidates.push(attrs.datetime, attrs['data-time'], attrs.title);
-        });
+          return attrs.datetime || attrs['data-time'] || attrs.title || '';
+        }).get(), node.text()];
         const datePattern = /20\d{2}[年\/.-]\s?\d{1,2}[月\/.-]\s?\d{1,2}(?:日)?(?:\s*[（(]?[月火水木金土日](?:曜)?[）)])?(?:[T\s]+\d{1,2}:\d{2}(?::\d{2})?(?:\s?(?:Z|[+-]\d{2}:?\d{2}))?)?/;
         for (const candidate of candidates) {
           const match = String(candidate || '').replace(/T(?=\d{1,2}:)/g, ' ').match(datePattern);
           if (match) return match[0];
+        }
+        // Some Bakusai layouts omit the year in each reply header (e.g. 12/06 06:58).
+        const shortDatePattern = /(?:^|[^0-9])(\d{1,2})[\/月.](\d{1,2})(?:日)?\s*(?:[（(]?[月火水木金土日](?:曜)?[）)])?\s*(\d{1,2}):(\d{2})(?::(\d{2}))?/;
+        for (const candidate of candidates) {
+          const match = String(candidate || '').match(shortDatePattern);
+          if (!match) continue;
+          const now = new Date();
+          let year = now.getFullYear();
+          let timestamp = Date.UTC(year, Number(match[1]) - 1, Number(match[2]), Number(match[3]) - 9, Number(match[4]), Number(match[5] || 0));
+          if (timestamp > Date.now() + 2 * 86400000) timestamp = Date.UTC(year - 1, Number(match[1]) - 1, Number(match[2]), Number(match[3]) - 9, Number(match[4]), Number(match[5] || 0));
+          return new Date(timestamp).toISOString().replace('T', ' ').replace(/\.\d{3}Z$/, '');
         }
         return null;
       };
@@ -561,7 +572,7 @@ const server = http.createServer(async (req, res) => {
       const rawBodyMarkers = (html.match(/res_body/g) || []).length;
       const rawPostMarkers = (html.match(/res_rotundate/g) || []).length;
       const rawTargetText = html.includes("本当に一理あると思うこれに尽きる");
-      console.log(JSON.stringify({ event: "bakusai_fetch_diagnostic", httpStatus: 200, htmlBytes: Buffer.byteLength(html), title, bodyTextLength: bodyText.length, postNumberAnchors, extractedPosts: posts.length, latestPageFetch, raw471Found: raw471 >= 0, rawBodyMarkers, rawPostMarkers, paginationLinks, structuralSamples, recent24Diagnostic: { recent24Only, pageCount, requestedPages: pageNumbers, fetchedPages: pageFetches.map(page => ({ page: page.page, ok: page.ok, parsed: page.parsed, minPostNo: page.minPostNo, maxPostNo: page.maxPostNo })), extractedPostCount: extractedPosts.size, datedPostCount: datedPublicPosts.length, timestampedPostCount: timestampedPublicPosts.length, recent24RawCount, cutoff24At, oldestTimestamp, newestTimestamp, allPostsTimestamped, missingTimestampPosts: missingTimestampPosts.slice(0, 20).map(post => ({ postNo: post.postNo, date: post.date, excerpt: post.excerpt })), recent24PagesParsed, recent24BoundaryReached, allPagesFetched, newestAlreadyOlderThan24h, recent24Complete, latestLabelText, latestLabelTimestamp, latestLabelIsRecent, failureReasons: [!hasPostMarkers ? "no_post_markers" : null, !allPostsTimestamped ? "some_extracted_posts_have_no_timestamp" : null, !recent24PagesParsed ? "one_or_more_pages_failed_or_empty" : null, !(allPagesFetched || recent24BoundaryReached || newestAlreadyOlderThan24h) ? "24h_boundary_not_reached" : null].filter(Boolean) } }));
+      console.log(JSON.stringify({ event: "bakusai_fetch_diagnostic", httpStatus: 200, htmlBytes: Buffer.byteLength(html), title, bodyTextLength: bodyText.length, postNumberAnchors, extractedPosts: posts.length, latestPageFetch, raw471Found: raw471 >= 0, rawBodyMarkers, rawPostMarkers, paginationLinks, structuralSamples, recent24Diagnostic: { recent24Only, pageCount, requestedPages: pageNumbers, fetchedPages: pageFetches.map(page => ({ page: page.page, ok: page.ok, parsed: page.parsed, minPostNo: page.minPostNo, maxPostNo: page.maxPostNo })), extractedPostCount: extractedPosts.size, datedPostCount: datedPublicPosts.length, timestampedPostCount: timestampedPublicPosts.length, recent24RawCount, cutoff24At, oldestTimestamp, newestTimestamp, allPostsTimestamped, missingTimestampPosts: missingTimestampPosts.slice(0, 20).map(post => ({ postNo: post.postNo, date: post.date, excerpt: post.excerpt })), replyHeaderSamples: $('[id="res_block"]').slice(0, 5).map((_, el) => ({ postNo: $(el).find('.res_rotundate').first().text().trim(), header: $(el).find('.res_header').first().text().replace(/\s+/g, ' ').trim().slice(0, 180) })).get(), recent24PagesParsed, recent24BoundaryReached, allPagesFetched, newestAlreadyOlderThan24h, recent24Complete, latestLabelText, latestLabelTimestamp, latestLabelIsRecent, failureReasons: [!hasPostMarkers ? "no_post_markers" : null, !allPostsTimestamped ? "some_extracted_posts_have_no_timestamp" : null, !recent24PagesParsed ? "one_or_more_pages_failed_or_empty" : null, !(allPagesFetched || recent24BoundaryReached || newestAlreadyOlderThan24h) ? "24h_boundary_not_reached" : null].filter(Boolean) } }));
       return send(res, 200, {
         ok: true, title, replyCount, threshold: 999, reached: replyCount !== null && replyCount >= 999,
         diagnostics: { htmlBytes: Buffer.byteLength(html), bodyTextLength: bodyText.length, postNumberAnchors, extractedPosts: posts.length, parsedPublicPosts: extractedPosts.size, recent365Count, recent365Complete, recent365Cutoff, recent30Count, recent30Complete, recent30Cutoff, recent24Count, recent24Complete, oldestParsedPostDate, latestPageFetch, pageFetches, pageCount, recent24Only, recent24PagesParsed, recent24RawCount, recent24Complete, latestLabelText, latestLabelTimestamp, latestLabelIsRecent, oldestTimestamp, newestTimestamp, allPostsTimestamped, missingTimestampPosts: missingTimestampPosts.slice(0, 20).map(post => ({ postNo: post.postNo, date: post.date, excerpt: post.excerpt })), recent24BoundaryReached, pageDateSamples: pageFetches.map(page => ({page:page.page,parsed:page.parsed,minPostNo:page.minPostNo,maxPostNo:page.maxPostNo})), postDateSamples: [...extractedPosts.values()].slice(0, 25).map(post => ({postNo:post.postNo,date:post.date})), paginationLinks, structuralSamples },
