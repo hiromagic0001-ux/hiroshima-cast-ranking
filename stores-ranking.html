@@ -200,12 +200,21 @@
     latest.textContent="最新書き込み："+(Number.isFinite(latestMs)&&latestMs<=Date.now()+120000?new Date(latestMs).toLocaleString("ja-JP",{timeZone:"Asia/Tokyo"}):"日時未取得");
     state.textContent="掲示板確認："+(verified?"完了":"取得完了・日時データ不足");
    }catch(error){
-    count.dataset.verified="0";count.dataset.count="";count.textContent="直近24時間の書き込み：取得失敗（"+String(error?.message||"取得エラー").slice(0,70)+"）";
+    const message=String(error?.message||"取得エラー");
+    count.dataset.verified="0";count.dataset.count="";count.textContent="直近24時間の書き込み：取得失敗（"+message.slice(0,70)+"）";
     latest.textContent="最新書き込み：取得できません";state.textContent="掲示板確認：失敗";
+    if(/アクセスエラー|アクセス制限|一時停止/.test(message))return false;
    }finally{clearInterval(heartbeat);}
+   return true;
   };
   status.textContent="爆サイ24時間件数を確認中：0/"+cards.length+"件";
-  for(let i=0;i<cards.length;i++){await check(cards[i],i);if(i<cards.length-1)await new Promise(resolve=>setTimeout(resolve,1200));}
+  let blocked=false;
+  for(let i=0;i<cards.length;i++){
+   const ok=await check(cards[i],i);
+   if(!ok){blocked=true;for(let j=i+1;j<cards.length;j++){const count=cards[j].querySelector(".bakusai-count"),latest=cards[j].querySelector(".bakusai-latest"),state=cards[j].querySelector(".bakusai-state");count.textContent="直近24時間の書き込み：未確認（爆サイ側アクセス制限）";latest.textContent="最新書き込み：未確認";state.textContent="掲示板確認：アクセス制限のため中断";}break;}
+   if(i<cards.length-1)await new Promise(resolve=>setTimeout(resolve,1200));
+  }
+  if(blocked)status.textContent="爆サイ側のアクセス制限を検知したため、残り"+(cards.length-cards.findIndex(card=>card.querySelector(".bakusai-state")?.textContent.includes("アクセス制限のため中断")))+"件の確認を中断しました。時間をおいて再試行してください。";
   // Only stores with a successfully verified 24-hour count are eligible for ranking.
   const allCards=[...list.querySelectorAll(".store")];
   allCards.sort((a,b)=>{
