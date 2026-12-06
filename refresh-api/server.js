@@ -1969,7 +1969,7 @@ const server = http.createServer(async (req, res) => {
                       profileNode: nodeInfo(profileCardNode), imageNode: nodeInfo(imageSearchNode), imageDebug });
                   }
                   const imageUrl = [...new Set(imageCandidates)][0] || null;
-                  const officialReviewMatch = context.match(/口コミ(?:数|件数)?\\s*[:：]?\\s*([0-9,]+)\\s*件/);
+                  const officialReviewMatch = context.match(/口コミ(?:数|件数)?\s*[:：]?\s*([0-9,]+)\s*件/);
                   found.push({ name, store: shop.name, href: profileUrl.href, imageUrl,
                     reviewCount: officialReviewMatch ? Number(officialReviewMatch[1].replace(/,/g, "")) : null,
                     rank: null, metric: "CityHeaven店舗公式プロフィールのキャスト別口コミ件数",
