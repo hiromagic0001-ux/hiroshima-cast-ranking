@@ -58,7 +58,7 @@
    // Try both public paths so the same page works on either Render static site.
    for(const path of [BOARD_MANIFEST,"/board-thread-manifest.json","/switcher/board-thread-manifest.json"]){
     try{
-     const response=await fetch(path,{cache:"no-store"});
+     const response=await fetch(path,{cache:"no-store",signal:AbortSignal.timeout(5000)});
      if(!response.ok)continue;
      const candidate=await response.json();
      if(Array.isArray(candidate.records)){manifest=candidate;break;}
@@ -122,7 +122,7 @@
  const EXCLUDED_STORE_NAMES=["ぽっちゃりmateマシュマロ"];
  function isExcludedStore(shop){const name=String(shop?.name||"").normalize("NFKC").replace(/[\s　・☆★]/g,"").toLowerCase();return name.includes("ぽっちゃり")||name.includes("ポッチャリ".normalize("NFKC").toLowerCase())||EXCLUDED_STORE_NAMES.some(value=>name.includes(value.normalize("NFKC").replace(/[\s　・☆★]/g,"").toLowerCase()));}
  let savedCastRecordsPromise=null;
- async function loadSavedCastRecords(){if(!savedCastRecordsPromise){savedCastRecordsPromise=fetch("https://hiroshima-cast-refresh-api.onrender.com/api/storage/data/casts",{cache:"no-store",mode:"cors"}).then(async response=>{if(!response.ok)throw new Error("HTTP "+response.status);const payload=await response.json();return payload.ok&&Array.isArray(payload.value?.records)?payload.value.records:[];}).catch(error=>{savedCastRecordsPromise=null;console.warn("cast data load failed:",error);return [];});}return savedCastRecordsPromise;}
+ async function loadSavedCastRecords(){if(!savedCastRecordsPromise){savedCastRecordsPromise=fetch("https://hiroshima-cast-refresh-api.onrender.com/api/storage/data/casts",{cache:"no-store",mode:"cors",signal:AbortSignal.timeout(8000)}).then(async response=>{if(!response.ok)throw new Error("HTTP "+response.status);const payload=await response.json();return payload.ok&&Array.isArray(payload.value?.records)?payload.value.records:[];}).catch(error=>{savedCastRecordsPromise=null;console.warn("cast data load failed:",error);return [];});}return savedCastRecordsPromise;}
  async function render(data,forceBakusai=false){
   await loadBoardLinks();
   list.replaceChildren();
