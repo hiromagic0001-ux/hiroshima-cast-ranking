@@ -276,7 +276,7 @@
   const allCards=[...list.querySelectorAll(".store")];
   const cards=allCards.filter(card=>card.dataset.boardUrl);
   const total=allCards.length;
-  const completedCards=new Set(allCards.filter(card=>!card.dataset.boardUrl));
+  const completedCards=new Set();
   const updateBoardProgress=(stage="爆サイ24時間件数を確認中")=>{
    const completed=completedCards.size;
    const percent=total?Math.min(95,Math.floor(5+(completed/total)*90)):95;
@@ -322,7 +322,7 @@
   const cachedCount=cards.filter(card=>!force&&readBoardStatus(card.dataset.boardUrl)).length;
   for(const card of cards){if(!force&&readBoardStatus(card.dataset.boardUrl))completedCards.add(card);}
   updateBoardProgress("爆サイ24時間件数を確認中");
-  if(cachedCount===cards.length&&cards.length){
+  if(cachedCount===cards.length&&cards.length===total&&cards.length){
    status.textContent="保存済みの24時間集計を表示中｜次回自動更新："+new Date(Math.max(...cards.map(card=>readBoardStatus(card.dataset.boardUrl)?.savedAt||0))+BOARD_STATUS_TTL).toLocaleString("ja-JP");
   }else{
    status.textContent="爆サイ24時間件数を確認中："+cachedCount+"/"+total+"店舗は保存済み";
@@ -362,10 +362,13 @@
   if(blocked){
    status.textContent="爆サイ側のアクセス制限を検知。保存済み結果は保持し、残りの確認を中断しました。";
    updateBoardProgress("アクセス制限により中断");
-  }else{
+  }else if(completedCards.size===total){
    const verifiedCount=cards.filter(card=>card.querySelector(".bakusai-count")?.dataset.verified==="1").length;
    status.textContent="爆サイ確認完了："+completedCards.size+"/"+total+"店舗を確認（有効件数："+verifiedCount+"店舗）";
    showProgress({percent:100,stage:"全"+total+"店舗の爆サイ確認完了"});
+  }else{
+   status.textContent="爆サイ確認未完了："+completedCards.size+"/"+total+"店舗を確認。掲示板リンク未設定の店舗は順位対象外です。";
+   updateBoardProgress("掲示板確認未完了");
   }
  }
  async function load(force=false){
