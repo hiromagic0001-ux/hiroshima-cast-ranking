@@ -244,7 +244,7 @@
      info.append(profile,details,score);row.append(img,info);card.append(row);
     });
    }else{
-    const note=document.createElement("div");note.className="empty";note.textContent=!casts.length?"キャストランキングのデータを取得できませんでした。"+castCacheDiagnostic:eligibility.linked===0?"この店舗の所属が確認できるキャスト情報がありません（取得キャスト"+casts.length+"件を照合済み）。":eligibility.visual===0?"店舗所属確認済み："+eligibility.linked+"名／写真とプロフィールの両方を確認できるキャストは未確認です。":"店舗所属・写真・プロフィール確認済み："+eligibility.visual+"名／独立2媒体以上の評価確認済み："+eligibility.multi+"名card.append(note);
+    const note=document.createElement("div");note.className="empty";note.textContent=!casts.length?"キャストランキングのデータを取得できませんでした。"+castCacheDiagnostic:eligibility.linked===0?"この店舗の所属が確認できるキャスト情報がありません（取得キャスト"+casts.length+"件を照合済み）。":eligibility.visual===0?"店舗所属確認済み："+eligibility.linked+"名／写真とプロフィールの両方を確認できるキャストは未確認です。":"店舗所属・写真・プロフィール確認済み："+eligibility.visual+"名／独立2媒体以上の評価確認済み："+eligibility.multi+"名";card.append(note);
    }
    list.append(card);
   });
