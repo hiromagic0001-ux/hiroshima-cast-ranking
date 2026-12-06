@@ -102,9 +102,9 @@
   try{
    const response=await fetch(base+"/api/storage/data/casts",{cache:"no-store",mode:"cors",signal:AbortSignal.timeout(12000)});
    const data=await response.json().catch(()=>null),value=data?.value;
+   const sharedRows=officialReviewRows(value);
    if(response.ok&&data?.ok&&Array.isArray(value?.records)&&value.records.length&&sharedRows>0){
     const shared={...value,savedAt:Number(value.savedAt)||Date.now()};
-    const sharedRows=officialReviewRows(shared);
     // Shared storage is the canonical server snapshot; never let a device
     // cache with a later client timestamp override its verified source data.
     try{localStorage.setItem(CAST_KEY,JSON.stringify(shared));}catch{}
