@@ -98,6 +98,11 @@
    Object.keys(groups).filter(k=>k.includes("ラズベリー")||k.includes("raspberry")).forEach(k=>aliases.push(k));
   }
   const matched=[key,...aliases].flatMap(k=>groups[k]||[]);
+  // Explicitly bind the user-verified Raspberry thread to the full Venus Group store-card name.
+  if(key.includes("ラズベリー")||key.includes("raspberry")){
+   const raspberryUrl="https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13635610/tp=2/#tab=0";
+   if(!matched.some(item=>String(item.url||"").split("#")[0]===raspberryUrl.split("#")[0]))matched.push({url:raspberryUrl,label:"ラズベリー"});
+  }
   if(key.includes("フルフル")||key.includes("furufuru")){
    matched.push({url:"https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13627057/tp=1/#tab=0",label:"フルフル"});
   }
