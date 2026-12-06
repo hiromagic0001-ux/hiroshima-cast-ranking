@@ -24,7 +24,7 @@
  let forceBoardRefresh=false,boardCheckStarted=false,renderGeneration=0;const activeBoardControllers=new Set()
  const BOARD_STATUS_KEY="hiroshima-cast-ranking:bakusai-24h-status:v1";
  const BOARD_STATUS_TTL=24*60*60*1000;
- function readBoardStatus(url){try{const all=JSON.parse(localStorage.getItem(BOARD_STATUS_KEY)||"{}");const item=all[url];if(!item||!Number.isFinite(item.savedAt))return null;const age=Date.now()-item.savedAt;if(age<0)return null;const valid=item.recent24Complete===true&&Number.isFinite(item.recent24Count);const blocked=/アクセスエラー|アクセス制限|一時停止|temporarily_blocked/i.test(String(item.error||""));const ttl=valid?BOARD_STATUS_TTL:blocked?10*60*1000:5*60*1000;return age<ttl?item:null;}catch{return null;}}
+ function readBoardStatus(url){try{const all=JSON.parse(localStorage.getItem(BOARD_STATUS_KEY)||"{}");const item=all[url];if(!item||!Number.isFinite(item.savedAt))return null;const age=Date.now()-item.savedAt;if(age<0)return null;const valid=item.recent24Complete===true&&Number.isFinite(item.recent24Count);const blocked=/アクセスエラー|アクセス制限|一時停止|temporarily_blocked/i.test(String(item.error||""));if(valid)return age<BOARD_STATUS_TTL?item:null;if(blocked)return age<10*60*1000?item:null;return null;}catch{return null;}}
  function writeBoardStatus(url,item){try{const all=JSON.parse(localStorage.getItem(BOARD_STATUS_KEY)||"{}");all[url]={...item,savedAt:Date.now()};localStorage.setItem(BOARD_STATUS_KEY,JSON.stringify(all));}catch{}}
  function showProgress(p){let n=Math.max(0,Math.min(100,Number(p?.percent)||0));let stage=p?.stage||"取得中";if(!String(stage).startsWith("爆サイ確認完了："))n=Math.min(95,n);progressStage.textContent=stage;progressPercent.textContent=n+"%";progressFill.style.width=n+"%";}
  const norm=v=>String(v||"").normalize("NFKC").replace(/[^\p{L}\p{N}]/gu,"").toLowerCase();
@@ -370,7 +370,7 @@
   const worker=async()=>{
    while(generation===renderGeneration&&!blocked){
     const i=nextCardIndex++;if(i>=cards.length)return;
-    if(!force){let u=[];try{u=JSON.parse(cards[i].dataset.boardUrls||'[]');}catch{}if(!u.length&&cards[i].dataset.boardUrl)u=[cards[i].dataset.boardUrl];if(u.length&&u.every(url=>readBoardStatus(url)))continue;}
+    if(!force){let u=[];try{u=JSON.parse(cards[i].dataset.boardUrls||'[]');}catch{}if(!u.length&&cards[i].dataset.boardUrl)u=[cards[i].dataset.boardUrl];if(u.length&&u.every(url=>{const saved=readBoardStatus(url);return saved?.recent24Complete===true&&Number.isFinite(saved.recent24Count);}))continue;}
     const ok=await check(cards[i],i);
     if(!ok){blocked=true;return;}
    }
