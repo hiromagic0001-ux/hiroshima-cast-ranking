@@ -2000,7 +2000,7 @@ const server = http.createServer(async (req, res) => {
           const cityHeavenPhotoMatches = [];
           // Individual profile pages also expose per-cast review totals. Process
           // them concurrently; batches of three made the 265-profile pass too slow.
-          const profilePhotoRows = await mapWithConcurrency(uniqueStoreRoster, 30, async record => {
+          const profilePhotoRows = await mapWithConcurrency(uniqueStoreRoster, 10, async record => {
               const idMatch = String(record.href || "").match(/girlid-(\d+)/i);
               if (!idMatch) return { record, imageUrl: null, reason: "profile_id_missing" };
               const girlId = idMatch[1];
@@ -2102,6 +2102,51 @@ const server = http.createServer(async (req, res) => {
                   /(?:img|img2)\.cityheaven\.net\/img\/girls?\//i.test(path))
                   .map(path => path.match(/gr(?:dr|pe|pb)0*(\d+)/i)?.[1] || null) })) }));
 
+
+          // Retry official review totals independently from profile-photo retrieval.
+          // A slow/blocked portrait page must not prevent a cast's review count from being checked.
+          const reviewRetryRows = await mapWithConcurrency(
+            uniqueStoreRoster.filter(record => record.reviewCount == null || record.reviewCount === ""),
+            8,
+            async record => {
+              try {
+                const profileUrl = new URL(record.href);
+                const girlId = profileUrl.pathname.match(/girlid-(\\d+)/i)?.[1];
+                if (!girlId) return { record, ok: false, reason: "profile_id_missing" };
+                profileUrl.pathname = profileUrl.pathname.replace(/girlid-\\d+\\/?$/i, "reviews/");
+                profileUrl.search = "";
+                profileUrl.searchParams.set("girlid", girlId);
+                const reviewPage = await fetchPage({ id: "cityheaven_cast_review_total_retry",
+                  label: "CityHeaven公式キャスト別口コミ件数再確認", url: profileUrl.href, timeoutMs: 10000 });
+                const reviewText = reviewPage.$("body").text().replace(/\\s+/g, " ").trim();
+                const patterns = [
+                  /口コミの信頼性向上への取り組みについて\\s*([0-9,]+)\\s*件/,
+                  /口コミ(?:総数|件数|数)?\\s*[:：]?\\s*([0-9,]+)\\s*件/,
+                  /([0-9,]+)\\s*件(?:の)?口コミ/
+                ];
+                let count = null;
+                for (const pattern of patterns) {
+                  const match = reviewText.match(pattern);
+                  if (match) { count = Number(match[1].replace(/,/g, "")); break; }
+                }
+                if (count !== null && Number.isFinite(count)) {
+                  record.reviewCount = count;
+                  record.reviewCountHref = profileUrl.href;
+                }
+                return { record, ok: count !== null, count };
+              } catch (error) {
+                return { record, ok: false, reason: String(error?.message || error).slice(0, 140) };
+              }
+            }
+          );
+          console.info(JSON.stringify({ event: "cityheaven_cast_review_count_retry_audit",
+            attempted: reviewRetryRows.length,
+            recovered: reviewRetryRows.filter(row => row.ok).length,
+            failed: reviewRetryRows.filter(row => !row.ok).length,
+            samples: reviewRetryRows.filter(row => row.ok).slice(0, 20).map(row => ({
+              name: row.record.name, store: row.record.store, reviewCount: row.count
+            }))
+          }));
 
           // Emit the review totals after individual profile/review pages have
           // been fetched. The earlier roster-discovery event is intentionally
