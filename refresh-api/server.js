@@ -367,7 +367,7 @@ const server = http.createServer(async (req, res) => {
           const dateMatch = findPostDate(block);
           let excerpt = bodyNode.text().replace(/\s+/g, ' ').trim().replace(/\[匿名さん\]/g, '').trim();
           const existing = extractedPosts.get(postNo);
-          if (!existing || excerpt.length > (existing.fullText?.length || existing.excerpt.length)) extractedPosts.set(postNo, { postNo, date: dateMatch ? dateMatch[0] : (existing?.date || null), excerpt: excerpt.slice(0, 220), fullText: excerpt });
+          if (!existing || excerpt.length > (existing.fullText?.length || existing.excerpt.length)) extractedPosts.set(postNo, { postNo, date: dateMatch || (existing?.date || null), excerpt: excerpt.slice(0, 220), fullText: excerpt });
         });
         page$('.res_list_article[id^="res"]').each((_, el) => {
           const article = page$(el);
