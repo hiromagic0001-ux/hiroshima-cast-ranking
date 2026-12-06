@@ -345,7 +345,7 @@
   };
   await Promise.all(Array.from({length:Math.min(3,cards.length)},()=>worker()));
   if(generation!==renderGeneration)return;
-  if(blocked){for(const card of cards){const state=card.querySelector(".bakusai-state");if(state?.textContent.includes("順番待ち")){const count=card.querySelector(".bakusai-count"),latest=card.querySelector(".bakusai-latest");count.textContent="直近24時間の書き込み：未確認（爆サイ側アクセス制限）";latest.textContent="最新書き込み：未確認";state.textContent="掲示板確認：アクセス制限のため中断";completedCards.add(card);}}}
+  if(blocked){for(const card of cards){const state=card.querySelector(".bakusai-state");if(state?.textContent.includes("順番待ち")){const count=card.querySelector(".bakusai-count"),latest=card.querySelector(".bakusai-latest");count.textContent="直近24時間の書き込み：未確認（爆サイ側アクセス制限）";latest.textContent="最新書き込み：未確認";state.textContent="掲示板確認：未確認（アクセス制限で中断）";}}}
 
   if(generation!==renderGeneration)return;
   const countOf=card=>{
