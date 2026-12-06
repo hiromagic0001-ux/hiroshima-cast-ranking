@@ -207,7 +207,15 @@
   const generation=++renderGeneration;
   for(const controller of activeBoardControllers)controller.abort();
   activeBoardControllers.clear();boardCheckStarted=false;
-  const [__,castCache]=await Promise.all([loadBoardLinks(),loadSharedCastCache()]);
+  // Never leave the whole store ranking stuck at 2% while the optional
+  // cast-review source is slow or rate-limited. Store cards must render first.
+  const boardLinksTask=loadBoardLinks().catch(()=>{boardLinksByStore=null;});
+  const castCacheTask=loadSharedCastCache().catch(()=>null);
+  const castCache=await Promise.race([
+   castCacheTask,
+   new Promise(resolve=>setTimeout(()=>resolve(null),12000))
+  ]);
+  await Promise.race([boardLinksTask,new Promise(resolve=>setTimeout(resolve,5000))]);
   if(generation!==renderGeneration)return;
   list.replaceChildren();
   const previous=new Map((data.previousWithin24h?data.previousRecords||[]:[]).map(x=>[String(x.href||""),x.reviewCount]));
