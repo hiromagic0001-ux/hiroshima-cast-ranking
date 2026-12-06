@@ -212,7 +212,7 @@ function renderCityHeavenStores(){
     const count=document.createElement("span");count.style.cssText="color:#aebeb4;white-space:nowrap";count.textContent=x.reviewCount===null?"口コミ未確認":x.reviewCount.toLocaleString("ja-JP")+"件";
     row.append(rank,a,count);group.append(row);
     const storeKey=cityHeavenStoreKey(x);
-    const popular=(multiRecords||[]).filter(cast=>multiStoreOf(cast)===storeKey&&Number.isFinite(Number(cast.reviewCount))).map(cast=>({cast,count:Number(cast.reviewCount)})).sort((a,b)=>b.count-a.count||a.cast.name.localeCompare(b.cast.name,"ja")).slice(0,3);
+    const popular=(multiRecords||[]).filter(cast=>multiStoreOf(cast)===storeKey&&cast.reviewCount!==null&&cast.reviewCount!==undefined&&cast.reviewCount!==""&&Number.isFinite(Number(cast.reviewCount))).map(cast=>({cast,count:Number(cast.reviewCount)})).sort((a,b)=>b.count-a.count||a.cast.name.localeCompare(b.cast.name,"ja")).slice(0,3);
     if(popular.length){
       const heading=document.createElement("div");heading.textContent="口コミ数 TOP "+popular.length;heading.style.cssText="margin:9px 0 5px;color:#a5e2bd;font-size:11px;font-weight:800";group.append(heading);
       let previousReviewCount=null,reviewRank=0;
@@ -242,7 +242,7 @@ function renderStoreTop(){
   for(const cast of multiRecords){
     const storeKey=multiStoreOf(cast);
     if(storeKey==="unknown"||(storeFilter.value!=="all"&&storeKey!==storeFilter.value))continue;
-    if(!Number.isFinite(Number(cast.reviewCount)))continue;
+    if(!cast.reviewCount!==null&&cast.reviewCount!==undefined&&cast.reviewCount!==""&&Number.isFinite(Number(cast.reviewCount)))continue;
     if(query&&![cast.name,cast.status,cast.profile,storeOptionLabel(storeKey)].join(" ").toLocaleLowerCase().includes(query))continue;
     if(!groups.has(storeKey))groups.set(storeKey,[]);
     groups.get(storeKey).push({cast,count:Number(cast.reviewCount)});
@@ -292,8 +292,8 @@ function renderMultiSource(){
     return normalizeSearchText(searchable).includes(query);
   });
   const ordered=[...filtered].sort((a,b)=>{
-    const ac=Number.isFinite(Number(a.reviewCount))?Number(a.reviewCount):-1;
-    const bc=Number.isFinite(Number(b.reviewCount))?Number(b.reviewCount):-1;
+    const ac=a.reviewCount!==null&&a.reviewCount!==undefined&&a.reviewCount!==""&&Number.isFinite(Number(a.reviewCount))?Number(a.reviewCount):-1;
+    const bc=b.reviewCount!==null&&b.reviewCount!==undefined&&b.reviewCount!==""&&Number.isFinite(Number(b.reviewCount))?Number(b.reviewCount):-1;
     return bc-ac||String(a.name||"").localeCompare(String(b.name||""),"ja");
   });
   const coverageSummary=document.createElement("div");
@@ -309,7 +309,7 @@ function renderMultiSource(){
   }
   let previousReviewCount=null,reviewRank=0;
   ordered.forEach((x,index)=>{
-    const hasReviewCount=Number.isFinite(Number(x.reviewCount));
+    const hasReviewCount=x.reviewCount!==null&&x.reviewCount!==undefined&&x.reviewCount!==""&&Number.isFinite(Number(x.reviewCount));
     const reviewCount=hasReviewCount?Number(x.reviewCount):null;
     if(hasReviewCount&&reviewCount!==previousReviewCount)reviewRank=index+1;
     if(hasReviewCount)previousReviewCount=reviewCount;
