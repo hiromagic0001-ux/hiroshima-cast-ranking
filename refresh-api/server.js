@@ -326,7 +326,10 @@ const server = http.createServer(async (req, res) => {
       let pageNumbers = Array.from({ length: maxPagesToFetch }, (_, i) => pageCount - i);
       if (!pageNumbers.includes(1) && pageCount <= 20) pageNumbers.push(1);
       const findPostDate = node => {
-        const headerText = node.find('.res_header,[itemprop="commentTime"]').first().text().replace(/\s+/g, ' ').trim();
+        // Prefer the complete visible reply header. A nested commentTime element can
+        // contain only a day fragment (for example "2"), which is not a usable date.
+        const visibleHeader = node.find('.res_header').first();
+        const headerText = (visibleHeader.length ? visibleHeader.text() : node.find('[itemprop="commentTime"]').first().text()).replace(/\s+/g, ' ').trim();
         const candidates = [headerText, ...node.find('time,[datetime],[data-time],[title]').map((_, el) => {
           const attrs = el.attribs || {};
           return attrs.datetime || attrs['data-time'] || attrs.title || '';
