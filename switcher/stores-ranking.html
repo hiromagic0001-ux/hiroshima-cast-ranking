@@ -21,7 +21,7 @@
  let boardLinksByStore=null;
  const status=document.getElementById("status"),list=document.getElementById("list"),button=document.getElementById("refresh");
  const progressStage=document.getElementById("progress-stage"),progressPercent=document.getElementById("progress-percent"),progressFill=document.getElementById("progress-fill");
- let forceBoardRefresh=false,boardCheckStarted=false;
+ let forceBoardRefresh=false,boardCheckStarted=false;;let renderGeneration=0
  const BOARD_STATUS_KEY="hiroshima-cast-ranking:bakusai-24h-status:v1";
  const BOARD_STATUS_TTL=24*60*60*1000;
  function readBoardStatus(url){try{const all=JSON.parse(localStorage.getItem(BOARD_STATUS_KEY)||"{}");const item=all[url];return item&&Number.isFinite(item.savedAt)&&Date.now()-item.savedAt<BOARD_STATUS_TTL?item:null;}catch{return null;}}
@@ -198,10 +198,13 @@
  const EXCLUDED_STORE_NAMES=["ぽっちゃりmateマシュマロ"];
  function isExcludedStore(shop){const name=String(shop?.name||"").normalize("NFKC").replace(/[\s　・☆★]/g,"").toLowerCase();return name.includes("ぽっちゃり")||name.includes("ポッチャリ".normalize("NFKC").toLowerCase())||EXCLUDED_STORE_NAMES.some(value=>name.includes(value.normalize("NFKC").replace(/[\s　・☆★]/g,"").toLowerCase()));}
  async function render(data){
+  const generation=++renderGeneration;
   await loadBoardLinks();
+  if(generation!==renderGeneration)return;
   list.replaceChildren();
   const previous=new Map((data.previousWithin24h?data.previousRecords||[]:[]).map(x=>[String(x.href||""),x.reviewCount]));
   const castCache=await loadSharedCastCache(),casts=castCache?.records||[];
+  if(generation!==renderGeneration)return;
   const seenStores=new Set();
   const uniqueStores=(data.records||[]).filter(shop=>{
    if(isExcludedStore(shop))return false;
@@ -260,7 +263,7 @@
     boardLinks.forEach(item=>{const a=document.createElement("a");a.href=item.url;a.target="_blank";a.rel="noopener noreferrer";a.textContent=item.label;a.setAttribute("aria-label",shop.name+"の"+item.label+"を開く");board.append(a);});
     card.append(board);
    }
-   const tops=popularFor(shop,casts);
+   const tops=popularFor(shop,casts).filter((entry,i,arr)=>arr.findIndex(other=>norm(other.cast.name)===norm(entry.cast.name))===i).slice(0,3);
    if(tops.length){
     const label=document.createElement("div");label.className="castheading";label.textContent="公式HP口コミ TOP "+tops.length;card.append(label);
     tops.forEach((entry,i)=>{
@@ -403,7 +406,7 @@
    await render(saved);
    // render() owns the final progress/status after all board checks finish.
    // Do not overwrite a blocked or incomplete 24-hour check with a false 100%.
-  }catch(error){const saved=cached(STORE_KEY);if(saved){try{await render(saved);status.textContent="最新取得に失敗。保存済み店舗データを表示中："+String(error.message||error);}catch(renderError){showProgress({percent:2,stage:"保存データ表示エラー"});status.textContent="店舗データは保存済みですが、画面表示に失敗："+String(renderError.message||renderError);}}else{showProgress({percent:0,stage:"取得失敗"});status.textContent="取得失敗："+String(error.message||error);}}
+  }catch(error){if(boardCheckStarted){status.textContent="店舗データ取得に失敗しました。表示中の爆サイ確認結果を保持しています。";}else{const saved=cached(STORE_KEY);if(saved){try{await render(saved);status.textContent="最新取得に失敗。保存済み店舗データを表示中："+String(error.message||error);}catch(renderError){showProgress({percent:2,stage:"保存データ表示エラー"});status.textContent="店舗データは保存済みですが、画面表示に失敗："+String(renderError.message||renderError);}}else{showProgress({percent:0,stage:"取得失敗"});status.textContent="取得失敗："+String(error.message||error);}}}
   finally{if(pollTimer)clearInterval(pollTimer);button.disabled=false;button.textContent="店舗ランキングを手動更新";}
  }
  button.addEventListener("click",()=>{forceBoardRefresh=true;load(true);});
