@@ -299,7 +299,7 @@
      count.textContent="直近24時間の書き込み：確認中（通信中）";latest.textContent="最新書き込み：取得中";
      const heartbeat=setInterval(()=>{const sec=Math.floor((Date.now()-startedAt)/1000);state.textContent="掲示板確認："+(index+1)+"/"+cards.length+"店舗・通信中（"+sec+"秒）";},1000);
      try{
-      const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),25000);activeBoardControllers.add(controller);
+      const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),50000);activeBoardControllers.add(controller);
       let response,data;
       try{response=await fetch(BAKUSAI_API+"?window=24h&url="+encodeURIComponent(boardUrl),{cache:"no-store",mode:"cors",signal:controller.signal});data=await response.json();}
       finally{clearTimeout(timeout);activeBoardControllers.delete(controller);}
