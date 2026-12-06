@@ -1244,7 +1244,9 @@ const server = http.createServer(async (req, res) => {
         const $ = cheerio.load(text);
         const title = $("title").text().replace(/\s+/g, " ").trim();
         const bodyText = $("body").text().replace(/\s+/g, " ").trim();
-        if (!/【広島】デリヘルTOP20|デリヘルTOP20|シティヘブン/.test(title + " " + bodyText)) throw new Error("cityheaven_shop_ranking_page_validation_failed");
+        // CityHeaven changes page titles and page copy frequently. Validate the
+        // actual shop-link structure below instead of requiring fixed title text.
+        if (text.length < 500 || bodyText.length < 100) throw new Error("cityheaven_shop_ranking_response_too_short");
         parsedPage = { $, title, url };
         cityHeavenStoreRankingProgress = { active: true, percent: 82, stage: "店舗情報を照合中", updatedAt: new Date().toISOString() };
         break;
