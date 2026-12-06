@@ -1713,7 +1713,7 @@ const server = http.createServer(async (req, res) => {
                   .replace(/^【[^】]*(?:デリヘル|メンズエステ|エステ|ソープ|ヘルス)[^】]*】\\s*/, "").trim();
                 const genericStore = /^(?:中区デリヘル|広島デリヘル|デリヘル|メンズエステ|ソープランド|広島で評判のお店はココです)$/
                   .test(cleaned.replace(/[\\s　!！。、・]/g, "").toLowerCase());
-                if (cleaned && !genericStore && cleaned.length <= 100) {
+                if (cleaned && !genericStore && cleaned.length <= 100 && context.includes(label)) {
                   store = cleaned;
                   storeHref = shopUrl.href;
                 }
