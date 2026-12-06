@@ -198,7 +198,8 @@
    list.append(card);
   });
   if(!(data.records||[]).some(shop=>!isExcludedStore(shop)))status.textContent="掲載対象の店舗データがありません。手動更新してください。";
-  checkBakusaiStatuses(forceBoardRefresh);\n  forceBoardRefresh=false;
+  checkBakusaiStatuses(forceBoardRefresh);
+  forceBoardRefresh=false;
  }
  async function checkBakusaiStatuses(force=false){
   const cards=[...list.querySelectorAll(".store[data-board-url]")];
