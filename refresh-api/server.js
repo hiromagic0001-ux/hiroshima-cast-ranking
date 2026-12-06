@@ -400,17 +400,17 @@ const server = http.createServer(async (req, res) => {
       };
       const fetchPage = async pageNo => {
         const pageUrl = new URL(baseThreadUrl.toString());
-        pageUrl.pathname = pageUrl.pathname.replace(/\\/$/, '') + (pageNo > 1 ? '/p=' + pageNo : '') + '/tp=1/';
+        pageUrl.pathname = pageUrl.pathname.replace(/\/$/, '') + (pageNo > 1 ? '/p=' + pageNo : '') + '/tp=1/';
         let lastError = null;
         for (let attempt = 0; attempt < 2; attempt++) {
           try {
             if (attempt) await new Promise(resolve => setTimeout(resolve, 900));
             const pageHtml = await fetchHtml(pageUrl.toString());
-            parsePostsFromPage(pageHtml);
+              const m = page$(el).find('.res_rotundate').first().text().match(/#\s*(\d{1,4})/);
             const page$ = cheerio.load(pageHtml);
             const blockPostNos = page$('[id="res_block"]').map((_, el) => {
               const m = page$(el).find('.res_rotundate').first().text().match(/#\\s*(\\d{1,4})/);
-              return m ? Number(m[1]) : null;
+              const m = (page$(el).attr('id') || '').match(/^res(\d{1,4})$/);
             }).get().filter(value => Number.isInteger(value) && value > 0);
             const articlePostNos = page$('.res_list_article[id^="res"]').map((_, el) => {
               const m = (page$(el).attr('id') || '').match(/^res(\\d{1,4})$/);
