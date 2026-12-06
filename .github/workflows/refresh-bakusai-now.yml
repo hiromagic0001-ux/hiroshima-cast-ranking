@@ -13,7 +13,7 @@ permissions:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 28
     steps:
       - name: Refresh verified store threads
         shell: bash
@@ -41,7 +41,7 @@ jobs:
           failed=0
           for thread in "${threads[@]}"; do
             echo "::group::${thread}"
-            if body=$(curl --fail --silent --show-error --max-time 90 -G \
+            if body=$(curl --fail --silent --show-error --max-time 45 --retry 1 --retry-all-errors --retry-delay 5 --retry-max-time 45 -G \
               --data-urlencode "url=${thread}" \
               --data-urlencode "refresh=1" \
               --data-urlencode "window=24h" \
