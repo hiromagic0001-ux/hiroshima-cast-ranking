@@ -2103,7 +2103,7 @@ const server = http.createServer(async (req, res) => {
             topThreePhotoTargets.push(...rows.slice(0, 3));
           }
           const topPhotoRows = await mapWithConcurrency(topThreePhotoTargets, 10, async record => {
-            const girlId = String(record.href || "").match(/girlid-(\\d+)/i)?.[1];
+            const girlId = String(record.href || "").match(/girlid-(\d+)/i)?.[1];
             if (!girlId) return { record, imageUrl: null, reason: "profile_id_missing" };
             try {
               const detail = await fetchPage({ id: "cityheaven_top_three_profile_photo",
@@ -2112,7 +2112,7 @@ const server = http.createServer(async (req, res) => {
               const addRaw = value => {
                 const raw = String(value || "").trim();
                 if (!raw) return;
-                const entries = /srcset/i.test(raw) ? raw.split(",").map(part => part.trim().split(/\\s+/)[0]) : [raw];
+                const entries = /srcset/i.test(raw) ? raw.split(",").map(part => part.trim().split(/\s+/)[0]) : [raw];
                 for (const entry of entries) { try { rawImages.push(new URL(entry, detail.url || record.href).href); } catch {} }
               };
               detail.$("img,source").each((_, el) => {
@@ -2124,10 +2124,10 @@ const server = http.createServer(async (req, res) => {
               const imageUrl = [...new Set(rawImages)].find(value => {
                 try {
                   const url = new URL(value), filename = url.pathname.split("/").pop() || "";
-                  const filenameId = filename.match(/^gr(?:dr|pe|pb)0*(\\d+)/i)?.[1] || null;
+                  const filenameId = filename.match(/^gr(?:dr|pe|pb)0*(\d+)/i)?.[1] || null;
                   return isVerifiedImageAsset(url.href) &&
-                    /^(?:img|img2)\\.cityheaven\\.net$/i.test(url.hostname) &&
-                    /\\/img\\/girls?\\//i.test(url.pathname) && filenameId === girlId;
+                    /^(?:img|img2)\.cityheaven\.net$/i.test(url.hostname) &&
+                    /\/img\/girls?\//i.test(url.pathname) && filenameId === girlId;
                 } catch { return false; }
               }) || null;
               if (imageUrl) {
