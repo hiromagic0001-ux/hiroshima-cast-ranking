@@ -74,7 +74,7 @@ const server = http.createServer(async (req, res) => {
     }
     const found = new Map();
     const fetchListing = async url => {
-      const response = await fetch(url, { signal: AbortSignal.timeout(12000), headers: {
+      const response = await fetch(url, { signal: AbortSignal.timeout(25000), headers: {
         "user-agent": "Mozilla/5.0 (compatible; HiroshimaCastRefresh/1.0)",
         "accept": "text/html,application/xhtml+xml"
       }});
@@ -190,7 +190,7 @@ const server = http.createServer(async (req, res) => {
       // The default thread URL can expose only the last-opened reply. Follow
       // Bakusai's explicit "最新レス" link to retrieve the actual newest page.
       let latestPageFetch = { attempted: false, ok: false, finalUrl: null, error: null };
-      const latestHref = $('a').filter((_, el) => /最新レス/.test($(el).text().replace(/\s+/g, ' ').trim())).first().attr('href') || '';
+      const latestHref = requestUrl.searchParams.get('window') === '24h' ? '' : ($('a').filter((_, el) => /最新レス/.test($(el).text().replace(/\s+/g, ' ').trim())).first().attr('href') || '');
       if (latestHref) {
         try {
           const latestUrl = new URL(latestHref, 'https://bakusai.com');
