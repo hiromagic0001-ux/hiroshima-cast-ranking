@@ -276,7 +276,7 @@
   const allCards=[...list.querySelectorAll(".store")];
   const cards=allCards.filter(card=>card.dataset.boardUrl);
   const total=allCards.length;
-  const completedCards=new Set();
+  const completedCards=new Set(allCards.filter(card=>!card.dataset.boardUrl));
   const updateBoardProgress=(stage="爆サイ24時間件数を確認中")=>{
    const completed=completedCards.size;
    const percent=total?Math.min(95,Math.floor(5+(completed/total)*90)):95;
@@ -392,9 +392,9 @@
    const saved={...data,previousRecords,previousWithin24h,savedAt:Date.now()};localStorage.setItem(STORE_KEY,JSON.stringify(saved));
    if(pollTimer){clearInterval(pollTimer);pollTimer=null;}
    await render(saved);
-   showProgress({percent:100,stage:"店舗情報・全店舗の爆サイ確認完了"});
-   status.textContent="店舗ランキング更新完了："+data.records.length+"店舗｜"+new Date(saved.savedAt).toLocaleString("ja-JP");
-  }catch(error){showProgress({percent:0,stage:"取得失敗"});const saved=cached(STORE_KEY);if(saved){render(saved);status.textContent="最新取得に失敗。保存済み店舗データを表示中："+String(error.message||error);}else status.textContent="取得失敗："+String(error.message||error);}
+   // render() owns the final progress/status after all board checks finish.
+   // Do not overwrite a blocked or incomplete 24-hour check with a false 100%.
+  }catch(error){showProgress({percent:0,stage:"取得失敗"});const saved=cached(STORE_KEY);if(saved){await render(saved);status.textContent="最新取得に失敗。保存済み店舗データを表示中："+String(error.message||error);}else status.textContent="取得失敗："+String(error.message||error);}
   finally{if(pollTimer)clearInterval(pollTimer);button.disabled=false;button.textContent="店舗ランキングを手動更新";}
  }
  button.addEventListener("click",()=>{forceBoardRefresh=true;load(true);});
