@@ -195,9 +195,26 @@
     if(!data){
      const url=API.replace(/\/api\/stores\/cityheaven-ranking$/,"/api/bakusai/thread-status")
        +"?window=previous-day&url="+encodeURIComponent(card.dataset.boardUrl);
-     const response=await fetch(url,{cache:"no-store",mode:"cors",signal:AbortSignal.timeout(45000)});
-     data=await response.json();
-     if(!response.ok||!data.ok)throw new Error(data.detail||data.error||"取得失敗");
+     let lastError=null;
+     // Retry one transient browser/network or upstream 5xx failure. Do not retry
+     // explicit 4xx responses (invalid or unavailable thread URLs).
+     for(let attempt=0;attempt<2;attempt++){
+      try{
+       const response=await fetch(url,{cache:"no-store",mode:"cors",signal:AbortSignal.timeout(45000)});
+       const payload=await response.json();
+       if(!response.ok||!payload.ok){
+        const failure=new Error(payload.detail||payload.error||"取得失敗");
+        if(response.status>=500&&attempt===0){lastError=failure;await new Promise(resolve=>setTimeout(resolve,1200));continue;}
+        throw failure;
+       }
+       data=payload;lastError=null;break;
+      }catch(error){
+       lastError=error;
+       if(attempt===0){await new Promise(resolve=>setTimeout(resolve,1200));continue;}
+       throw lastError;
+      }
+     }
+     if(!data)throw lastError||new Error("取得失敗");
      dailyCache[card.dataset.boardUrl]=data;localStorage.setItem(cacheKey,JSON.stringify(dailyCache));
     }
     count.textContent="前日("+previousDay+")書き込み："+(data.previousDayComplete&&Number.isFinite(data.previousDayCount)?data.previousDayCount+"件":"未確認");
