@@ -103,11 +103,11 @@
    if(response.ok&&data?.ok&&Array.isArray(value?.records)&&value.records.length){
     const shared={...value,savedAt:Number(value.savedAt)||Date.now()};
     const sharedRows=officialReviewRows(shared);
-    if(!local||sharedRows>localRows||Number(shared.savedAt)>Number(local.savedAt||0)){
-     try{localStorage.setItem(CAST_KEY,JSON.stringify(shared));}catch{}
-     castCacheDiagnostic="共有ストレージから最新データ"+shared.records.length+"件（公式口コミ数："+sharedRows+"件）を取得";
-     return shared;
-    }
+    // Shared storage is the canonical server snapshot; never let a device
+    // cache with a later client timestamp override its verified source data.
+    try{localStorage.setItem(CAST_KEY,JSON.stringify(shared));}catch{}
+    castCacheDiagnostic="共有ストレージから最新データ"+shared.records.length+"件（公式口コミ数："+sharedRows+"件）を取得";
+    return shared;
    }
    castCacheDiagnostic="共有ストレージ応答："+response.status+" / "+String(data?.error||"新しいデータなし");
   }catch(error){castCacheDiagnostic="共有ストレージ接続失敗："+String(error?.message||error).slice(0,100);}
