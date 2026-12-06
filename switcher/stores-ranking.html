@@ -21,7 +21,7 @@
  let boardLinksByStore=null;
  const status=document.getElementById("status"),list=document.getElementById("list"),button=document.getElementById("refresh");
  const progressStage=document.getElementById("progress-stage"),progressPercent=document.getElementById("progress-percent"),progressFill=document.getElementById("progress-fill");
- let forceBoardRefresh=false;
+ let forceBoardRefresh=false,boardCheckStarted=false;
  const BOARD_STATUS_KEY="hiroshima-cast-ranking:bakusai-24h-status:v1";
  const BOARD_STATUS_TTL=24*60*60*1000;
  function readBoardStatus(url){try{const all=JSON.parse(localStorage.getItem(BOARD_STATUS_KEY)||"{}");const item=all[url];return item&&Number.isFinite(item.savedAt)&&Date.now()-item.savedAt<BOARD_STATUS_TTL?item:null;}catch{return null;}}
@@ -283,6 +283,7 @@
   forceBoardRefresh=false;
  }
  async function checkBakusaiStatuses(force=false){
+  boardCheckStarted=true;
   const allCards=[...list.querySelectorAll(".store")];
   const cards=allCards.filter(card=>card.dataset.boardUrl);
   const total=allCards.length;
@@ -386,7 +387,7 @@
   try{
    if(!force){const saved=cached(STORE_KEY);if(saved){await render(saved);status.textContent=(status.textContent||"店舗データ表示中")+"｜店舗データ保存日時："+new Date(saved.savedAt).toLocaleString("ja-JP");return;}}
    status.textContent="CityHeaven店舗ランキングのみを取得しています…";
-   const poll=async()=>{try{const r=await fetch(API+"/progress",{cache:"no-store",mode:"cors"});if(r.ok){const p=await r.json();showProgress({...p,percent:Math.min(85,Number(p?.percent)||0),stage:"店舗データ取得："+(p?.stage||"処理中")});}}catch{}};
+   const poll=async()=>{if(boardCheckStarted)return;try{const r=await fetch(API+"/progress",{cache:"no-store",mode:"cors"});if(r.ok){const p=await r.json();if(boardCheckStarted)return;showProgress({...p,percent:Math.min(85,Number(p?.percent)||0),stage:"店舗データ取得："+(p?.stage||"処理中")});}}catch{}};
    await poll();pollTimer=setInterval(poll,700);
    let response=null,lastError=null;
    for(let attempt=0;attempt<2;attempt++){
