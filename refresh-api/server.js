@@ -1248,9 +1248,21 @@ const server = http.createServer(async (req, res) => {
         parsedPage = { $, title, url };
         cityHeavenStoreRankingProgress = { active: true, percent: 82, stage: "店舗情報を照合中", updatedAt: new Date().toISOString() };
         break;
-      } catch (error) { errors.push(String(error?.message || error)); }
+      } catch (error) {
+        const message = String(error?.message || error);
+        errors.push(message);
+        console.warn(JSON.stringify({ event: "cityheaven_store_ranking_source_failed",
+          sourceIndex, url, error: message }));
+      }
     }
-    if (!parsedPage) { cityHeavenStoreRankingProgress = { active: false, percent: 0, stage: "取得失敗", error: errors.join(" / "), updatedAt: new Date().toISOString() }; return send(res, 502, { ok: false, error: "store_ranking_fetch_failed", details: errors }, origin); }
+    if (!parsedPage) {
+      const detail = errors.join(" / ") || "no_source_response";
+      cityHeavenStoreRankingProgress = { active: false, percent: 0, stage: "取得失敗",
+        error: detail, updatedAt: new Date().toISOString() };
+      console.error(JSON.stringify({ event: "cityheaven_store_ranking_fetch_failed", details: errors }));
+      return send(res, 502, { ok: false, error: "store_ranking_fetch_failed: " + detail,
+        code: "store_ranking_fetch_failed", details: errors }, origin);
+    }
     const { $, title, url } = parsedPage;
     cityHeavenStoreRankingProgress = { active: true, percent: 88, stage: "店舗データを抽出中", updatedAt: new Date().toISOString() };
     const records = [], seen = new Set();
