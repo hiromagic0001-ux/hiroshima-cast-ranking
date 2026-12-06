@@ -170,6 +170,42 @@ const server = http.createServer(async (req, res) => {
         !/^\/thr_res\/acode=8\/ctgid=(?:103|136)\/bid=\d+\/tid=\d+(?:\/(?:p=\d+\/)?tp=\d+(?:\/rw=\d+)?|\/tp=\d+)?\/?$/.test(target.pathname)) {
       return send(res, 400, { ok: false, error: "thread_url_not_allowed" }, origin);
     }
+    // Shared 24-hour cache in the existing Cloudflare D1 storage bridge.
+    // Cache only fully verified rolling-24h results; never turn failures or
+    // incomplete timestamp parses into a zero-count ranking result.
+    const forceBakusaiRefresh = requestUrl.searchParams.get("refresh") === "1";
+    const threadParts = target.pathname.match(/ctgid=(\\d+)\\/bid=(\\d+)\\/tid=(\\d+)/);
+    const persistentCacheId = threadParts ? [threadParts[1], threadParts[2], threadParts[3]].join("_") : null;
+    const storageUrl = process.env.CAST_STORAGE_URL;
+    const storageToken = process.env.CAST_STORAGE_API_TOKEN;
+    const storageHeaders = storageToken ? { authorization: `Bearer ${storageToken}` } : null;
+    let persistentCacheValue = { schemaVersion: 1, entries: {} };
+    let persistentCacheReady = false;
+    if (storageUrl && storageHeaders) {
+      try {
+        const cacheResponse = await fetch(new URL("/v1/data/bakusai_cache", storageUrl), {
+          headers: storageHeaders, signal: AbortSignal.timeout(8000)
+        });
+        const cacheData = await cacheResponse.json();
+        if (cacheResponse.ok && cacheData.ok) {
+          persistentCacheValue = cacheData.found && cacheData.value && typeof cacheData.value === "object"
+            ? cacheData.value : { schemaVersion: 1, entries: {} };
+          if (!persistentCacheValue.entries || typeof persistentCacheValue.entries !== "object") persistentCacheValue.entries = {};
+          persistentCacheReady = true;
+          const saved = persistentCacheValue.entries[persistentCacheId];
+          const age = Date.now() - Number(saved?.savedAt || 0);
+          if (!forceBakusaiRefresh && saved?.payload?.recent24Complete === true &&
+              Number.isFinite(saved.payload.recent24Count) && age >= 0 && age < 24 * 60 * 60 * 1000) {
+            console.log(JSON.stringify({ event: "bakusai_server_cache_hit", cacheId: persistentCacheId, ageMs: age }));
+            return send(res, 200, { ...saved.payload, cached: true, cacheAgeMs: age }, origin);
+          }
+        } else {
+          console.log(JSON.stringify({ event: "bakusai_server_cache_read_failed", status: cacheResponse.status, error: cacheData?.error || null }));
+        }
+      } catch (cacheError) {
+        console.log(JSON.stringify({ event: "bakusai_server_cache_read_failed", error: String(cacheError?.message || cacheError) }));
+      }
+    }
     const fetchHtml = async (url, timeoutMs = 12000) => {
       const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), headers: {
         "user-agent": "Mozilla/5.0 (compatible; HiroshimaCastRefresh/1.0)",
@@ -602,7 +638,7 @@ const server = http.createServer(async (req, res) => {
       const rawPostMarkers = (html.match(/res_rotundate/g) || []).length;
       const rawTargetText = html.includes("本当に一理あると思うこれに尽きる");
       console.log(JSON.stringify({ event: "bakusai_fetch_diagnostic", httpStatus: 200, htmlBytes: Buffer.byteLength(html), title, bodyTextLength: bodyText.length, postNumberAnchors, extractedPosts: posts.length, latestPageFetch, raw471Found: raw471 >= 0, rawBodyMarkers, rawPostMarkers, paginationLinks, structuralSamples, recent24Diagnostic: { recent24Only, pageCount, requestedPages: pageNumbers, fetchedPages: pageFetches.map(page => ({ page: page.page, ok: page.ok, parsed: page.parsed, minPostNo: page.minPostNo, maxPostNo: page.maxPostNo })), extractedPostCount: extractedPosts.size, datedPostCount: datedPublicPosts.length, timestampedPostCount: timestampedPublicPosts.length, recent24RawCount, cutoff24At, oldestTimestamp, newestTimestamp, allPostsTimestamped, missingTimestampPosts: missingTimestampPosts.slice(0, 20).map(post => ({ postNo: post.postNo, date: post.date, excerpt: post.excerpt })), replyHeaderSamples: $('[id="res_block"]').slice(0, 5).map((_, el) => ({ postNo: $(el).find('.res_rotundate').first().text().trim(), header: $(el).find('.res_header').first().text().replace(/\s+/g, ' ').trim().slice(0, 180) })).get(), articleDateSamples: $('.res_list_article[id^="res"]').slice(0, 5).map((_, el) => { const article = $(el); return { id: article.attr('id'), dateText: article.find('[itemprop="commentTime"]').first().text().replace(/\\s+/g, ' ').trim(), header: article.find('.res_header').first().text().replace(/\\s+/g, ' ').trim().slice(0, 180), html: (article.html() || '').slice(0, 700) }; }).get(), recent24PagesParsed, recent24BoundaryReached, allPagesFetched, newestAlreadyOlderThan24h, recent24Complete, latestLabelText, latestLabelTimestamp, latestLabelIsRecent, failureReasons: [!hasPostMarkers ? "no_post_markers" : null, !allPostsTimestamped ? "some_extracted_posts_have_no_timestamp" : null, !recent24PagesParsed ? "one_or_more_pages_failed_or_empty" : null, !(allPagesFetched || recent24BoundaryReached || newestAlreadyOlderThan24h) ? "24h_boundary_not_reached" : null].filter(Boolean) } }));
-      return send(res, 200, {
+      const responsePayload = {
         ok: true, title, replyCount, threshold: 999, reached: replyCount !== null && replyCount >= 999,
         diagnostics: { htmlBytes: Buffer.byteLength(html), bodyTextLength: bodyText.length, postNumberAnchors, extractedPosts: posts.length, parsedPublicPosts: extractedPosts.size, recent365Count, recent365Complete, recent365Cutoff, recent30Count, recent30Complete, recent30Cutoff, recent24Count, recent24Complete, oldestParsedPostDate, latestPageFetch, pageFetches, pageCount, recent24Only, recent24PagesParsed, recent24RawCount, recent24Complete, latestLabelText, latestLabelTimestamp, latestLabelIsRecent, oldestTimestamp, newestTimestamp, allPostsTimestamped, missingTimestampPosts: missingTimestampPosts.slice(0, 20).map(post => ({ postNo: post.postNo, date: post.date, excerpt: post.excerpt })), recent24BoundaryReached, pageDateSamples: pageFetches.map(page => ({page:page.page,parsed:page.parsed,minPostNo:page.minPostNo,maxPostNo:page.maxPostNo})), postDateSamples: [...extractedPosts.values()].slice(0, 25).map(post => ({postNo:post.postNo,date:post.date})), paginationLinks, structuralSamples },
         activeUrl: switched ? successorUrl : target.toString(), successorUrl, switched,
@@ -616,7 +652,20 @@ const server = http.createServer(async (req, res) => {
           switched ? "999レス到達を確認し、同一タイトルの後継スレッドへ切り替えました。" :
           replyCount >= 999 ? "999レス到達を確認しましたが、同一タイトルの後継スレッドを確認できません。現行リンクを維持しました。" :
           "999レス未満です。現行スレッドを維持しました。"
-      }, origin);
+      };
+      if (requestUrl.searchParams.get("window") === "24h" && recent24Complete === true && Number.isFinite(recent24Count) && persistentCacheReady && persistentCacheId) {
+        const cachePayload = { ok: true, title, replyCount, activeUrl: switched ? successorUrl : target.toString(), successorUrl, switched, latestPostAt, recent24Count, recent24Complete, posts, postsAvailable: posts.length > 0, checkedAt: responsePayload.checkedAt };
+        const entries = { ...persistentCacheValue.entries, [persistentCacheId]: { savedAt: Date.now(), payload: cachePayload } };
+        const keys = Object.keys(entries);
+        for (const key of keys.sort((a,b) => Number(entries[a]?.savedAt || 0) - Number(entries[b]?.savedAt || 0)).slice(0, Math.max(0, keys.length - 100))) delete entries[key];
+        try {
+          const saveResponse = await fetch(new URL("/v1/data/bakusai_cache", storageUrl), { method: "PUT", headers: { ...storageHeaders, "content-type": "application/json" }, body: JSON.stringify({ schemaVersion: 1, entries }), signal: AbortSignal.timeout(10000) });
+          const saved = await saveResponse.json();
+          if (!saveResponse.ok || !saved.ok) throw new Error(saved.error || ("storage_http_" + saveResponse.status));
+          console.log(JSON.stringify({ event: "bakusai_server_cache_saved", cacheId: persistentCacheId, recent24Count }));
+        } catch (cacheError) { console.log(JSON.stringify({ event: "bakusai_server_cache_save_failed", cacheId: persistentCacheId, error: String(cacheError?.message || cacheError) })); }
+      }
+      return send(res, 200, { ...responsePayload, cached: false }, origin);
     } catch (error) {
       return send(res, 502, { ok: false, error: "bakusai_fetch_failed", detail: String(error?.message || error) }, origin);
     }
@@ -3803,7 +3852,7 @@ const server = http.createServer(async (req, res) => {
   if (storageDataMatch && ["GET", "PUT"].includes(req.method)) {
     if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);
     const key = storageDataMatch[1];
-    const allowedKeys = new Set(["stores", "casts", "source_status", "ranking_state", "refresh_status", "settings", "x_account_links"]);
+    const allowedKeys = new Set(["stores", "casts", "source_status", "ranking_state", "refresh_status", "settings", "x_account_links", "bakusai_cache"]);
     if (!allowedKeys.has(key)) return send(res, 400, { ok: false, error: "invalid_key" }, origin);
     const storageUrl = process.env.CAST_STORAGE_URL;
     const storageToken = process.env.CAST_STORAGE_API_TOKEN;
