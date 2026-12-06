@@ -677,7 +677,7 @@ const server = http.createServer(async (req, res) => {
       const rawCacheCutoff = Date.now() - 48 * 60 * 60 * 1000;
       const rawCachePosts = [...extractedPosts.values()].filter(post => {
         const timestamp = post.date ? parseJstPostTimestamp(post.date) : null;
-        return Number.isFinite(timestamp) && timestamp >= rawCacheCutoff;
+        return Number.isFinite(timestamp);
       }).map(post => ({ postNo: post.postNo, date: post.date, excerpt: String(post.excerpt || "").slice(0,220), fullText: String(post.fullText || post.excerpt || "").slice(0,220) }));
       const rawCacheOldest = rawCachePosts.reduce((oldest, post) => {
         const timestamp = parseJstPostTimestamp(post.date);
