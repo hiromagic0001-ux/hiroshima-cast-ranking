@@ -1,4 +1,4 @@
-# Manual refresh trigger: 2026-12-07
+# Manual refresh trigger: 2026-12-07 retry after stalled run
 name: Refresh Bakusai 24h store counts
 
 on:
