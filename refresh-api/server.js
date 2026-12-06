@@ -2126,8 +2126,7 @@ const server = http.createServer(async (req, res) => {
                   const url = new URL(value), filename = url.pathname.split("/").pop() || "";
                   const filenameId = filename.match(/^gr(?:dr|pe|pb)0*(\d+)/i)?.[1] || null;
                   return isVerifiedImageAsset(url.href) &&
-                    /^(?:img|img2)\.cityheaven\.net$/i.test(url.hostname) &&
-                    /\/img\/girls?\//i.test(url.pathname) && filenameId === girlId;
+                    (url.pathname.toLowerCase().includes("/img/girls/") || url.pathname.toLowerCase().includes("/img/girl/")) && filenameId === girlId;
                 } catch { return false; }
               }) || null;
               if (imageUrl) {
