@@ -412,7 +412,7 @@ const server = http.createServer(async (req, res) => {
         const previousDayStartAt = Date.parse(previousDayDate + "T00:00:00+09:00");
         const cutoff24ForFetch = previousDayOnly ? previousDayStartAt : Date.now() - 24 * 60 * 60 * 1000;
         // Bakusai page 1 is the newest page; walk toward larger page numbers.
-        const recent24PageNumbers = Array.from({ length: Math.min(maxPagesToFetch, 2) }, (_, index) => index + 1);
+        const recent24PageNumbers = Array.from({ length: Math.min(maxPagesToFetch, 10) }, (_, index) => index + 1);
         // Fetch one page at a time with a pause to avoid bursts against Bakusai.
         for (const pageNo of recent24PageNumbers) {
           const result = await fetchPage(pageNo);
