@@ -29,13 +29,25 @@
  function showProgress(p){const n=Math.max(0,Math.min(100,Number(p?.percent)||0));progressStage.textContent=p?.stage||"取得中";progressPercent.textContent=n+"%";progressFill.style.width=n+"%";}
  const norm=v=>String(v||"").normalize("NFKC").replace(/[\s　（）()・～〜「」『』【】☆★]/g,"").toLowerCase();
  function cached(key){try{const x=JSON.parse(localStorage.getItem(key)||"null");return x&&Number.isFinite(x.savedAt)&&Date.now()-x.savedAt<TTL?x:null;}catch{return null;}}
+ function storeAliases(value){
+  const raw=String(value||"").normalize("NFKC");
+  const parts=[raw,...(raw.match(/[【［\[（(「『][^】］\]）)」』]+[】］\]）)」』]/g)||[]).map(v=>v.replace(/^[【［\[（(「『]|[】］\]）)」』]$/g,""))];
+  const aliases=new Set();
+  for(const part of parts){
+   const cleaned=part.replace(/(?:広島市?|本店|支店|グループ|GROUP|公式)/gi,"");
+   const key=norm(cleaned).replace(/[-ー_]/g,"");
+   if(key.length>=2)aliases.add(key);
+  }
+  return aliases;
+ }
  function castStoreMatches(cast,shop){
-  const shopName=norm(shop.name);
+  const shopAliases=storeAliases(shop.name);
   const declared=[cast.store,cast.storeName,cast.shopName,...Object.values(cast.sources||{}).map(v=>v?.store||v?.storeName||v?.shopName)].filter(Boolean);
-  if(declared.some(v=>norm(v)===shopName))return true;
-  const shopPath=new URL(shop.href).pathname.replace(/\/+$/,"");
+  if(declared.some(value=>[...storeAliases(value)].some(alias=>shopAliases.has(alias))))return true;
+  let shopPath="";
+  try{shopPath=new URL(shop.href).pathname.replace(/\/+$/,"");}catch{return false;}
   const urls=[cast.profile,...Object.values(cast.sources||{}).map(v=>v?.href)].filter(v=>typeof v==="string");
-  return urls.some(raw=>{try{return new URL(raw).pathname.startsWith(shopPath+"/");}catch{return false;}});
+  return urls.some(raw=>{try{const url=new URL(raw);return url.pathname.startsWith(shopPath+"/");}catch{return false;}});
  }
  function popularFor(shop,casts){
   const publisher=id=>id==="fuzoku_repeat"||id==="fuzoku_reviews"?"fuzoku_japan":id;
