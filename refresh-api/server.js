@@ -2016,15 +2016,15 @@ const server = http.createServer(async (req, res) => {
                 if (record.reviewCount == null) {
                   try {
                     const profileUrl = new URL(record.href);
-                    const girlId = profileUrl.pathname.match(/girlid-(\\d+)/i)?.[1];
+                    const girlId = profileUrl.pathname.match(/girlid-(\d+)/i)?.[1];
                     if (girlId) {
-                      profileUrl.pathname = profileUrl.pathname.replace(/girlid-\\d+\\/?$/i, "reviews/");
+                      profileUrl.pathname = profileUrl.pathname.replace(/girlid-\d+\\/?$/i, "reviews/");
                       profileUrl.search = "";
                       profileUrl.searchParams.set("girlid", girlId);
                       const reviewPage = await fetchPage({ id: "cityheaven_cast_review_total",
                         label: "CityHeaven公式キャスト別口コミ一覧", url: profileUrl.href, timeoutMs: 6500 });
-                      const reviewText = reviewPage.$("body").text().replace(/\\s+/g, " ").trim();
-                      const totalMatch = reviewText.match(/口コミの信頼性向上への取り組みについて\\s*([0-9,]+)\\s*件/);
+                      const reviewText = reviewPage.$("body").text().replace(/\s+/g, " ").trim();
+                      const totalMatch = reviewText.match(/口コミの信頼性向上への取り組みについて\s*([0-9,]+)\s*件/);
                       if (totalMatch) record.reviewCount = Number(totalMatch[1].replace(/,/g, ""));
                       if (record.reviewCount != null) record.reviewCountHref = profileUrl.href;
                     }
