@@ -59,14 +59,17 @@
    const official=cast.sources?.cityheaven_shop_rosters;
    const count=official?.reviewCount;
    if(count===null||count===undefined||count===""||!Number.isFinite(Number(count))||Number(count)<0)continue;
-   let identity="";
-   try{
-    const profileUrl=new URL(cast.profile);
-    profileUrl.hash="";
-    profileUrl.search="";
-    identity=profileUrl.origin+profileUrl.pathname.replace(/\\/+$/,"");
-   }catch{}
-   if(!identity)identity=storeKey(cast.name);
+   // Deduplicate by normalized cast name within each store, even when
+   // duplicate roster rows point to different profile URLs.
+   let identity=storeKey(cast.name);
+   if(!identity){
+    try{
+     const profileUrl=new URL(cast.profile);
+     profileUrl.hash="";
+     profileUrl.search="";
+     identity=profileUrl.origin+profileUrl.pathname.replace(/\/+$/,"");
+    }catch{}
+   }
    const entry={cast,reviewCount:Number(count)};
    const previous=unique.get(identity);
    // Keep one row per official profile; if duplicate source records exist,
@@ -378,7 +381,7 @@
   try{
    if(!force){const saved=cached(STORE_KEY);if(saved){await render(saved);status.textContent="保存済み店舗データ｜取得日時："+new Date(saved.savedAt).toLocaleString("ja-JP");return;}}
    status.textContent="CityHeaven店舗ランキングのみを取得しています…";
-   const poll=async()=>{try{const r=await fetch(API+"/progress",{cache:"no-store",mode:"cors"});if(r.ok)showProgress(await r.json());}catch{}};
+   const poll=async()=>{try{const r=await fetch(API+"/progress",{cache:"no-store",mode:"cors"});if(r.ok){const p=await r.json();showProgress({...p,percent:Math.min(90,Number(p?.percent)||0),stage:"店舗データ取得："+(p?.stage||"処理中")});}}catch{}};
    await poll();pollTimer=setInterval(poll,700);
    let response=null,lastError=null;
    for(let attempt=0;attempt<2;attempt++){
