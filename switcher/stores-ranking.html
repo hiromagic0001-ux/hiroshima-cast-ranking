@@ -235,7 +235,8 @@
    // Apply the final link list only after all store-specific fallbacks have been added.
    // This ensures every visible fallback link is also checked for its 24-hour post count.
    if(boardLinks.length){
-    card.dataset.boardUrl=boardLinks[0].url;
+    card.dataset.boardUrls=JSON.stringify([...new Set(boardLinks.map(item=>String(item.url||"").split("#")[0].split("?")[0]).filter(Boolean))]);
+    card.dataset.boardUrl=JSON.parse(card.dataset.boardUrls)[0]||"";
     review.textContent="直近24時間の書き込み：確認待ち";
     latest.textContent="最新書き込み：確認待ち";
     checkState.textContent="掲示板確認：順番待ち";
@@ -288,42 +289,39 @@
   updateBoardProgress();
   const check=async (card,index)=>{
    const count=card.querySelector(".bakusai-count"),latest=card.querySelector(".bakusai-latest"),state=card.querySelector(".bakusai-state");
-   const boardUrl=card.dataset.boardUrl;
-   const apply=(data,cachedResult=false)=>{
-    const verified=data?.recent24Complete===true&&Number.isFinite(data.recent24Count);
-    count.dataset.verified=verified?"1":"0";count.dataset.count=verified?String(data.recent24Count):"";
-    count.textContent="直近24時間の書き込み："+(verified?data.recent24Count+"件":data?.error?"取得失敗（"+String(data.error).slice(0,60)+"）":"未確認（日時データ不足）");
-    const latestMs=data?.latestPostAt?Date.parse(data.latestPostAt):NaN;
-    latest.textContent="最新書き込み："+(Number.isFinite(latestMs)&&latestMs<=Date.now()+120000?new Date(latestMs).toLocaleString("ja-JP",{timeZone:"Asia/Tokyo"}):"日時未取得");
-    state.textContent="掲示板確認："+(cachedResult?"保存済み結果を表示":verified?"完了":data?.error?"取得失敗":"取得完了・日時データ不足");
-   };
-   if(!force){
-    const cachedResult=readBoardStatus(boardUrl);
-    if(cachedResult){apply(cachedResult,true);completedCards.add(card);updateBoardProgress();return true;}
+   let boardUrls=[];try{boardUrls=JSON.parse(card.dataset.boardUrls||"[]");}catch{}if(!boardUrls.length&&card.dataset.boardUrl)boardUrls=[card.dataset.boardUrl];
+   const storeName=card.querySelector(".storetitle")?.textContent||"店舗",startedAt=Date.now(),results=[];
+   for(let n=0;n<boardUrls.length;n++){
+    const boardUrl=boardUrls[n];let result=!force?readBoardStatus(boardUrl):null;
+    if(!result){
+     state.textContent="掲示板確認："+(index+1)+"/"+cards.length+"店舗・掲示板"+(n+1)+"/"+boardUrls.length+"を確認中";
+     status.textContent="爆サイ24時間件数を確認中："+(index+1)+"/"+cards.length+"店舗｜"+storeName+"（掲示板"+(n+1)+"/"+boardUrls.length+"）";
+     count.textContent="直近24時間の書き込み：確認中（通信中）";latest.textContent="最新書き込み：取得中";
+     const heartbeat=setInterval(()=>{const sec=Math.floor((Date.now()-startedAt)/1000);state.textContent="掲示板確認："+(index+1)+"/"+cards.length+"店舗・通信中（"+sec+"秒）";},1000);
+     try{
+      const response=await fetch(BAKUSAI_API+"?window=24h&url="+encodeURIComponent(boardUrl),{cache:"no-store",mode:"cors",signal:AbortSignal.timeout(90000)}),data=await response.json();
+      if(!response.ok||!data.ok)throw new Error(data.detail||data.error||"取得失敗");
+      result={recent24Complete:data.recent24Complete===true,recent24Count:Number.isFinite(data.recent24Count)?data.recent24Count:null,latestPostAt:data.latestPostAt||null,error:null};writeBoardStatus(boardUrl,result);
+     }catch(error){
+      const message=String(error?.message||"取得エラー");result={recent24Complete:false,recent24Count:null,latestPostAt:null,error:message};writeBoardStatus(boardUrl,result);
+      if(/アクセスエラー|アクセス制限|一時停止/.test(message)){clearInterval(heartbeat);return false;}
+     }finally{clearInterval(heartbeat);}
+    }
+    if(result)results.push(result);
+    if(n<boardUrls.length-1)await new Promise(resolve=>setTimeout(resolve,1200));
    }
-   const storeName=card.querySelector(".storetitle")?.textContent||"店舗",startedAt=Date.now();
-   state.textContent="掲示板確認："+(index+1)+"/"+cards.length+"件目・接続中";
-   status.textContent="爆サイ24時間件数を確認中："+(index+1)+"/"+cards.length+"件｜"+storeName;
-   count.textContent="直近24時間の書き込み：確認中（通信中）";latest.textContent="最新書き込み：取得中";
-   const heartbeat=setInterval(()=>{const sec=Math.floor((Date.now()-startedAt)/1000);state.textContent="掲示板確認："+(index+1)+"/"+cards.length+"件目・通信中（"+sec+"秒）";},1000);
-   try{
-    const url=BAKUSAI_API+"?window=24h&url="+encodeURIComponent(boardUrl);
-    const response=await fetch(url,{cache:"no-store",mode:"cors",signal:AbortSignal.timeout(90000)}),data=await response.json();
-    if(!response.ok||!data.ok)throw new Error(data.detail||data.error||"取得失敗");
-    const result={recent24Complete:data.recent24Complete===true,recent24Count:Number.isFinite(data.recent24Count)?data.recent24Count:null,latestPostAt:data.latestPostAt||null,error:null};
-    writeBoardStatus(boardUrl,result);apply(result,false);
-   }catch(error){
-    const message=String(error?.message||"取得エラー");
-    const result={recent24Complete:false,recent24Count:null,latestPostAt:null,error:message};
-    writeBoardStatus(boardUrl,result);apply(result,false);
-    if(/アクセスエラー|アクセス制限|一時停止/.test(message))return false;
-   }finally{clearInterval(heartbeat);}
-   completedCards.add(card);
-   updateBoardProgress();
-   return true;
+   const allVerified=results.length===boardUrls.length&&results.every(v=>v?.recent24Complete===true&&Number.isFinite(v.recent24Count));
+   const totalCount=allVerified?results.reduce((sum,v)=>sum+v.recent24Count,0):null;
+   const times=results.map(v=>Date.parse(v?.latestPostAt||"")).filter(Number.isFinite),newest=times.length?new Date(Math.max(...times)).toISOString():null;
+   const error=results.find(v=>v?.error)?.error||null;
+   count.dataset.verified=allVerified?"1":"0";count.dataset.count=allVerified?String(totalCount):"";
+   count.textContent="直近24時間の書き込み："+(allVerified?totalCount+"件":error?"取得失敗（"+String(error).slice(0,60)+"）":"未確認（日時データ不足・全掲示板未確認）");
+   latest.textContent="最新書き込み："+(newest?new Date(newest).toLocaleString("ja-JP",{timeZone:"Asia/Tokyo"}):"日時未取得");
+   state.textContent="掲示板確認："+(allVerified?"完了（"+boardUrls.length+"掲示板合算）":error?"一部取得失敗":"取得完了・日時データ不足");
+   completedCards.add(card);updateBoardProgress();return true;
   };
-  const cachedCount=cards.filter(card=>!force&&readBoardStatus(card.dataset.boardUrl)).length;
-  for(const card of cards){if(!force&&readBoardStatus(card.dataset.boardUrl))completedCards.add(card);}
+  const cachedCount=cards.filter(card=>{let u=[];try{u=JSON.parse(card.dataset.boardUrls||'[]');}catch{}if(!u.length&&card.dataset.boardUrl)u=[card.dataset.boardUrl];return !force&&u.length>0&&u.every(url=>readBoardStatus(url));}).length;
+  for(const card of cards){let u=[];try{u=JSON.parse(card.dataset.boardUrls||'[]');}catch{}if(!u.length&&card.dataset.boardUrl)u=[card.dataset.boardUrl];if(!force&&u.length&&u.every(url=>readBoardStatus(url)))completedCards.add(card);}
   updateBoardProgress("爆サイ24時間件数を確認中");
   if(cachedCount===cards.length&&cards.length===total&&cards.length){
    status.textContent="保存済みの24時間集計を表示中｜次回自動更新："+new Date(Math.max(...cards.map(card=>readBoardStatus(card.dataset.boardUrl)?.savedAt||0))+BOARD_STATUS_TTL).toLocaleString("ja-JP");
@@ -332,7 +330,7 @@
   }
   let blocked=false;
   for(let i=0;i<cards.length;i++){
-   if(!force&&readBoardStatus(cards[i].dataset.boardUrl))continue;
+   if(!force){let u=[];try{u=JSON.parse(cards[i].dataset.boardUrls||'[]');}catch{}if(!u.length&&cards[i].dataset.boardUrl)u=[cards[i].dataset.boardUrl];if(u.length&&u.every(url=>readBoardStatus(url)))continue;}
    const ok=await check(cards[i],i);
    if(!ok){blocked=true;for(let j=i+1;j<cards.length;j++){const count=cards[j].querySelector(".bakusai-count"),latest=cards[j].querySelector(".bakusai-latest"),state=cards[j].querySelector(".bakusai-state");count.textContent="直近24時間の書き込み：未確認（爆サイ側アクセス制限）";latest.textContent="最新書き込み：未確認";state.textContent="掲示板確認：アクセス制限のため中断";}break;}
    if(i<cards.length-1)await new Promise(resolve=>setTimeout(resolve,1200));
