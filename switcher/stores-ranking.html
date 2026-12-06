@@ -42,8 +42,11 @@
  }
  function castStoreMatches(cast,shop){
   const shopAliases=storeAliases(shop.name);
-  const declared=[cast.store,cast.storeName,cast.shopName,...Object.values(cast.sources||{}).map(v=>v?.store||v?.storeName||v?.shopName)].filter(Boolean);
-  if(declared.some(value=>[...storeAliases(value)].some(alias=>shopAliases.has(alias))))return true;
+  // Use only the final resolved affiliation. Raw source fields can conflict;
+  // scanning every source here can re-attach a cast to an unrelated shop.
+  if(cast.storeVerification==="conflicting_sources")return false;
+  const verifiedStore=cast.storeName||"";
+  if(verifiedStore&&[...storeAliases(verifiedStore)].some(alias=>shopAliases.has(alias)))return true;
   let shopPath="";
   try{shopPath=new URL(shop.href).pathname.replace(/\/+$/,"");}catch{return false;}
   const urls=[cast.profile,...Object.values(cast.sources||{}).map(v=>v?.href)].filter(v=>typeof v==="string");
