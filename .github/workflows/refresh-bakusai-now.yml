@@ -32,6 +32,10 @@ jobs:
             "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=12307906/tp=8/"
             "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13185096/tp=5/"
             "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13351876/"
+            "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13586715/tp=2/"
+            "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=12873428/tp=3/"
+            "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13459616/tp=8/"
+            "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13408456/tp=5/"
           )
           success=0
           failed=0
@@ -40,7 +44,7 @@ jobs:
             if body=$(curl --fail --silent --show-error --max-time 90 -G \
               --data-urlencode "url=${thread}" \
               --data-urlencode "refresh=1" \
-            --data-urlencode "window=24h" \
+              --data-urlencode "window=24h" \
               "${API}"); then
               echo "${body}"
               if echo "${body}" | grep -Eq '"ok"[[:space:]]*:[[:space:]]*true'; then
