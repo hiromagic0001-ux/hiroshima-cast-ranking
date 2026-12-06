@@ -314,8 +314,9 @@ const server = http.createServer(async (req, res) => {
       baseThreadUrl.hash = "";
       // Accept stored links with optional pagination suffixes and rebuild each page from the thread root.
       baseThreadUrl.pathname = baseThreadUrl.pathname.replace(/(?:\/(?:p|tp|rw)=\d+)+\/?$/, "").replace(/\/$/, "") + "/";
-      // Bakusai thread pages contain up to 50 replies (verified from parsed page ranges).
-      const pageCount = replyCount !== null && replyCount > 0 ? Math.ceil(replyCount / 50) : 1;
+      // Page completeness is checked against 20 parsed replies per page.
+      // Keep page-count math consistent with that check.
+      const pageCount = replyCount !== null && replyCount > 0 ? Math.ceil(replyCount / 20) : 1;
       const recent30Only = requestUrl.searchParams.get("window") === "30d";
       const previousDayOnly = requestUrl.searchParams.get("window") === "previous-day";
       const nowJstForWindow = new Date(Date.now() + 9 * 60 * 60 * 1000);
@@ -330,10 +331,22 @@ const server = http.createServer(async (req, res) => {
         // contain only a day fragment (for example "2"), which is not a usable date.
         const visibleHeader = node.find('.res_header').first();
         const headerText = (visibleHeader.length ? visibleHeader.text() : node.find('[itemprop="commentTime"]').first().text()).replace(/\s+/g, ' ').trim();
-        const candidates = [headerText, ...node.find('time,[datetime],[data-time],[title]').map((_, el) => {
+        const machineDates = node.find('time,[datetime],[data-time],[title]').map((_, el) => {
           const attrs = el.attribs || {};
           return attrs.datetime || attrs['data-time'] || attrs.title || '';
-        }).get(), node.text()];
+        }).get();
+        // Convert Unix timestamps exposed by individual reply elements into
+        // Japan-local text so the shared parser does not mistake UTC for JST.
+        for (const raw of machineDates) {
+          const valueText = String(raw).trim();
+          if (!/^\d{10,13}$/.test(valueText)) continue;
+          const value = Number(valueText) * (valueText.length === 10 ? 1000 : 1);
+          if (!Number.isFinite(value) || value <= 0) continue;
+          const jst = new Date(value + 9 * 60 * 60 * 1000);
+          machineDates.push(jst.toISOString().slice(0, 19).replace('T', ' '));
+          break;
+        }
+        const candidates = [headerText, ...machineDates, node.text()];
         const datePattern = /20\d{2}[年\/.-]\s?\d{1,2}[月\/.-]\s?\d{1,2}(?:日)?(?:\s*[（(]?[月火水木金土日](?:曜)?[）)])?(?:[T\s]+\d{1,2}:\d{2}(?::\d{2})?(?:\s?(?:Z|[+-]\d{2}:?\d{2}))?)?/;
         for (const candidate of candidates) {
           const match = String(candidate || '').replace(/T(?=\d{1,2}:)/g, ' ').match(datePattern);
@@ -348,7 +361,9 @@ const server = http.createServer(async (req, res) => {
           let year = now.getFullYear();
           let timestamp = Date.UTC(year, Number(match[1]) - 1, Number(match[2]), Number(match[3]) - 9, Number(match[4]), Number(match[5] || 0));
           if (timestamp > Date.now() + 2 * 86400000) timestamp = Date.UTC(year - 1, Number(match[1]) - 1, Number(match[2]), Number(match[3]) - 9, Number(match[4]), Number(match[5] || 0));
-          return new Date(timestamp).toISOString().replace('T', ' ').replace(/\.\d{3}Z$/, '');
+          // Keep Japan-local wall time; parseJstPostTimestamp applies +09:00 once.
+          const jst = new Date(timestamp + 9 * 60 * 60 * 1000);
+          return jst.toISOString().slice(0, 19).replace('T', ' ');
         }
         return null;
       };
