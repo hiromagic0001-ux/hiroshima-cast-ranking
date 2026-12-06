@@ -2654,7 +2654,7 @@ const server = http.createServer(async (req, res) => {
       officialRosterCount: rosterRecords.length, addedCount: rosterAddedCount,
       photoAddedToExistingCount: rosterPhotoAddedCount,
       formalRankingEligible: 0 }));
-    output.sort((a,b) => (b.score ?? -1) - (a.score ?? -1) || b.sourceCount - a.sourceCount || a.name.localeCompare(b.name, "ja"));
+    output.sort((a,b) => { const ac=a.reviewCount!==null&&a.reviewCount!==undefined&&a.reviewCount!==""&&Number.isFinite(Number(a.reviewCount))?Number(a.reviewCount):-1; const bc=b.reviewCount!==null&&b.reviewCount!==undefined&&b.reviewCount!==""&&Number.isFinite(Number(b.reviewCount))?Number(b.reviewCount):-1; return bc-ac || String(a.name||"").localeCompare(String(b.name||""),"ja"); });
     console.info(JSON.stringify({ event: "multi_source_ranking_eligibility_audit", candidateCount: output.length,
       eligibleCount: output.filter(item => item.scoreEligible).length,
       coverageBuckets: output.reduce((counts, item) => { const key = String(item.scoreCoverage ?? 0); counts[key] = (counts[key] || 0) + 1; return counts; }, {}),
