@@ -185,7 +185,7 @@ const server = http.createServer(async (req, res) => {
       .replace(/[①②③④⑤⑥⑦⑧⑨⑩]/g, "").replace(/[0-9０-９]+(?:スレ|個目|代目)?$/g, "")
       .replace(/[\s　・:：【】「」『』()（）［］]/g, "").toLowerCase();
     try {
-      let html = await fetchHtml(target.toString(), requestUrl.searchParams.get("window") === "24h" ? 8000 : 12000);
+      let html = await fetchHtml(target.toString(), requestUrl.searchParams.get("window") === "24h" ? 12000 : 12000);
       let $ = cheerio.load(html);
       // The default thread URL can expose only the last-opened reply. Follow
       // Bakusai's explicit "最新レス" link to retrieve the actual newest page.
