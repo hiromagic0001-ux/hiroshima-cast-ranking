@@ -26,7 +26,7 @@
  const BOARD_STATUS_TTL=24*60*60*1000;
  function readBoardStatus(url){try{const all=JSON.parse(localStorage.getItem(BOARD_STATUS_KEY)||"{}");const item=all[url];return item&&Number.isFinite(item.savedAt)&&Date.now()-item.savedAt<BOARD_STATUS_TTL?item:null;}catch{return null;}}
  function writeBoardStatus(url,item){try{const all=JSON.parse(localStorage.getItem(BOARD_STATUS_KEY)||"{}");all[url]={...item,savedAt:Date.now()};localStorage.setItem(BOARD_STATUS_KEY,JSON.stringify(all));}catch{}}
- function showProgress(p){let n=Math.max(0,Math.min(100,Number(p?.percent)||0));let stage=p?.stage||"取得中";if(boardCheckStarted&&!String(stage).includes("爆サイ確認完了")){n=Math.min(95,n);if(n===100)n=95;}progressStage.textContent=stage;progressPercent.textContent=n+"%";progressFill.style.width=n+"%";}
+ function showProgress(p){let n=Math.max(0,Math.min(100,Number(p?.percent)||0));let stage=p?.stage||"取得中";if(!String(stage).startsWith("爆サイ確認完了："))n=Math.min(95,n);progressStage.textContent=stage;progressPercent.textContent=n+"%";progressFill.style.width=n+"%";}
  const norm=v=>String(v||"").normalize("NFKC").replace(/[^\p{L}\p{N}]/gu,"").toLowerCase();
  function cached(key){try{const x=JSON.parse(localStorage.getItem(key)||"null");return x&&Number.isFinite(x.savedAt)&&Date.now()-x.savedAt<TTL?x:null;}catch{return null;}}
  function storeAliases(value){
@@ -263,7 +263,7 @@
     boardLinks.forEach(item=>{const a=document.createElement("a");a.href=item.url;a.target="_blank";a.rel="noopener noreferrer";a.textContent=item.label;a.setAttribute("aria-label",shop.name+"の"+item.label+"を開く");board.append(a);});
     card.append(board);
    }
-   const topCandidates=popularFor(shop,casts),topSeen=new Set(),tops=[];for(const entry of topCandidates){const key=String(entry.cast.name||"").normalize("NFKC").toLocaleLowerCase("ja").replace(/[\\p{P}\\p{S}\\p{Z}\\p{C}]/gu,"");if(!key||topSeen.has(key))continue;topSeen.add(key);tops.push(entry);if(tops.length===3)break;}
+   const topCandidates=popularFor(shop,casts),topSeen=new Set(),tops=[];for(const entry of topCandidates){const key=norm(entry.cast.name);if(!key||topSeen.has(key))continue;topSeen.add(key);tops.push(entry);if(tops.length===3)break;}
    if(tops.length){
     const label=document.createElement("div");label.className="castheading";label.textContent="公式HP口コミ TOP "+tops.length;card.append(label);
     tops.forEach((entry,i)=>{
