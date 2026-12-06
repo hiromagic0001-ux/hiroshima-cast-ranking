@@ -2696,21 +2696,7 @@ const server = http.createServer(async (req, res) => {
         ? Math.round(scores.reduce((sum, x) => sum + x.points * (rankingSources.find(s => s.id === x.sourceId).weight), 0) / totalWeight)
         : null;
       const discoverySources = Object.keys(item.sources).filter(id => id === "cvnk_casts" || id === "fuzoku_roster" || id === "nsnn_deli_discovery");
-      const officialProfile = item.sources?.cvnk_casts;
-      const officialProfileReviewCount = Number(officialProfile?.reviewCount);
-      const hasOfficialProfileReviews = Boolean(officialProfile?.store && officialProfile?.href &&
-        Number.isFinite(officialProfileReviewCount) && officialProfileReviewCount >= 0);
-      const storeReviewSource = hasOfficialProfileReviews ? {
-        href: officialProfile.href, store: officialProfile.store,
-        imageUrl: officialProfile.imageUrl || null,
-        reviewCount: officialProfileReviewCount,
-        context: officialProfile.context || "",
-        evidence: "CVNK上のCityHeaven公式キャストプロフィールに表示された口コミ件数"
-      } : null;
       output.push({ ...item, industry: "deli", score, scoreEligible, scoreCoverage, sourceCount: independentPublishers.size,
-        storeName: item.storeName || (hasOfficialProfileReviews ? officialProfile.store : null),
-        profileImageUrl: item.profileImageUrl || (hasOfficialProfileReviews ? officialProfile.imageUrl || null : null),
-        ...(storeReviewSource ? { sources: { ...item.sources, cityheaven_shop_rosters: storeReviewSource } } : {}),
         evaluatedSourceCount: scores.length, sourceScores: scores,
         discoverySources, discoveryCount: discoverySources.length,
         status: scoreEligible ? "複数サイト確認済み" : item.roster ? "在籍確認・評価中（評価データ不足）" : discoverySources.length ? "比較情報あり・評価データ不足" : "評価データ不足（総合順位対象外）" });
