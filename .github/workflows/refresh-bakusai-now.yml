@@ -1,0 +1,60 @@
+name: Refresh Bakusai 24h store counts
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Refresh configured Bakusai threads
+        shell: bash
+        run: |
+          set -u
+          API="https://hiroshima-cast-refresh-api.onrender.com/api/bakusai/thread-status"
+          threads=(
+            "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13373351/tp=6"
+            "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13635610/tp=2"
+            "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13627057/tp=1"
+            "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=12307906/tp=8"
+            "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13185096/tp=5"
+            "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13351876/tp=12"
+            "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13487101/tp=1"
+            "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13586715/tp=2"
+            "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=12873428/tp=3"
+            "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13459616/tp=8"
+            "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13408456/tp=5"
+            "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13486778/tp=3"
+            "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13611600/tp=3"
+            "https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13643509/tp=5"
+          )
+          success=0
+          failed=0
+          for thread in "${threads[@]}"; do
+            echo "::group::${thread}"
+            if body=$(curl --fail --silent --show-error --max-time 45 -G \
+              --data-urlencode "url=${thread}" \
+              --data-urlencode "refresh=1" \
+              "${API}"); then
+              echo "${body}"
+              if echo "${body}" | grep -Eq '"ok"[[:space:]]*:[[:space:]]*true'; then
+                success=$((success+1))
+              else
+                failed=$((failed+1))
+              fi
+            else
+              echo "request_failed"
+              failed=$((failed+1))
+            fi
+            echo "::endgroup::"
+            sleep 5
+          done
+          echo "Refresh requests completed: success=${success}, failed_or_unverified=${failed}, configured_threads=${#threads[@]}"
+          test "${success}" -gt 0
