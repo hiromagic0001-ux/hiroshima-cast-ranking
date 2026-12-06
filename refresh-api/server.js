@@ -410,7 +410,7 @@ const server = http.createServer(async (req, res) => {
         for (let attempt = 0; attempt < maxAttempts; attempt++) {
           try {
             if (attempt) await new Promise(resolve => setTimeout(resolve, isRolling24h ? 500 : 900));
-            const pageHtml = await fetchHtml(pageUrl.toString(), isRolling24h ? 15000 : 12000);
+            const pageHtml = await fetchHtml(pageUrl.toString(), isRolling24h ? 20000 : 12000);
             parsePostsFromPage(pageHtml);
             const page$ = cheerio.load(pageHtml);
             const blockPostNos = page$('[id="res_block"]').map((_, el) => {
