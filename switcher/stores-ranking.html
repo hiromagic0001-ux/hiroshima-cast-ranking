@@ -306,17 +306,28 @@
    if(i<cards.length-1)await new Promise(resolve=>setTimeout(resolve,1200));
   }
   const allCards=[...list.querySelectorAll(".store")];
+  const countOf=card=>{
+   const el=card.querySelector(".bakusai-count");
+   const value=el?.dataset.count;
+   return el?.dataset.verified==="1"&&value!==undefined&&value!==""&&Number.isFinite(Number(value))?Number(value):null;
+  };
   allCards.sort((a,b)=>{
-   const av=a.querySelector(".bakusai-count"),bv=b.querySelector(".bakusai-count");
-   const aok=av?.dataset.verified==="1",bok=bv?.dataset.verified==="1";
-   if(aok!==bok)return aok?-1:1;
-   if(aok&&bok)return Number(bv.dataset.count)-Number(av.dataset.count);
-   return 0;
+   const av=countOf(a),bv=countOf(b);
+   if(av===null&&bv!==null)return 1;
+   if(av!==null&&bv===null)return -1;
+   if(av===null&&bv===null)return 0;
+   return bv-av;
   });
-  allCards.forEach((card,index)=>{
-   const rank=card.querySelector(".rank"),count=card.querySelector(".bakusai-count");
-   const eligible=count?.dataset.verified==="1";
-   if(rank)rank.textContent=eligible?(allCards.slice(0,index).filter(c=>c.querySelector(".bakusai-count")?.dataset.verified==="1").length+1)+"位":"順位対象外";
+  let previousCount=null,previousRank=0,rankedCount=0;
+  allCards.forEach(card=>{
+   const rank=card.querySelector(".rank"),count=countOf(card);
+   if(count===null){if(rank)rank.textContent="順位対象外";}
+   else{
+    rankedCount++;
+    if(previousCount===null||count!==previousCount)previousRank=rankedCount;
+    if(rank)rank.textContent=previousRank+"位";
+    previousCount=count;
+   }
    list.append(card);
   });
   if(blocked)status.textContent="爆サイ側のアクセス制限を検知。保存済み結果は保持し、残りの確認を中断しました。";
