@@ -531,7 +531,9 @@ const server = http.createServer(async (req, res) => {
       const previousDayRawCount = timestampedPublicPosts.filter(post => post.timestamp >= previousDayStartAt && post.timestamp < previousDayEndAt).length;
       const oldestTimestamp = timestampedPublicPosts.length ? Math.min(...timestampedPublicPosts.map(post => post.timestamp)) : null;
       const newestTimestamp = timestampedPublicPosts.length ? Math.max(...timestampedPublicPosts.map(post => post.timestamp)) : null;
-      const missingTimestampPosts = [...extractedPosts.values()].filter(post => !Number.isFinite(post.date ? parseJstPostTimestamp(post.date) : null));
+      const isDeletedPlaceholderPost = post => /^(?:この投稿は削除されました|削除されました|投稿が削除されました)$/.test(String(post.fullText || post.excerpt || "").trim());
+      // Deleted replies have no public timestamp by design; they must not invalidate an otherwise complete count.
+      const missingTimestampPosts = [...extractedPosts.values()].filter(post => !isDeletedPlaceholderPost(post) && !Number.isFinite(post.date ? parseJstPostTimestamp(post.date) : null));
       const allPostsTimestamped = missingTimestampPosts.length === 0;
       const recent24BoundaryReached = Boolean(oldestTimestamp !== null && oldestTimestamp <= cutoff24At);
       const newestAlreadyOlderThan24h = Boolean(newestTimestamp !== null && newestTimestamp < cutoff24At);
