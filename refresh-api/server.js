@@ -330,9 +330,9 @@ const server = http.createServer(async (req, res) => {
           const attrs = el.attribs || {};
           candidates.push(attrs.datetime, attrs['data-time'], attrs.title);
         });
-        const datePattern = /20\\d{2}[年\\/.-]\\s?\\d{1,2}[月\\/.-]\\s?\\d{1,2}(?:日)?(?:\\s*[（(]?[月火水木金土日](?:曜)?[）)])?(?:[T\\s]+\\d{1,2}:\\d{2}(?::\\d{2})?(?:\\s?(?:Z|[+-]\\d{2}:?\\d{2}))?)?/;
+        const datePattern = /20\d{2}[年\/.-]\s?\d{1,2}[月\/.-]\s?\d{1,2}(?:日)?(?:\s*[（(]?[月火水木金土日](?:曜)?[）)])?(?:[T\s]+\d{1,2}:\d{2}(?::\d{2})?(?:\s?(?:Z|[+-]\d{2}:?\d{2}))?)?/;
         for (const candidate of candidates) {
-          const match = String(candidate || '').replace(/T(?=\\d{1,2}:)/g, ' ').match(datePattern);
+          const match = String(candidate || '').replace(/T(?=\d{1,2}:)/g, ' ').match(datePattern);
           if (match) return match[0];
         }
         return null;
