@@ -205,8 +205,7 @@
   const seenStores=new Set();
   const uniqueStores=(data.records||[]).filter(shop=>{
    if(isExcludedStore(shop))return false;
-   let identity="";try{const u=new URL(shop.href);u.hash="";u.search="";identity=u.origin.toLowerCase()+u.pathname.replace(/\/+$/,"").toLowerCase();}catch{}
-   if(!identity)identity="name:"+storeKey(shop.name);
+   let identity="name:"+storeKey(shop.name);if(identity==="name:"){try{const u=new URL(shop.href);u.hash="";u.search="";identity=u.hostname.toLowerCase().replace(/^www\./,"")+"|"+u.pathname.replace(/\/+$/,"").toLowerCase();}catch{}}
    if(seenStores.has(identity))return false;
    seenStores.add(identity);return true;
   });
