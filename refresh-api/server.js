@@ -314,7 +314,8 @@ const server = http.createServer(async (req, res) => {
       baseThreadUrl.hash = "";
       // Accept stored links with optional pagination suffixes and rebuild each page from the thread root.
       baseThreadUrl.pathname = baseThreadUrl.pathname.replace(/(?:\/(?:p|tp|rw)=\d+)+\/?$/, "").replace(/\/$/, "") + "/";
-      const pageCount = replyCount !== null && replyCount > 0 ? Math.ceil(replyCount / 20) : 1;
+      // Bakusai thread pages contain up to 50 replies (verified from parsed page ranges).
+      const pageCount = replyCount !== null && replyCount > 0 ? Math.ceil(replyCount / 50) : 1;
       const recent30Only = requestUrl.searchParams.get("window") === "30d";
       const previousDayOnly = requestUrl.searchParams.get("window") === "previous-day";
       const nowJstForWindow = new Date(Date.now() + 9 * 60 * 60 * 1000);
