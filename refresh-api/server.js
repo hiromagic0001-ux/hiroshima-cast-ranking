@@ -398,13 +398,11 @@ const server = http.createServer(async (req, res) => {
         const cutoff24ForFetch = previousDayOnly ? previousDayStartAt : Date.now() - 24 * 60 * 60 * 1000;
         // Bakusai page 1 is the newest page; walk toward larger page numbers.
         const recent24PageNumbers = Array.from({ length: maxPagesToFetch }, (_, index) => index + 1);
-        // Fetch recent pages in small parallel batches. A sequential walk can exceed
-        // the browser's request timeout for busy threads even when Bakusai responds.
-        for (let offset = 0; offset < recent24PageNumbers.length; offset += 6) {
-          const batch = recent24PageNumbers.slice(offset, offset + 6);
-          const results = await Promise.all(batch.map(fetchPage));
-          pageFetches.push(...results);
-          checkedPages.push(...batch);
+        // Fetch one page at a time with a pause to avoid bursts against Bakusai.
+        for (const pageNo of recent24PageNumbers) {
+          const result = await fetchPage(pageNo);
+          pageFetches.push(result);
+          checkedPages.push(pageNo);
           const timestamps = [...extractedPosts.values()].map(post => {
             const match = String(post.date || "").match(/(20\d{2})[年\/.\-]\s?(\d{1,2})[月\/.\-]\s?(\d{1,2})(?:日)?(?:\s*[（(]?[月火水木金土日](?:曜)?[）)]?)?\s+(\d{1,2}):(\d{2})(?::(\d{2}))?/);
             return match ? Date.UTC(Number(match[1]), Number(match[2])-1, Number(match[3]), Number(match[4])-9, Number(match[5]), Number(match[6] || 0)) : null;
@@ -413,6 +411,7 @@ const server = http.createServer(async (req, res) => {
           const newest = timestamps.length ? Math.max(...timestamps) : null;
           if (oldest !== null && oldest <= cutoff24ForFetch) break;
           if (newest !== null && newest < cutoff24ForFetch) break;
+          if (pageNo !== recent24PageNumbers[recent24PageNumbers.length - 1]) await new Promise(resolve => setTimeout(resolve, 700));
         }
         pageNumbers = checkedPages;
       } else if (recent30Only) {
