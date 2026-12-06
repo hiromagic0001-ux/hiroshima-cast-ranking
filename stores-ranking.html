@@ -203,6 +203,63 @@
  }
  const EXCLUDED_STORE_NAMES=["ぽっちゃりmateマシュマロ"];
  function isExcludedStore(shop){const name=String(shop?.name||"").normalize("NFKC").replace(/[\s　・☆★]/g,"").toLowerCase();return name.includes("ぽっちゃり")||name.includes("ポッチャリ".normalize("NFKC").toLowerCase())||EXCLUDED_STORE_NAMES.some(value=>name.includes(value.normalize("NFKC").replace(/[\s　・☆★]/g,"").toLowerCase()));}
+function renderCastTop(card,shop,casts){
+ card.querySelectorAll(".castheading,.cast,.empty").forEach(function(node){node.remove();});
+ const candidates=popularFor(shop,casts),seen=new Set(),tops=[];
+ for(let i=0;i<candidates.length;i++){
+  const entry=candidates[i],key=norm(entry.cast.name);
+  if(!key||seen.has(key))continue;
+  seen.add(key);tops.push(entry);
+  if(tops.length===3)break;
+ }
+ if(tops.length){
+  const label=document.createElement("div");
+  label.className="castheading";
+  label.textContent="公式HP口コミ TOP "+tops.length;
+  card.append(label);
+  for(let i=0;i<tops.length;i++){
+   const entry=tops[i],cast=entry.cast,row=document.createElement("div");
+   row.className="cast";
+   if(entry.imageUrl){
+    const img=document.createElement("img");
+    img.src=entry.imageUrl;img.alt=cast.name+"のプロフィール写真";
+    img.loading="lazy";img.referrerPolicy="no-referrer";
+    img.onerror=function(){img.remove();};
+    row.append(img);
+   }else{
+    const placeholder=document.createElement("div");
+    placeholder.className="cast-photo-missing";
+    placeholder.textContent="写真未取得";row.append(placeholder);
+   }
+   const info=document.createElement("div");
+   info.className="castinfo";
+   const profile=document.createElement("a");
+   profile.href=entry.profileUrl;profile.target="_blank";
+   profile.rel="noopener noreferrer";
+   profile.textContent=(i+1)+"位 "+cast.name;
+   const details=document.createElement("div");
+   details.className="sub";
+   details.textContent=[cast.age?cast.age+"歳":"",cast.body||cast.measurements||cast.size||""].filter(Boolean).join("｜");
+   const score=document.createElement("div");
+   score.className="sub";score.textContent="公式HP口コミ："+entry.reviewCount+"件";
+   info.append(profile,details,score);row.append(info);card.append(row);
+  }
+ }else{
+  const note=document.createElement("div");
+  note.className="empty";
+  note.textContent="店舗公式HPでキャスト別口コミ数を確認できるデータがありません。";
+  card.append(note);
+ }
+}
+async function refreshLateCastCards(cacheTask,generation,storeCards){
+ let cache=null;
+ try{cache=await cacheTask;}catch(error){return;}
+ if(generation!==renderGeneration||!cache||!Array.isArray(cache.records)||!cache.records.length)return;
+ for(let i=0;i<storeCards.length;i++){
+  const item=storeCards[i];
+  renderCastTop(item.card,item.shop,cache.records);
+ }
+}
  async function render(data){
   const generation=++renderGeneration;
   for(const controller of activeBoardControllers)controller.abort();
@@ -220,7 +277,7 @@
   list.replaceChildren();
   const previous=new Map((data.previousWithin24h?data.previousRecords||[]:[]).map(x=>[String(x.href||""),x.reviewCount]));
   const casts=castCache?.records||[];
-  const seenStores=new Set();
+  const seenStores=new Set(),storeCards=[];
   const uniqueStores=(data.records||[]).filter(shop=>{
    if(isExcludedStore(shop))return false;
    let identity="name:"+storeKey(shop.name);if(identity==="name:"){try{const u=new URL(shop.href);u.hash="";u.search="";identity=u.hostname.toLowerCase().replace(/^www\./,"")+"|"+u.pathname.replace(/\/+$/,"").toLowerCase();}catch{}}
@@ -278,24 +335,11 @@
     boardLinks.forEach(item=>{const a=document.createElement("a");a.href=item.url;a.target="_blank";a.rel="noopener noreferrer";a.textContent=item.label;a.setAttribute("aria-label",shop.name+"の"+item.label+"を開く");board.append(a);});
     card.append(board);
    }
-   const topCandidates=popularFor(shop,casts),topSeen=new Set(),tops=[];for(const entry of topCandidates){const key=norm(entry.cast.name);if(!key||topSeen.has(key))continue;topSeen.add(key);tops.push(entry);if(tops.length===3)break;}
-   if(tops.length){
-    const label=document.createElement("div");label.className="castheading";label.textContent="公式HP口コミ TOP "+tops.length;card.append(label);
-    tops.forEach((entry,i)=>{
-     const c=entry.cast,row=document.createElement("div");row.className="cast";
-     if(entry.imageUrl){const img=document.createElement("img");img.src=entry.imageUrl;img.alt=c.name+"のプロフィール写真";img.loading="lazy";img.referrerPolicy="no-referrer";img.onerror=()=>img.remove();row.append(img);}
-     else{const placeholder=document.createElement("div");placeholder.className="cast-photo-missing";placeholder.textContent="写真未取得";row.append(placeholder);}
-     const info=document.createElement("div");info.className="castinfo";
-     const profile=document.createElement("a");profile.href=entry.profileUrl;profile.target="_blank";profile.rel="noopener noreferrer";profile.textContent=(i+1)+"位 "+c.name;
-     const details=document.createElement("div");details.className="sub";details.textContent=[c.age?c.age+"歳":"",c.body||c.measurements||c.size||""].filter(Boolean).join("｜");
-     const score=document.createElement("div");score.className="sub";score.textContent="公式HP口コミ："+entry.reviewCount+"件";
-     info.append(profile,details,score);row.append(info);card.append(row);
-    });
-   }else{
-     const note=document.createElement("div");note.className="empty";note.textContent="店舗公式HPでキャスト別口コミ数を確認できるデータがありません。";card.append(note);
-   }
+   renderCastTop(card,shop,casts);
+   storeCards.push({card:card,shop:shop});
    list.append(card);
   });
+  if(!castCache)refreshLateCastCards(castCacheTask,generation,storeCards);
   if(!(data.records||[]).some(shop=>!isExcludedStore(shop)))status.textContent="掲載対象の店舗データがありません。手動更新してください。";
   await checkBakusaiStatuses(forceBoardRefresh,generation);
   if(generation===renderGeneration)forceBoardRefresh=false;
