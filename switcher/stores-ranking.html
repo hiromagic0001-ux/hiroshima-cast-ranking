@@ -27,7 +27,7 @@
  function readBoardStatus(url){try{const all=JSON.parse(localStorage.getItem(BOARD_STATUS_KEY)||"{}");const item=all[url];return item&&Number.isFinite(item.savedAt)&&Date.now()-item.savedAt<BOARD_STATUS_TTL?item:null;}catch{return null;}}
  function writeBoardStatus(url,item){try{const all=JSON.parse(localStorage.getItem(BOARD_STATUS_KEY)||"{}");all[url]={...item,savedAt:Date.now()};localStorage.setItem(BOARD_STATUS_KEY,JSON.stringify(all));}catch{}}
  function showProgress(p){const n=Math.max(0,Math.min(100,Number(p?.percent)||0));progressStage.textContent=p?.stage||"取得中";progressPercent.textContent=n+"%";progressFill.style.width=n+"%";}
- const norm=v=>String(v||"").normalize("NFKC").replace(/[\s　（）()・～〜「」『』【】☆★]/g,"").toLowerCase();
+ const norm=v=>String(v||"").normalize("NFKC").replace(/[^\p{L}\p{N}]/gu,"").toLowerCase();
  function cached(key){try{const x=JSON.parse(localStorage.getItem(key)||"null");return x&&Number.isFinite(x.savedAt)&&Date.now()-x.savedAt<TTL?x:null;}catch{return null;}}
  function storeAliases(value){
   const raw=String(value||"").normalize("NFKC");
@@ -61,7 +61,7 @@
    if(count===null||count===undefined||count===""||!Number.isFinite(Number(count))||Number(count)<0)continue;
    // Deduplicate by normalized cast name within each store, even when
    // duplicate roster rows point to different profile URLs.
-   let identity=String(cast.name||"").normalize("NFKC").replace(/[\u200B-\u200D\u2060\uFEFF\uFE00-\uFE0F]/g,"").replace(/[\s\p{P}\p{S}]/gu,"").toLocaleLowerCase("ja");
+   let identity=String(cast.name||"").normalize("NFKC").replace(/[^\p{L}\p{N}]/gu,"").toLocaleLowerCase("ja");
    if(!identity){
     try{
      const profileUrl=new URL(cast.profile);
@@ -403,7 +403,7 @@
    await render(saved);
    // render() owns the final progress/status after all board checks finish.
    // Do not overwrite a blocked or incomplete 24-hour check with a false 100%.
-  }catch(error){showProgress({percent:0,stage:"取得失敗"});const saved=cached(STORE_KEY);if(saved){await render(saved);status.textContent="最新取得に失敗。保存済み店舗データを表示中："+String(error.message||error);}else status.textContent="取得失敗："+String(error.message||error);}
+  }catch(error){const saved=cached(STORE_KEY);if(saved){try{await render(saved);status.textContent="最新取得に失敗。保存済み店舗データを表示中："+String(error.message||error);}catch(renderError){showProgress({percent:2,stage:"保存データ表示エラー"});status.textContent="店舗データは保存済みですが、画面表示に失敗："+String(renderError.message||renderError);}}else{showProgress({percent:0,stage:"取得失敗"});status.textContent="取得失敗："+String(error.message||error);}}
   finally{if(pollTimer)clearInterval(pollTimer);button.disabled=false;button.textContent="店舗ランキングを手動更新";}
  }
  button.addEventListener("click",()=>{forceBoardRefresh=true;load(true);});
