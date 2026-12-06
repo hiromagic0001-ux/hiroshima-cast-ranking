@@ -59,29 +59,25 @@
   return urls.some(raw=>{try{const url=new URL(raw);return url.pathname.startsWith(shopPath+"/");}catch{return false;}});
  }
  function popularFor(shop,casts){
-  const unique=new Map();
+  const unique=new Map(),shopAliases=storeAliases(shop.name);
   for(const cast of casts){
-   if(!castStoreMatches(cast,shop)||!/^https:\/\//i.test(String(cast.profile||"")))continue;
    const official=cast.sources?.cityheaven_shop_rosters;
    const count=official?.reviewCount;
    if(count===null||count===undefined||count===""||!Number.isFinite(Number(count))||Number(count)<0)continue;
-   // Deduplicate by normalized cast name within each store, even when
-   // duplicate roster rows point to different profile URLs.
+   // Prefer the official roster's own store label and profile URL. A conflicting
+   // secondary-source affiliation must not hide an explicitly verified shop roster.
+   const officialStoreMatch=[...storeAliases(official?.store||"")].some(alias=>shopAliases.has(alias));
+   if(!officialStoreMatch&&!castStoreMatches(cast,shop))continue;
+   const profileUrl=official?.href||cast.profile;
+   if(!/^https:\/\//i.test(String(profileUrl||"")))continue;
    let identity=String(cast.name||"").normalize("NFKC").replace(/[^\p{L}\p{N}]/gu,"").toLocaleLowerCase("ja");
    if(!identity){
-    try{
-     const profileUrl=new URL(cast.profile);
-     profileUrl.hash="";
-     profileUrl.search="";
-     identity=profileUrl.origin+profileUrl.pathname.replace(/\/+$/,"");
-    }catch{}
+    try{const parsed=new URL(profileUrl);parsed.hash="";parsed.search="";identity=parsed.origin+parsed.pathname.replace(/\/+$/,"");}catch{}
    }
-   const entry={cast,reviewCount:Number(count)};
+   const entry={cast,reviewCount:Number(count),profileUrl,imageUrl:official?.imageUrl||cast.profileImageUrl||null};
    const previous=unique.get(identity);
-   // Keep one row per official profile; if duplicate source records exist,
-   // retain the most complete record without duplicating the same cast.
-   if(!previous||(!previous.cast.profileImageUrl&&cast.profileImageUrl)||
-      (previous.cast.profileImageUrl===cast.profileImageUrl&&String(cast.name||"").length>String(previous.cast.name||"").length)){
+   if(!previous||(!previous.imageUrl&&entry.imageUrl)||
+      (previous.profileUrl===entry.profileUrl&&String(cast.name||"").length>String(previous.cast.name||"").length)){
     unique.set(identity,entry);
    }
   }
@@ -275,10 +271,10 @@
     const label=document.createElement("div");label.className="castheading";label.textContent="公式HP口コミ TOP "+tops.length;card.append(label);
     tops.forEach((entry,i)=>{
      const c=entry.cast,row=document.createElement("div");row.className="cast";
-     if(c.profileImageUrl){const img=document.createElement("img");img.src=c.profileImageUrl;img.alt=c.name+"のプロフィール写真";img.loading="lazy";img.referrerPolicy="no-referrer";img.onerror=()=>img.remove();row.append(img);}
+     if(entry.imageUrl){const img=document.createElement("img");img.src=entry.imageUrl;img.alt=c.name+"のプロフィール写真";img.loading="lazy";img.referrerPolicy="no-referrer";img.onerror=()=>img.remove();row.append(img);}
      else{const placeholder=document.createElement("div");placeholder.className="cast-photo-missing";placeholder.textContent="写真未取得";row.append(placeholder);}
      const info=document.createElement("div");info.className="castinfo";
-     const profile=document.createElement("a");profile.href=c.profile;profile.target="_blank";profile.rel="noopener noreferrer";profile.textContent=(i+1)+"位 "+c.name;
+     const profile=document.createElement("a");profile.href=entry.profileUrl;profile.target="_blank";profile.rel="noopener noreferrer";profile.textContent=(i+1)+"位 "+c.name;
      const details=document.createElement("div");details.className="sub";details.textContent=[c.age?c.age+"歳":"",c.body||c.measurements||c.size||""].filter(Boolean).join("｜");
      const score=document.createElement("div");score.className="sub";score.textContent="公式HP口コミ："+entry.reviewCount+"件";
      info.append(profile,details,score);row.append(info);card.append(row);
