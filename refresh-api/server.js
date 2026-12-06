@@ -2018,7 +2018,7 @@ const server = http.createServer(async (req, res) => {
                     const profileUrl = new URL(record.href);
                     const girlId = profileUrl.pathname.match(/girlid-(\d+)/i)?.[1];
                     if (girlId) {
-                      profileUrl.pathname = profileUrl.pathname.replace(/girlid-\d+\\/?$/i, "reviews/");
+                      profileUrl.pathname = profileUrl.pathname.replace(/girlid-\d+\/?$/i, "reviews/");
                       profileUrl.search = "";
                       profileUrl.searchParams.set("girlid", girlId);
                       const reviewPage = await fetchPage({ id: "cityheaven_cast_review_total",
