@@ -380,7 +380,7 @@
   showProgress({percent:2,stage:"APIへ接続中"});
   let pollTimer=null;
   try{
-   if(!force){const saved=cached(STORE_KEY);if(saved){await render(saved);status.textContent="保存済み店舗データ｜取得日時："+new Date(saved.savedAt).toLocaleString("ja-JP");return;}}
+   if(!force){const saved=cached(STORE_KEY);if(saved){await render(saved);status.textContent=(status.textContent||"店舗データ表示中")+"｜店舗データ保存日時："+new Date(saved.savedAt).toLocaleString("ja-JP");return;}}
    status.textContent="CityHeaven店舗ランキングのみを取得しています…";
    const poll=async()=>{try{const r=await fetch(API+"/progress",{cache:"no-store",mode:"cors"});if(r.ok){const p=await r.json();showProgress({...p,percent:Math.min(90,Number(p?.percent)||0),stage:"店舗データ取得："+(p?.stage||"処理中")});}}catch{}};
    await poll();pollTimer=setInterval(poll,700);
