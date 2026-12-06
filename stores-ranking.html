@@ -203,100 +203,20 @@
  }
  const EXCLUDED_STORE_NAMES=["ぽっちゃりmateマシュマロ"];
  function isExcludedStore(shop){const name=String(shop?.name||"").normalize("NFKC").replace(/[\s　・☆★]/g,"").toLowerCase();return name.includes("ぽっちゃり")||name.includes("ポッチャリ".normalize("NFKC").toLowerCase())||EXCLUDED_STORE_NAMES.some(value=>name.includes(value.normalize("NFKC").replace(/[\s　・☆★]/g,"").toLowerCase()));}
- async function render(data){
-  const generation=++renderGeneration;
-  for(const controller of activeBoardControllers)controller.abort();
-  activeBoardControllers.clear();boardCheckStarted=false;
-  // Never leave the whole store ranking stuck at 2% while the optional
-  // cast-review source is slow or rate-limited. Store cards must render first.
-  const boardLinksTask=loadBoardLinks().catch(()=>{boardLinksByStore=null;});
-  const castCacheTask=loadSharedCastCache().catch(()=>null);
-  const castCache=await Promise.race([
-   castCacheTask,
-   new Promise(resolve=>setTimeout(()=>resolve(null),12000))
-  ]);
-  await Promise.race([boardLinksTask,new Promise(resolve=>setTimeout(resolve,5000))]);
-  if(generation!==renderGeneration)return;
-  list.replaceChildren();
-  const previous=new Map((data.previousWithin24h?data.previousRecords||[]:[]).map(x=>[String(x.href||""),x.reviewCount]));
-  const casts=castCache?.records||[];
-  const seenStores=new Set();
-  const uniqueStores=(data.records||[]).filter(shop=>{
-   if(isExcludedStore(shop))return false;
-   let identity="name:"+storeKey(shop.name);if(identity==="name:"){try{const u=new URL(shop.href);u.hash="";u.search="";identity=u.hostname.toLowerCase().replace(/^www\./,"")+"|"+u.pathname.replace(/\/+$/,"").toLowerCase();}catch{}}
-   if(seenStores.has(identity))return false;
-   seenStores.add(identity);return true;
-  });
-  uniqueStores.forEach((shop,visibleIndex)=>{
-   const card=document.createElement("section");card.className="store";
-   const head=document.createElement("div");head.className="storehead";
-   const rank=document.createElement("div");rank.className="rank";rank.textContent="順位確認中";
-   const name=document.createElement("a");name.className="storetitle";name.href=shop.href;name.target="_blank";name.rel="noopener noreferrer";name.textContent=shop.name;
-   const review=document.createElement("div");review.className="review bakusai-count";review.textContent="直近24時間の書き込み：確認待ち";
-   head.append(rank,name,review);card.append(head);
-   const latest=document.createElement("div");latest.className="latest bakusai-latest";latest.textContent="最新書き込み：確認待ち";card.append(latest);
-   const checkState=document.createElement("div");checkState.className="latest bakusai-state";checkState.setAttribute("aria-live","polite");checkState.textContent="掲示板確認：順番待ち";card.append(checkState);
-   const boardLinks=findBoardLinks(shop,boardLinksByStore);
-   if(String(shop.name||"").includes("とびきりかわいい専門")||String(shop.name||"").toLowerCase().includes("you:more")||String(shop.name||"").toLowerCase().includes("youmore")){
-    const youmoreUrl="https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13586715/tp=2/#tab=0";
-    if(!boardLinks.some(item=>item.url.split("#")[0]===youmoreUrl.split("#")[0]))boardLinks.unshift({url:youmoreUrl,label:"You:More掲示板"});
-   }
-   if(String(shop.name||"").includes("MOZAIC")||String(shop.name||"").includes("モザイク")||String(shop.name||"").toLowerCase().includes("mozaic")){
-    const mozaicUrl="https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=12873428/tp=3/#tab=0";
-    if(!boardLinks.some(item=>item.url.split("#")[0]===mozaicUrl.split("#")[0]))boardLinks.unshift({url:mozaicUrl,label:"MOZAIC掲示板"});
-   }
-   if(String(shop.name||"").includes("カサブランカ")&&!String(shop.name||"").includes("MOZAIC")&&!String(shop.name||"").includes("モザイク")&&!String(shop.name||"").toLowerCase().includes("mozaic")){
-    const casablancaUrl="https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13459616/tp=8/#tab=0";
-    if(!boardLinks.some(item=>item.url.split("#")[0]===casablancaUrl.split("#")[0]))boardLinks.unshift({url:casablancaUrl,label:"カサブランカ掲示板"});
-   }
-   if(String(shop.name||"").includes("摩天楼")||String(shop.name||"").toLowerCase().includes("matenrow")){
-    const matenrowUrl="https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13408456/tp=5/#tab=0";
-    if(!boardLinks.some(item=>item.url.split("#")[0]===matenrowUrl.split("#")[0]))boardLinks.unshift({url:matenrowUrl,label:"摩天楼掲示板"});
-   }
-   if(String(shop.name||"").includes("ラズベリー")){
-    const raspberryUrl="https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13635610/tp=2/#tab=0";
-    if(!boardLinks.some(item=>item.url.split("#")[0]===raspberryUrl.split("#")[0]))boardLinks.unshift({url:raspberryUrl,label:"ラズベリー掲示板"});
-   }
-   // Apply the final link list only after all store-specific fallbacks have been added.
-   // This ensures every visible fallback link is also checked for its 24-hour post count.
-   if(boardLinks.length){
-    card.dataset.boardUrls=JSON.stringify([...new Set(boardLinks.map(item=>String(item.url||"").split("#")[0].split("?")[0]).filter(Boolean))]);
-    card.dataset.boardUrl=JSON.parse(card.dataset.boardUrls)[0]||"";
-    review.textContent="直近24時間の書き込み：確認待ち";
-    latest.textContent="最新書き込み：確認待ち";
-    checkState.textContent="掲示板確認：順番待ち";
-   }else{
-    review.textContent="直近24時間の書き込み：掲示板リンク未設定";
-    latest.textContent="最新書き込み：確認対象外";
-    checkState.textContent="掲示板確認：リンク未設定";
-   }
-   if(!boardLinks.length){review.textContent="直近24時間の書き込み：掲示板リンク未設定";latest.textContent="最新書き込み：確認対象外";checkState.textContent="掲示板確認：リンク未設定";}
-   if(boardLinks.length){
-    const board=document.createElement("div");board.className="board-links";
-    const label=document.createElement("div");label.className="board-links-label";label.textContent="爆サイ掲示板";
-    board.append(label);
-    boardLinks.forEach(item=>{const a=document.createElement("a");a.href=item.url;a.target="_blank";a.rel="noopener noreferrer";a.textContent=item.label;a.setAttribute("aria-label",shop.name+"の"+item.label+"を開く");board.append(a);});
-    card.append(board);
-   }
-   const topCandidates=popularFor(shop,casts),topSeen=new Set(),tops=[];for(const entry of topCandidates){const key=norm(entry.cast.name);if(!key||topSeen.has(key))continue;topSeen.add(key);tops.push(entry);if(tops.length===3)break;}
-   if(tops.length){
-    const label=document.createElement("div");label.className="castheading";label.textContent="公式HP口コミ TOP "+tops.length;card.append(label);
-    tops.forEach((entry,i)=>{
-     const c=entry.cast,row=document.createElement("div");row.className="cast";
-     if(entry.imageUrl){const img=document.createElement("img");img.src=entry.imageUrl;img.alt=c.name+"のプロフィール写真";img.loading="lazy";img.referrerPolicy="no-referrer";img.onerror=()=>img.remove();row.append(img);}
-     else{const placeholder=document.createElement("div");placeholder.className="cast-photo-missing";placeholder.textContent="写真未取得";row.append(placeholder);}
-     const info=document.createElement("div");info.className="castinfo";
-     const profile=document.createElement("a");profile.href=entry.profileUrl;profile.target="_blank";profile.rel="noopener noreferrer";profile.textContent=(i+1)+"位 "+c.name;
-     const details=document.createElement("div");details.className="sub";details.textContent=[c.age?c.age+"歳":"",c.body||c.measurements||c.size||""].filter(Boolean).join("｜");
-     const score=document.createElement("div");score.className="sub";score.textContent="公式HP口コミ："+entry.reviewCount+"件";
-     info.append(profile,details,score);row.append(info);card.append(row);
-    });
-   }else{
-     const note=document.createElement("div");note.className="empty";note.textContent="店舗公式HPでキャスト別口コミ数を確認できるデータがありません。";card.append(note);
-   }
-   list.append(card);
+ function renderCastTop(card,shop,casts){
+  card.querySelectorAll(".castheading,.cast,.empty").forEach(node=>node.remove());
+  renderCastTop(card,shop,casts);
+  card.dataset.shopHref=String(shop.href||"");
+  list.append(card);
   });
   if(!(data.records||[]).some(shop=>!isExcludedStore(shop)))status.textContent="掲載対象の店舗データがありません。手動更新してください。";
+  castCacheTask.then(cache=>{
+   if(generation!==renderGeneration||!cache||!Array.isArray(cache.records))return;
+   uniqueStores.forEach(shop=>{
+    const card=[...list.querySelectorAll(".store")].find(node=>node.dataset.shopHref===String(shop.href||""));
+    if(card)renderCastTop(card,shop,cache.records);
+   });
+  }).catch(()=>{});
   await checkBakusaiStatuses(forceBoardRefresh,generation);
   if(generation===renderGeneration)forceBoardRefresh=false;
  }
