@@ -1276,7 +1276,7 @@ const server = http.createServer(async (req, res) => {
       if (!/^(?:www\.)?cityheaven\.net$/i.test(absolute.hostname)) return;
       const match = absolute.pathname.match(/^\/hiroshima\/(A\d+)\/(A\d+)\/([^/?#]+)\/?$/i);
       if (!match || /^(?:shop-list|ranking|sitemap)$/i.test(match[3])) return;
-      const key = absolute.origin + absolute.pathname.replace(/\/+$/, "");
+      const key = absolute.hostname.toLowerCase().replace(/^www\./, "") + absolute.pathname.replace(/\/+$/, "").toLowerCase();
       if (seen.has(key)) return;
       seen.add(key); audit.acceptedShopLinks++;
       let node = a, cardText = a.text().replace(/\s+/g, " ").trim();
