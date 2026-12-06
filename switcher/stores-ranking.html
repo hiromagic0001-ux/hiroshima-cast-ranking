@@ -13,11 +13,17 @@
  const BAKUSAI_API="https://hiroshima-cast-refresh-api.onrender.com/api/bakusai/thread-status";
  const STORE_KEY="hiroshima-cast-ranking:store-popularity:v1";
  const CAST_KEY="hiroshima-cast-ranking:multi-source:v4";
- const TTL=60*60*1000;
+ const TTL=24*60*60*1000;
  const BOARD_MANIFEST="/switcher/board-thread-manifest.json";
  let boardLinksByStore=null;
  const status=document.getElementById("status"),list=document.getElementById("list"),button=document.getElementById("refresh"),castDataNotice=document.getElementById("cast-data-notice");
  const progressStage=document.getElementById("progress-stage"),progressPercent=document.getElementById("progress-percent"),progressFill=document.getElementById("progress-fill");
+ let forceBoardRefresh=false;
+ const BOARD_STATUS_KEY="hiroshima-cast-ranking:bakusai-24h-status:v1";
+ const BOARD_STATUS_TTL=24*60*60*1000;
+ function readBoardStatus(url){try{const all=JSON.parse(localStorage.getItem(BOARD_STATUS_KEY)||"{}");const item=all[url];return item&&Number.isFinite(item.savedAt)&&Date.now()-item.savedAt<BOARD_STATUS_TTL?item:null;}catch{return null;}}
+ function writeBoardStatus(url,item){try{const all=JSON.parse(localStorage.getItem(BOARD_STATUS_KEY)||"{}");all[url]={...item,savedAt:Date.now()};localStorage.setItem(BOARD_STATUS_KEY,JSON.stringify(all));}catch{}}
+
  function showProgress(p){const n=Math.max(0,Math.min(100,Number(p?.percent)||0));progressStage.textContent=p?.stage||"取得中";progressPercent.textContent=n+"%";progressFill.style.width=n+"%";}
  const norm=v=>String(v||"").normalize("NFKC").replace(/[\s　（）()・～〜「」『』【】☆★]/g,"").toLowerCase();
  function cached(key){try{const x=JSON.parse(localStorage.getItem(key)||"null");return x&&Number.isFinite(x.savedAt)&&Date.now()-x.savedAt<TTL?x:null;}catch{return null;}}
@@ -135,6 +141,7 @@
    const latest=document.createElement("div");latest.className="latest bakusai-latest";
    latest.textContent="最新書き込み：確認中";
    card.append(latest);
+   const boardState=document.createElement("div");boardState.className="latest bakusai-state";boardState.setAttribute("aria-live","polite");boardState.textContent="掲示板確認：順番待ち";card.append(boardState);
    const boardLinks=findBoardLinks(shop,boardLinksByStore);
    if(String(shop.name||"").includes("とびきりかわいい専門")||String(shop.name||"").toLowerCase().includes("you:more")||String(shop.name||"").toLowerCase().includes("youmore")){
     const youmoreUrl="https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13586715/tp=2/#tab=0";
@@ -173,48 +180,74 @@
      const c=entry.cast,row=document.createElement("div");row.className="cast";
      const img=document.createElement("img");img.src=c.profileImageUrl;img.alt=c.name+"のプロフィール写真";img.loading="lazy";img.referrerPolicy="no-referrer";img.onerror=()=>img.remove();
      const info=document.createElement("div");info.className="castinfo";
-     const profile=document.createElement("a");profile.href=c.profile;profile.target="_blank";profile.rel="noopener noreferrer";profile.textContent=(i+1)+"位 "+c.name;
-     const details=document.createElement("div");details.className="sub";details.textContent=[c.age?c.age+"歳":"",c.body||c.measurements||c.size||""].filter(Boolean).join("｜");
-     const score=document.createElement("div");score.className="sub";score.textContent="独立2媒体以上の評価を確認";
-     info.append(profile,details,score);row.append(img,info);card.append(row);
-    });
-   }else if(casts.length){
-    const note=document.createElement("div");note.className="empty";note.textContent="写真・プロフィール・独立2媒体以上の条件を満たすキャストは未確認です。";card.append(note);
+     const profile=document.createElement("a");profile.href=c.profile;profile.target="_b async function checkBakusaiStatuses(force=false){
+  const cards=[...list.querySelectorAll(".store[data-board-url]")];
+  const check=async (card,index)=>{
+   const count=card.querySelector(".bakusai-count"),latest=card.querySelector(".bakusai-latest"),state=card.querySelector(".bakusai-state");
+   const boardUrl=card.dataset.boardUrl;
+   const apply=(data,cachedResult=false)=>{
+    const verified=data?.recent24Complete===true&&Number.isFinite(data.recent24Count);
+    count.dataset.verified=verified?"1":"0";count.dataset.count=verified?String(data.recent24Count):"";
+    count.textContent="直近24時間の書き込み："+(verified?data.recent24Count+"件":data?.error?"取得失敗（"+String(data.error).slice(0,60)+"）":"未確認（日時データ不足）");
+    const latestMs=data?.latestPostAt?Date.parse(data.latestPostAt):NaN;
+    latest.textContent="最新書き込み："+(Number.isFinite(latestMs)&&latestMs<=Date.now()+120000?new Date(latestMs).toLocaleString("ja-JP",{timeZone:"Asia/Tokyo"}):"日時未取得");
+    state.textContent="掲示板確認："+(cachedResult?"保存済み結果を表示":verified?"完了":data?.error?"取得失敗":"取得完了・日時データ不足");
+   };
+   if(!force){
+    const cachedResult=readBoardStatus(boardUrl);
+    if(cachedResult){apply(cachedResult,true);return true;}
    }
+   const storeName=card.querySelector(".storetitle")?.textContent||"店舗",startedAt=Date.now();
+   state.textContent="掲示板確認："+(index+1)+"/"+cards.length+"件目・接続中";
+   status.textContent="爆サイ24時間件数を確認中："+(index+1)+"/"+cards.length+"件｜"+storeName;
+   count.textContent="直近24時間の書き込み：確認中（通信中）";latest.textContent="最新書き込み：取得中";
+   const heartbeat=setInterval(()=>{const sec=Math.floor((Date.now()-startedAt)/1000);state.textContent="掲示板確認："+(index+1)+"/"+cards.length+"件目・通信中（"+sec+"秒）";},1000);
+   try{
+    const url=BAKUSAI_API+"?window=24h&url="+encodeURIComponent(boardUrl);
+    const response=await fetch(url,{cache:"no-store",mode:"cors",signal:AbortSignal.timeout(90000)}),data=await response.json();
+    if(!response.ok||!data.ok)throw new Error(data.detail||data.error||"取得失敗");
+    const result={recent24Complete:data.recent24Complete===true,recent24Count:Number.isFinite(data.recent24Count)?data.recent24Count:null,latestPostAt:data.latestPostAt||null,error:null};
+    writeBoardStatus(boardUrl,result);apply(result,false);
+   }catch(error){
+    const message=String(error?.message||"取得エラー");
+    const result={recent24Complete:false,recent24Count:null,latestPostAt:null,error:message};
+    writeBoardStatus(boardUrl,result);apply(result,false);
+    if(/アクセスエラー|アクセス制限|一時停止/.test(message))return false;
+   }finally{clearInterval(heartbeat);}
+   return true;
+  };
+  const cachedCount=cards.filter(card=>!force&&readBoardStatus(card.dataset.boardUrl)).length;
+  if(cachedCount===cards.length){
+   status.textContent="保存済みの24時間集計を表示中｜次回自動更新："+new Date(Math.max(...cards.map(card=>readBoardStatus(card.dataset.boardUrl)?.savedAt||0))+BOARD_STATUS_TTL).toLocaleString("ja-JP");
+  }else{
+   status.textContent="爆サイ24時間件数を確認中："+cachedCount+"/"+cards.length+"件は保存済み";
+  }
+  let blocked=false;
+  for(let i=0;i<cards.length;i++){
+   if(!force&&readBoardStatus(cards[i].dataset.boardUrl))continue;
+   const ok=await check(cards[i],i);
+   if(!ok){blocked=true;for(let j=i+1;j<cards.length;j++){const count=cards[j].querySelector(".bakusai-count"),latest=cards[j].querySelector(".bakusai-latest"),state=cards[j].querySelector(".bakusai-state");count.textContent="直近24時間の書き込み：未確認（爆サイ側アクセス制限）";latest.textContent="最新書き込み：未確認";state.textContent="掲示板確認：アクセス制限のため中断";}break;}
+   if(i<cards.length-1)await new Promise(resolve=>setTimeout(resolve,1200));
+  }
+  const allCards=[...list.querySelectorAll(".store")];
+  allCards.sort((a,b)=>{
+   const av=a.querySelector(".bakusai-count"),bv=b.querySelector(".bakusai-count");
+   const aok=av?.dataset.verified==="1",bok=bv?.dataset.verified==="1";
+   if(aok!==bok)return aok?-1:1;
+   if(aok&&bok)return Number(bv.dataset.count)-Number(av.dataset.count);
+   return 0;
+  });
+  allCards.forEach((card,index)=>{
+   const rank=card.querySelector(".rank"),count=card.querySelector(".bakusai-count");
+   const eligible=count?.dataset.verified==="1";
+   if(rank)rank.textContent=eligible?(allCards.slice(0,index).filter(c=>c.querySelector(".bakusai-count")?.dataset.verified==="1").length+1)+"位":"順位対象外";
    list.append(card);
   });
-  if(!(data.records||[]).some(shop=>!isExcludedStore(shop)))status.textContent="掲載対象の店舗データがありません。手動更新してください。";
-  checkBakusaiStatuses(forceBakusai);
+  if(blocked)status.textContent="爆サイ側のアクセス制限を検知。保存済み結果は保持し、残りの確認を中断しました。";
+  else if(cachedCount===cards.length)status.textContent="保存済みの24時間集計を表示中（自動取得なし）";
+  else status.textContent="爆サイ確認完了："+cards.length+"件を処理｜各掲示板は24時間に1回だけ自動更新";
  }
- async function checkBakusaiStatuses(force=false){
-  const cards=[...list.querySelectorAll(".store[data-board-url]")];
-  const jstNow=new Date(Date.now()+9*60*60*1000);
-  const previousDay=new Date(Date.UTC(jstNow.getUTCFullYear(),jstNow.getUTCMonth(),jstNow.getUTCDate()-1)).toISOString().slice(0,10);
-  const cacheKey="bakusai_previous_day_v1_"+previousDay;
-  let dailyCache={};try{dailyCache=JSON.parse(localStorage.getItem(cacheKey)||"{}")||{};}catch{}
-  const check=async card=>{
-   const count=card.querySelector(".bakusai-count"),latest=card.querySelector(".bakusai-latest");
-   try{
-    let data=force?null:dailyCache[card.dataset.boardUrl];
-    if(!data){
-     const url=API.replace(/\/api\/stores\/cityheaven-ranking$/,"/api/bakusai/thread-status")
-       +"?window=previous-day&url="+encodeURIComponent(card.dataset.boardUrl);
-     let lastError=null;
-     // Retry one transient browser/network or upstream 5xx failure. Do not retry
-     // explicit 4xx responses (invalid or unavailable thread URLs).
-     for(let attempt=0;attempt<3;attempt++){
-      try{
-       const response=await fetch(url,{cache:"no-store",mode:"cors",signal:AbortSignal.timeout(45000)});
-       const payload=await response.json();
-       if(!response.ok||!payload.ok){
-        const failure=new Error(payload.detail||payload.error||"取得失敗");
-        if(response.status>=500&&attempt<2){lastError=failure;await new Promise(resolve=>setTimeout(resolve,1200*(attempt+1)));continue;}
-        throw failure;
-       }
-       data=payload;lastError=null;break;
-      }catch(error){
-       lastError=error;
-       if(attempt<2){await new Promise(resolve=>setTimeout(resolve,1200*(attempt+1)));continue;}
+ if(attempt<2){await new Promise(resolve=>setTimeout(resolve,1200*(attempt+1)));continue;}
        throw lastError;
       }
      }
@@ -251,7 +284,7 @@
   }catch(error){showProgress({percent:0,stage:"取得失敗"});const saved=cached(STORE_KEY);if(saved){render(saved);status.textContent="最新取得に失敗。保存済み店舗データを表示中："+String(error.message||error);}else status.textContent="取得失敗："+String(error.message||error);}
   finally{if(pollTimer)clearInterval(pollTimer);button.disabled=false;button.textContent="店舗ランキングを手動更新";}
  }
- button.addEventListener("click",()=>load(true));
+ button.addEventListener("click",()=>{forceBoardRefresh=true;load(true);});
  load(false);
 })();
 </script></body></html>
