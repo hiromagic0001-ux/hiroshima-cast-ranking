@@ -3847,7 +3847,11 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, "0.0.0.0", () => {
   console.log("Hiroshima cast refresh API listening on " + PORT);
-  // Do not download ranking sources automatically at process startup.
-  // Startup probes must stay local; source downloads run only on a user refresh
-  // and are rate-limited by the bounded worker queue.
+  // Bootstrap shared cast data once after startup so the store portal does not
+  // depend on a visitor opening the cast-ranking page first.
+  setTimeout(() => {
+    fetch("http://127.0.0.1:" + PORT + "/api/casts/multi-source-ranking")
+      .then(response => console.log(JSON.stringify({ event: "startup_cast_refresh_finished", status: response.status })))
+      .catch(error => console.log(JSON.stringify({ event: "startup_cast_refresh_failed", error: String(error?.message || error) })));
+  }, 5000);
 });
