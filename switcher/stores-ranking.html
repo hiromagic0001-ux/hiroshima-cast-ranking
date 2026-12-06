@@ -425,11 +425,14 @@
   try{
    if(!force){const saved=cached(STORE_KEY);if(saved){await render(saved);status.textContent=(status.textContent||"店舗データ表示中")+"｜店舗データ保存日時："+new Date(saved.savedAt).toLocaleString("ja-JP");return;}}
    status.textContent="CityHeaven店舗ランキングのみを取得しています…";
-   const poll=async()=>{if(boardCheckStarted)return;try{const r=await fetch(API+"/progress",{cache:"no-store",mode:"cors"});if(r.ok){const p=await r.json();if(boardCheckStarted)return;showProgress({...p,percent:Math.min(85,Number(p?.percent)||0),stage:"店舗データ取得："+(p?.stage||"処理中")});}}catch{}};
-   await poll();pollTimer=setInterval(poll,700);
+   let pollInFlight=false;
+   const poll=async()=>{if(boardCheckStarted||pollInFlight)return;pollInFlight=true;try{const r=await fetch(API+"/progress",{cache:"no-store",mode:"cors",signal:AbortSignal.timeout(12000)});if(r.ok){const p=await r.json();if(boardCheckStarted)return;showProgress({...p,percent:Math.min(85,Number(p?.percent)||0),stage:"店舗データ取得："+(p?.stage||"処理中")});}}catch{}finally{pollInFlight=false;}};
+   // Do not wait for the first progress request: on a sleeping free instance it
+   // can stall before the actual ranking request is even sent.
+   pollTimer=setInterval(poll,1500);void poll();
    let response=null,lastError=null;
    for(let attempt=0;attempt<2;attempt++){
-    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),50000);
+    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),90000);
     try{response=await fetch(API+(force?"?refresh=1":""),{cache:"no-store",mode:"cors",signal:controller.signal});lastError=null;clearTimeout(timeout);break;}
     catch(error){clearTimeout(timeout);lastError=error;if(attempt===0)await new Promise(resolve=>setTimeout(resolve,2500));}
    }
