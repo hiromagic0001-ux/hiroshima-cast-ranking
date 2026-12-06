@@ -1,0 +1,30 @@
+name: Retry Love Machine Bakusai 24h count
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/retry-love-machine.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  retry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Retry verified Love Machine thread
+        shell: bash
+        run: |
+          set -u
+          API="https://hiroshima-cast-refresh-api.onrender.com/api/bakusai/thread-status"
+          THREAD="https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13373351/tp=6/"
+          body=$(curl --fail --silent --show-error --max-time 90 --retry 5 --retry-all-errors --retry-delay 15 --retry-max-time 240 -G \
+            --data-urlencode "url=${THREAD}" \
+            --data-urlencode "refresh=1" \
+            --data-urlencode "window=24h" \
+            "${API}")
+          echo "${body}"
+          echo "${body}" | grep -Eq '"ok"[[:space:]]*:[[:space:]]*true'
