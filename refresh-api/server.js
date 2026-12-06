@@ -2643,6 +2643,11 @@ const server = http.createServer(async (req, res) => {
         }
         if (!existing.storeName) existing.storeName = roster.store;
         if (!existing.storeVerification) existing.storeVerification = "official_store_roster";
+        existing.sources ||= {};
+        existing.sources.cityheaven_shop_rosters = {
+          href: roster.href, store: roster.store, imageUrl: roster.imageUrl || null,
+          reviewCount: roster.reviewCount ?? null, context: roster.context || ""
+        };
         continue;
       }
       output.push({
