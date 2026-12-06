@@ -399,25 +399,30 @@ const server = http.createServer(async (req, res) => {
         });
       };
       const fetchPage = async pageNo => {
-        try {
-          const pageUrl = new URL(baseThreadUrl.toString());
-          pageUrl.pathname = pageUrl.pathname.replace(/\/$/, '') + (pageNo > 1 ? '/p=' + pageNo : '') + '/tp=1/';
-          const pageHtml = await fetchHtml(pageUrl.toString());
-          parsePostsFromPage(pageHtml);
-          const page$ = cheerio.load(pageHtml);
-          const blockPostNos = page$('[id="res_block"]').map((_, el) => {
-            const m = page$(el).find('.res_rotundate').first().text().match(/#\s*(\d{1,4})/);
-            return m ? Number(m[1]) : null;
-          }).get().filter(value => Number.isInteger(value) && value > 0);
-          const articlePostNos = page$('.res_list_article[id^="res"]').map((_, el) => {
-            const m = (page$(el).attr('id') || '').match(/^res(\d{1,4})$/);
-            return m ? Number(m[1]) : null;
-          }).get().filter(value => Number.isInteger(value) && value > 0);
-          const pagePostNos = [...new Set([...blockPostNos, ...articlePostNos])];
-          return { page: pageNo, ok: true, parsed: pagePostNos.length, minPostNo: pagePostNos.length ? Math.min(...pagePostNos) : null, maxPostNo: pagePostNos.length ? Math.max(...pagePostNos) : null };
-        } catch (error) {
-          return { page: pageNo, ok: false, error: String(error?.message || error).slice(0, 120) };
+        const pageUrl = new URL(baseThreadUrl.toString());
+        pageUrl.pathname = pageUrl.pathname.replace(/\\/$/, '') + (pageNo > 1 ? '/p=' + pageNo : '') + '/tp=1/';
+        let lastError = null;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            if (attempt) await new Promise(resolve => setTimeout(resolve, 900));
+            const pageHtml = await fetchHtml(pageUrl.toString());
+            parsePostsFromPage(pageHtml);
+            const page$ = cheerio.load(pageHtml);
+            const blockPostNos = page$('[id="res_block"]').map((_, el) => {
+              const m = page$(el).find('.res_rotundate').first().text().match(/#\\s*(\\d{1,4})/);
+              return m ? Number(m[1]) : null;
+            }).get().filter(value => Number.isInteger(value) && value > 0);
+            const articlePostNos = page$('.res_list_article[id^="res"]').map((_, el) => {
+              const m = (page$(el).attr('id') || '').match(/^res(\\d{1,4})$/);
+              return m ? Number(m[1]) : null;
+            }).get().filter(value => Number.isInteger(value) && value > 0);
+            const pagePostNos = [...new Set([...blockPostNos, ...articlePostNos])];
+            return { page: pageNo, ok: true, parsed: pagePostNos.length, minPostNo: pagePostNos.length ? Math.min(...pagePostNos) : null, maxPostNo: pagePostNos.length ? Math.max(...pagePostNos) : null, retried: attempt > 0 };
+          } catch (error) {
+            lastError = error;
+          }
         }
+        return { page: pageNo, ok: false, error: String(lastError?.message || lastError).slice(0, 120), retried: true };
       };
       const recent24Only = requestUrl.searchParams.get("window") === "24h";
       if (recent24Only || previousDayOnly) {
