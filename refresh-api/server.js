@@ -2103,6 +2103,26 @@ const server = http.createServer(async (req, res) => {
                   .map(path => path.match(/gr(?:dr|pe|pb)0*(\d+)/i)?.[1] || null) })) }));
 
 
+          // Emit the review totals after individual profile/review pages have
+          // been fetched. The earlier roster-discovery event is intentionally
+          // emitted before this enrichment and therefore cannot report final totals.
+          const cityHeavenFinalReviewRows = uniqueStoreRoster
+            .filter(record => record.reviewCount !== null && record.reviewCount !== undefined &&
+              record.reviewCount !== "" && Number.isFinite(Number(record.reviewCount)))
+            .sort((a, b) => Number(b.reviewCount) - Number(a.reviewCount));
+          console.info(JSON.stringify({ event: "cityheaven_cast_review_count_audit",
+            profileCount: uniqueStoreRoster.length,
+            reviewCountRecordCount: cityHeavenFinalReviewRows.length,
+            reviewCountStoreCount: new Set(cityHeavenFinalReviewRows.map(record => record.store)).size,
+            reviewCountSamples: cityHeavenFinalReviewRows.slice(0, 30).map(record => ({
+              name: record.name, store: record.store, reviewCount: Number(record.reviewCount),
+              reviewPageVerified: Boolean(record.reviewCountHref),
+              profile: record.href
+            })),
+            missingReviewCountSamples: uniqueStoreRoster.filter(record =>
+              record.reviewCount === null || record.reviewCount === undefined || record.reviewCount === "")
+              .slice(0, 12).map(record => ({ name: record.name, store: record.store, profile: record.href }))
+          }));
           sourceFresh = null;
           sourceCityHeavenLinkAudit = { ...cityheavenLinkAudit,
             storeRosterAudit, storeRosterRecordCount: uniqueStoreRoster.length };
