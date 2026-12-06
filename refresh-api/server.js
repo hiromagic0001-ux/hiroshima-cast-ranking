@@ -402,11 +402,15 @@ const server = http.createServer(async (req, res) => {
         const pageUrl = new URL(baseThreadUrl.toString());
         pageUrl.pathname = pageUrl.pathname.replace(/\/$/, '') + (pageNo > 1 ? '/p=' + pageNo : '') + '/tp=1/';
         let lastError = null;
-        const maxAttempts = requestUrl.searchParams.get("window") === "24h" ? 1 : 2;
+        const isRolling24h = requestUrl.searchParams.get("window") === "24h";
+        // Recent-page requests are the critical path for store ranking. Give
+        // Bakusai a realistic response window and one retry instead of failing
+        // the newest pages after a short 8-second timeout.
+        const maxAttempts = 2;
         for (let attempt = 0; attempt < maxAttempts; attempt++) {
           try {
-            if (attempt) await new Promise(resolve => setTimeout(resolve, 900));
-            const pageHtml = await fetchHtml(pageUrl.toString(), requestUrl.searchParams.get("window") === "24h" ? 8000 : 12000);
+            if (attempt) await new Promise(resolve => setTimeout(resolve, isRolling24h ? 500 : 900));
+            const pageHtml = await fetchHtml(pageUrl.toString(), isRolling24h ? 15000 : 12000);
             parsePostsFromPage(pageHtml);
             const page$ = cheerio.load(pageHtml);
             const blockPostNos = page$('[id="res_block"]').map((_, el) => {
