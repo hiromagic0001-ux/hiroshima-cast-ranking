@@ -174,7 +174,7 @@ const server = http.createServer(async (req, res) => {
     // Cache only fully verified rolling-24h results; never turn failures or
     // incomplete timestamp parses into a zero-count ranking result.
     const forceBakusaiRefresh = requestUrl.searchParams.get("refresh") === "1";
-    const threadParts = target.pathname.match(/ctgid=(\\d+)\\/bid=(\\d+)\\/tid=(\\d+)/);
+    const threadParts = target.pathname.match(/ctgid=(\d+)\/bid=(\d+)\/tid=(\d+)/);
     const persistentCacheId = threadParts ? [threadParts[1], threadParts[2], threadParts[3]].join("_") : null;
     const storageUrl = process.env.CAST_STORAGE_URL;
     const storageToken = process.env.CAST_STORAGE_API_TOKEN;
