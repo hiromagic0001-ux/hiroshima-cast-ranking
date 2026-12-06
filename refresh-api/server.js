@@ -170,8 +170,8 @@ const server = http.createServer(async (req, res) => {
         !/^\/thr_res\/acode=8\/ctgid=(?:103|136)\/bid=\d+\/tid=\d+(?:\/(?:p=\d+\/)?tp=\d+(?:\/rw=\d+)?|\/tp=\d+)?\/?$/.test(target.pathname)) {
       return send(res, 400, { ok: false, error: "thread_url_not_allowed" }, origin);
     }
-    const fetchHtml = async url => {
-      const response = await fetch(url, { signal: AbortSignal.timeout(12000), headers: {
+    const fetchHtml = async (url, timeoutMs = 12000) => {
+      const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), headers: {
         "user-agent": "Mozilla/5.0 (compatible; HiroshimaCastRefresh/1.0)",
         "accept": "text/html,application/xhtml+xml"
       }});
@@ -185,7 +185,7 @@ const server = http.createServer(async (req, res) => {
       .replace(/[①②③④⑤⑥⑦⑧⑨⑩]/g, "").replace(/[0-9０-９]+(?:スレ|個目|代目)?$/g, "")
       .replace(/[\s　・:：【】「」『』()（）［］]/g, "").toLowerCase();
     try {
-      let html = await fetchHtml(target.toString());
+      let html = await fetchHtml(target.toString(), requestUrl.searchParams.get("window") === "24h" ? 8000 : 12000);
       let $ = cheerio.load(html);
       // The default thread URL can expose only the last-opened reply. Follow
       // Bakusai's explicit "最新レス" link to retrieve the actual newest page.
@@ -402,10 +402,11 @@ const server = http.createServer(async (req, res) => {
         const pageUrl = new URL(baseThreadUrl.toString());
         pageUrl.pathname = pageUrl.pathname.replace(/\/$/, '') + (pageNo > 1 ? '/p=' + pageNo : '') + '/tp=1/';
         let lastError = null;
-        for (let attempt = 0; attempt < 2; attempt++) {
+        const maxAttempts = requestUrl.searchParams.get("window") === "24h" ? 1 : 2;
+        for (let attempt = 0; attempt < maxAttempts; attempt++) {
           try {
             if (attempt) await new Promise(resolve => setTimeout(resolve, 900));
-            const pageHtml = await fetchHtml(pageUrl.toString());
+            const pageHtml = await fetchHtml(pageUrl.toString(), requestUrl.searchParams.get("window") === "24h" ? 8000 : 12000);
             parsePostsFromPage(pageHtml);
             const page$ = cheerio.load(pageHtml);
             const blockPostNos = page$('[id="res_block"]').map((_, el) => {
@@ -433,20 +434,19 @@ const server = http.createServer(async (req, res) => {
         const cutoff24ForFetch = previousDayOnly ? previousDayStartAt : Date.now() - 24 * 60 * 60 * 1000;
         // Bakusai page 1 is the newest page; walk toward larger page numbers.
         const recent24PageNumbers = Array.from({ length: Math.min(maxPagesToFetch, 10) }, (_, index) => index + 1);
-        // Fetch one page at a time with a pause to avoid bursts against Bakusai.
-        for (const pageNo of recent24PageNumbers) {
-          const result = await fetchPage(pageNo);
-          pageFetches.push(result);
-          checkedPages.push(pageNo);
+        // Fetch recent pages in small batches: preserve the 24-hour boundary check
+        // without serially waiting on every page.
+        for (let offset = 0; offset < recent24PageNumbers.length; offset += 3) {
+          const batchPages = recent24PageNumbers.slice(offset, offset + 3);
+          const batchResults = await Promise.all(batchPages.map(fetchPage));
+          pageFetches.push(...batchResults);checkedPages.push(...batchPages);
           const timestamps = [...extractedPosts.values()].map(post => {
             const match = String(post.date || "").match(/(20\d{2})[年\/.\-]\s?(\d{1,2})[月\/.\-]\s?(\d{1,2})(?:日)?(?:\s*[（(]?[月火水木金土日](?:曜)?[）)]?)?\s+(\d{1,2}):(\d{2})(?::(\d{2}))?/);
             return match ? Date.UTC(Number(match[1]), Number(match[2])-1, Number(match[3]), Number(match[4])-9, Number(match[5]), Number(match[6] || 0)) : null;
           }).filter(Number.isFinite);
           const oldest = timestamps.length ? Math.min(...timestamps) : null;
           const newest = timestamps.length ? Math.max(...timestamps) : null;
-          if (oldest !== null && oldest <= cutoff24ForFetch) break;
-          if (newest !== null && newest < cutoff24ForFetch) break;
-          if (pageNo !== recent24PageNumbers[recent24PageNumbers.length - 1]) await new Promise(resolve => setTimeout(resolve, 700));
+          if ((oldest !== null && oldest <= cutoff24ForFetch) || (newest !== null && newest < cutoff24ForFetch)) break;
         }
         pageNumbers = checkedPages;
       } else if (recent30Only) {
