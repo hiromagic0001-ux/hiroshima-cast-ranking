@@ -31,10 +31,16 @@
  function cached(key){try{const x=JSON.parse(localStorage.getItem(key)||"null");return x&&Number.isFinite(x.savedAt)&&Date.now()-x.savedAt<TTL?x:null;}catch{return null;}}
  function storeAliases(value){
   const raw=String(value||"").normalize("NFKC");
-  const parts=[raw,...(raw.match(/[【［\[（(「『][^】］\]）)」』]+[】］\]）)」』]/g)||[]).map(v=>v.replace(/^[【［\[（(「『]|[】］\]）)」』]$/g,""))];
+  const brackets=raw.match(/[【［\[（(「『][^】］\]）)」』]+[】］\]）)」』]/g)||[];
+  // A group name in parentheses is not a store identity. In particular,
+  // Casablanca and MOZAIC share "カサブランカグループ"; treating that
+  // suffix as an alias incorrectly attaches the same cast roster to both.
+  const main=raw.replace(/[【［\[（(「『][^】］\]）)」』]+[】］\]）)」』]/g," ");
+  const parts=[main,...brackets.map(v=>v.replace(/^[【［\[（(「『]|[】］\]）)」』]$/g,""))
+    .filter(v=>!/(?:グループ|GROUP|公式)/i.test(v))];
   const aliases=new Set();
   for(const part of parts){
-   const cleaned=part.replace(/(?:広島市?|本店|支店|グループ|GROUP|公式)/gi,"");
+   const cleaned=part.replace(/(?:広島市?|広島店|本店|支店|グループ|GROUP|公式)/gi,"");
    const key=norm(cleaned).replace(/[-ー_]/g,"");
    if(key.length>=2)aliases.add(key);
   }
