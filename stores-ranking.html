@@ -89,12 +89,226 @@
    .sort((a,b)=>b.reviewCount-a.reviewCount||String(a.cast.name||"").localeCompare(String(b.cast.name||""),"ja"))
    .slice(0,3);
  }
+ function storeKey(value){return norm(value).replace(/[^a-z0-9ぁ-ゖァ-ヺ一-龯]/g,"");}
+ let castCacheDiagnostic="共有キャストデータを確認できませんでした。";
+ async function loadSharedCastCache(){
+  const local=cached(CAST_KEY);
+  const officialReviewRows=data=>(data?.records||[]).filter(record=>{
+   const value=record?.sources?.cityheaven_shop_rosters?.reviewCount;
+   return value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value))&&Number(value)>=0;
+  }).length;
+  const localRows=officialReviewRows(local);
+  const localAge=Date.now()-Number(local?.savedAt||0);
+  const localFresh=Boolean(local&&localAge>=0&&localAge<15*60*1000);
+  // Always check shared storage first so a newer server snapshot replaces
+  // any still-fresh device cache, including snapshots from before source fixes.
+  const base="https://hiroshima-cast-refresh-api.onrender.com";
+  try{
+   const response=await fetch(base+"/api/storage/data/casts",{cache:"no-store",mode:"cors",signal:AbortSignal.timeout(12000)});
+   const data=await response.json().catch(()=>null),value=data?.value;
+   const sharedRows=officialReviewRows(value);
+   if(response.ok&&data?.ok&&Array.isArray(value?.records)&&value.records.length&&sharedRows>0){
+    const shared={...value,savedAt:Number(value.savedAt)||Date.now()};
+    // Shared storage is the canonical server snapshot; never let a device
+    // cache with a later client timestamp override its verified source data.
+    try{localStorage.setItem(CAST_KEY,JSON.stringify(shared));}catch{}
+    castCacheDiagnostic="共有ストレージから最新データ"+shared.records.length+"件（公式口コミ数："+sharedRows+"件）を取得";
+    return shared;
+   }
+   castCacheDiagnostic="共有ストレージ応答："+response.status+" / "+String(data?.error||"新しいデータなし");
+  }catch(error){castCacheDiagnostic="共有ストレージ接続失敗："+String(error?.message||error).slice(0,100);}
+  if(local&&localRows>0){
+   castCacheDiagnostic="共有データ未更新のため端末内データを暫定表示（公式口コミ数："+localRows+"件）";
+   return local;
+  }
+  try{
+   const response=await fetch(base+"/api/casts/multi-source-ranking",{cache:"no-store",mode:"cors",signal:AbortSignal.timeout(90000)});
+   const data=await response.json().catch(()=>null);
+   if(response.ok&&Array.isArray(data?.records)&&data.records.length){
+    const fallback={...data,savedAt:Date.now()};try{localStorage.setItem(CAST_KEY,JSON.stringify(fallback));}catch{}
+    castCacheDiagnostic="ランキングAPIから"+fallback.records.length+"件（公式口コミ数："+officialReviewRows(fallback)+"件）を取得";
+    return fallback;
+   }
+   castCacheDiagnostic+=" / ランキングAPI："+response.status+" "+String(data?.error||"データなし");
+  }catch(error){castCacheDiagnostic+=" / ランキングAPI接続失敗："+String(error?.message||error).slice(0,80);}
+  return null;
+ }
+ async function loadBoardLinks(){
+  if(boardLinksByStore)return boardLinksByStore;
+  boardLinksByStore={};
+  try{
+   const paths=[BOARD_MANIFEST,"/board-thread-manifest.json","/switcher/board-thread-manifest.json"];
+   const candidates=await Promise.all(paths.map(async path=>{
+    try{const response=await fetch(path,{cache:"no-store",signal:AbortSignal.timeout(4000)});if(!response.ok)return null;const value=await response.json();return Array.isArray(value.records)?value:null;}catch{return null;}
+   }));
+   const manifest=candidates.find(Boolean);
+   if(!manifest)throw new Error("manifest unavailable");
+   const seen=new Set();
+   (manifest.records||[]).forEach(row=>{
+    if(!row?.store||!/^https:\/\/bakusai\.com\/thr_res\//i.test(String(row.url||""))||row.type==="個人スレッド")return;
+    const url=String(row.url).split("#")[0].split("?")[0],tid=(url.match(/tid=(\d+)/)||[])[1];
+    const key=storeKey(row.store),unique=key+"|"+url;if(seen.has(unique))return;seen.add(unique);
+    const labels={"13486778":"煌き101","13611600":"Ares","13643509":"natural","13487101":"ぽぼろん","13373351":"ラブマシーン","13382984":"ラッシュ","13635610":"ラズベリー","13627057":"フルフル","12307906":"広島痴女性感フェチ倶楽部","13185096":"素人専門 百花繚乱","13351876":"ときめき☆アイドル部"};
+    (boardLinksByStore[key] ||= []).push({url,label:labels[tid]||String(row.store)+"掲示板"});
+   });
+  }catch(error){boardLinksByStore={};}
+  // Explicit store mapping fallback: keep the user-verified Love Machine thread visible
+  // even if the manifest request is unavailable or its store aliases differ.
+  const loveMachineUrl="https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13373351/tp=6/#tab=0";
+  for(const name of ["ラブマシーン","ラブマシーン広島","ラブマシーングループ","ラブマシーン広島ラブマシーングループ"]){
+   const key=storeKey(name);
+   const entries=boardLinksByStore[key] ||= [];
+   if(!entries.some(v=>v.url.split("#")[0]===loveMachineUrl.split("#")[0]))entries.push({url:loveMachineUrl,label:"ラブマシーン"});
+  }
+  return boardLinksByStore;
+ }
+ function findBoardLinks(shop,groups){
+  const key=storeKey(shop.name),aliases=[];
+  if(key.includes("煌き")||key.includes("kirameki"))aliases.push(storeKey("煌き KIRAMEKI"));
+   if(key.includes("アース")||key.includes("ares"))aliases.push(storeKey("Ares(アース)"));
+  if(key.includes("ぽぼろん")||key.includes("ぽぽろん")||key.includes("ポポロン")){aliases.push(storeKey("ぽぼろん"),storeKey("ぽぽろん"));Object.keys(groups).filter(k=>k.includes("ぽぼろん")||k.includes("ぽぽろん")).forEach(k=>aliases.push(k));}
+  if(key.includes("ラブマシーン")||key.includes("lovemachine"))aliases.push(storeKey("ラブマシーン"),storeKey("ラブマシーン広島"),storeKey("Love Machine"));
+  if(key.includes("広島痴女性感フェチ倶楽部")||key.includes("痴女性感フェチ")){aliases.push(storeKey("広島痴女性感フェチ倶楽部"));Object.keys(groups).filter(k=>k.includes("広島痴女性感フェチ")||k.includes("痴女性感フェチ")).forEach(k=>aliases.push(k));}
+  if(key.includes("百花繚乱")){aliases.push(storeKey("素人専門 百花繚乱"));Object.keys(groups).filter(k=>k.includes("百花繚乱")).forEach(k=>aliases.push(k));}
+  if(key.includes("ときめき")||key.includes("アイドル部")){aliases.push(storeKey("ときめき☆アイドル部"));Object.keys(groups).filter(k=>k.includes("ときめき")||k.includes("アイドル部")).forEach(k=>aliases.push(k));}
+  if(key.includes("フルフル")||key.includes("furufuru")){
+   aliases.push(storeKey("フルフル"),storeKey("furufuru"));
+   Object.keys(groups).filter(k=>k.includes("フルフル")||k.includes("furufuru")).forEach(k=>aliases.push(k));
+  }
+  if(!key.includes("フルフル")&&(key.includes("ラッシュ")||key.includes("rush")))aliases.push(storeKey("ラッシュ"),storeKey("RUSH"));
+  if(key.includes("ラズベリー")||key.includes("raspberry")){
+   aliases.push(storeKey("ラズベリー"),storeKey("Raspberry"));
+   Object.keys(groups).filter(k=>k.includes("ラズベリー")||k.includes("raspberry")).forEach(k=>aliases.push(k));
+  }
+  const matched=[key,...aliases].flatMap(k=>groups[k]||[]);
+  // Explicitly bind the user-verified Raspberry thread to the full Venus Group store-card name.
+  if(key.includes("ラズベリー")||key.includes("raspberry")){
+   const raspberryUrl="https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13635610/tp=2/#tab=0";
+   if(!matched.some(item=>String(item.url||"").split("#")[0]===raspberryUrl.split("#")[0]))matched.push({url:raspberryUrl,label:"ラズベリー"});
+  }
+  if(key.includes("フルフル")||key.includes("furufuru")){
+   matched.push({url:"https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13627057/tp=1/#tab=0",label:"フルフル"});
+  }
+  if(key.includes("広島痴女性感フェチ倶楽部")||key.includes("痴女性感フェチ")){matched.push({url:"https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=12307906/tp=8/#tab=0",label:"広島痴女性感フェチ倶楽部"});}
+  if(key.includes("百花繚乱")){matched.push({url:"https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13185096/tp=5/#tab=0",label:"素人専門 百花繚乱"});}
+  if(key.includes("ときめき")||key.includes("アイドル部")){matched.push({url:"https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13351876/tp=12/#tab=0",label:"ときめき☆アイドル部"});}
+  if(key.includes("ぽぼろん")||key.includes("ぽぽろん")||key.includes("ポポロン")){matched.push({url:"https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13487101/tp=1/#tab=0",label:"ぽぼろん"});}
+  if(key.includes("ラブマシーン")||key.includes("lovemachine")){
+   matched.push({url:"https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13373351/tp=6/#tab=0",label:"ラブマシーン"});
+  }
+  if(key.includes("ラズベリー")||key.includes("raspberry")){
+   matched.push({url:"https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13635610/tp=2/#tab=0",label:"ラズベリー"});
+  }
+  return [...new Map(matched.map(v=>{const clean=String(v.url||"").split("#")[0].split("?")[0];const tid=(clean.match(/tid=([0-9]+)/)||[])[1];return [tid||clean,v];})).values()];
+ }
+ const EXCLUDED_STORE_NAMES=["ぽっちゃりmateマシュマロ"];
+ function isExcludedStore(shop){const name=String(shop?.name||"").normalize("NFKC").replace(/[\s　・☆★]/g,"").toLowerCase();return name.includes("ぽっちゃり")||name.includes("ポッチャリ".normalize("NFKC").toLowerCase())||EXCLUDED_STORE_NAMES.some(value=>name.includes(value.normalize("NFKC").replace(/[\s　・☆★]/g,"").toLowerCase()));}
  function renderCastTop(card,shop,casts){
-   card.querySelectorAll(".castheading,.cast,.empty").forEach(node=>node.remove());
-   renderCastTop(card,shop,casts);
-    storeCards.push({card,shop});
-    list.append(card);
+  card.querySelectorAll(".castheading,.cast,.empty").forEach(node=>node.remove());
+  const topCandidates=popularFor(shop,casts),topSeen=new Set(),tops=[];
+  for(const entry of topCandidates){const key=norm(entry.cast.name);if(!key||topSeen.has(key))continue;topSeen.add(key);tops.push(entry);if(tops.length===3)break;}
+  if(tops.length){
+   const label=document.createElement("div");label.className="castheading";label.textContent="公式HP口コミ TOP "+tops.length;card.append(label);
+   tops.forEach((entry,i)=>{
+    const cast=entry.cast,row=document.createElement("div");row.className="cast";
+    if(entry.imageUrl){const img=document.createElement("img");img.src=entry.imageUrl;img.alt=cast.name+"のプロフィール写真";img.loading="lazy";img.referrerPolicy="no-referrer";img.onerror=()=>img.remove();row.append(img);}
+    else{const placeholder=document.createElement("div");placeholder.className="cast-photo-missing";placeholder.textContent="写真未取得";row.append(placeholder);}
+    const info=document.createElement("div");info.className="castinfo";
+    const profile=document.createElement("a");profile.href=entry.profileUrl;profile.target="_blank";profile.rel="noopener noreferrer";profile.textContent=(i+1)+"位 "+cast.name;
+    const details=document.createElement("div");details.className="sub";details.textContent=[cast.age?cast.age+"歳":"",cast.body||cast.measurements||cast.size||""].filter(Boolean).join("｜");
+    const score=document.createElement("div");score.className="sub";score.textContent="公式HP口コミ："+entry.reviewCount+"件";
+    info.append(profile,details,score);row.append(info);card.append(row);
+   });
+  }else{
+   const note=document.createElement("div");note.className="empty";note.textContent="店舗公式HPでキャスト別口コミ数を確認できるデータがありません。";card.append(note);
+  }
+ }
+ async function render(data){
+  const generation=++renderGeneration;
+  for(const controller of activeBoardControllers)controller.abort();
+  activeBoardControllers.clear();boardCheckStarted=false;
+  // Never leave the whole store ranking stuck at 2% while the optional
+  // cast-review source is slow or rate-limited. Store cards must render first.
+  const boardLinksTask=loadBoardLinks().catch(()=>{boardLinksByStore=null;});
+  const castCacheTask=loadSharedCastCache().catch(()=>null);
+  const castCache=await Promise.race([
+   castCacheTask,
+   new Promise(resolve=>setTimeout(()=>resolve(null),12000))
+  ]);
+  await Promise.race([boardLinksTask,new Promise(resolve=>setTimeout(resolve,5000))]);
+  if(generation!==renderGeneration)return;
+  list.replaceChildren();
+  const previous=new Map((data.previousWithin24h?data.previousRecords||[]:[]).map(x=>[String(x.href||""),x.reviewCount]));
+  const casts=castCache?.records||[];
+  const seenStores=new Set(),storeCards=[];
+  const uniqueStores=(data.records||[]).filter(shop=>{
+   if(isExcludedStore(shop))return false;
+   let identity="name:"+storeKey(shop.name);if(identity==="name:"){try{const u=new URL(shop.href);u.hash="";u.search="";identity=u.hostname.toLowerCase().replace(/^www\./,"")+"|"+u.pathname.replace(/\/+$/,"").toLowerCase();}catch{}}
+   if(seenStores.has(identity))return false;
+   seenStores.add(identity);return true;
   });
+  uniqueStores.forEach((shop,visibleIndex)=>{
+   const card=document.createElement("section");card.className="store";
+   const head=document.createElement("div");head.className="storehead";
+   const rank=document.createElement("div");rank.className="rank";rank.textContent="順位確認中";
+   const name=document.createElement("a");name.className="storetitle";name.href=shop.href;name.target="_blank";name.rel="noopener noreferrer";name.textContent=shop.name;
+   const review=document.createElement("div");review.className="review bakusai-count";review.textContent="直近24時間の書き込み：確認待ち";
+   head.append(rank,name,review);card.append(head);
+   const latest=document.createElement("div");latest.className="latest bakusai-latest";latest.textContent="最新書き込み：確認待ち";card.append(latest);
+   const checkState=document.createElement("div");checkState.className="latest bakusai-state";checkState.setAttribute("aria-live","polite");checkState.textContent="掲示板確認：順番待ち";card.append(checkState);
+   const boardLinks=findBoardLinks(shop,boardLinksByStore);
+   if(String(shop.name||"").includes("とびきりかわいい専門")||String(shop.name||"").toLowerCase().includes("you:more")||String(shop.name||"").toLowerCase().includes("youmore")){
+    const youmoreUrl="https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13586715/tp=2/#tab=0";
+    if(!boardLinks.some(item=>item.url.split("#")[0]===youmoreUrl.split("#")[0]))boardLinks.unshift({url:youmoreUrl,label:"You:More掲示板"});
+   }
+   if(String(shop.name||"").includes("MOZAIC")||String(shop.name||"").includes("モザイク")||String(shop.name||"").toLowerCase().includes("mozaic")){
+    const mozaicUrl="https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=12873428/tp=3/#tab=0";
+    if(!boardLinks.some(item=>item.url.split("#")[0]===mozaicUrl.split("#")[0]))boardLinks.unshift({url:mozaicUrl,label:"MOZAIC掲示板"});
+   }
+   if(String(shop.name||"").includes("カサブランカ")&&!String(shop.name||"").includes("MOZAIC")&&!String(shop.name||"").includes("モザイク")&&!String(shop.name||"").toLowerCase().includes("mozaic")){
+    const casablancaUrl="https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13459616/tp=8/#tab=0";
+    if(!boardLinks.some(item=>item.url.split("#")[0]===casablancaUrl.split("#")[0]))boardLinks.unshift({url:casablancaUrl,label:"カサブランカ掲示板"});
+   }
+   if(String(shop.name||"").includes("摩天楼")||String(shop.name||"").toLowerCase().includes("matenrow")){
+    const matenrowUrl="https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13408456/tp=5/#tab=0";
+    if(!boardLinks.some(item=>item.url.split("#")[0]===matenrowUrl.split("#")[0]))boardLinks.unshift({url:matenrowUrl,label:"摩天楼掲示板"});
+   }
+   if(String(shop.name||"").includes("ラズベリー")){
+    const raspberryUrl="https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13635610/tp=2/#tab=0";
+    if(!boardLinks.some(item=>item.url.split("#")[0]===raspberryUrl.split("#")[0]))boardLinks.unshift({url:raspberryUrl,label:"ラズベリー掲示板"});
+   }
+   // Apply the final link list only after all store-specific fallbacks have been added.
+   // This ensures every visible fallback link is also checked for its 24-hour post count.
+   if(boardLinks.length){
+    card.dataset.boardUrls=JSON.stringify([...new Set(boardLinks.map(item=>String(item.url||"").split("#")[0].split("?")[0]).filter(Boolean))]);
+    card.dataset.boardUrl=JSON.parse(card.dataset.boardUrls)[0]||"";
+    review.textContent="直近24時間の書き込み：確認待ち";
+    latest.textContent="最新書き込み：確認待ち";
+    checkState.textContent="掲示板確認：順番待ち";
+   }else{
+    review.textContent="直近24時間の書き込み：掲示板リンク未設定";
+    latest.textContent="最新書き込み：確認対象外";
+    checkState.textContent="掲示板確認：リンク未設定";
+   }
+   if(!boardLinks.length){review.textContent="直近24時間の書き込み：掲示板リンク未設定";latest.textContent="最新書き込み：確認対象外";checkState.textContent="掲示板確認：リンク未設定";}
+   if(boardLinks.length){
+    const board=document.createElement("div");board.className="board-links";
+    const label=document.createElement("div");label.className="board-links-label";label.textContent="爆サイ掲示板";
+    board.append(label);
+    boardLinks.forEach(item=>{const a=document.createElement("a");a.href=item.url;a.target="_blank";a.rel="noopener noreferrer";a.textContent=item.label;a.setAttribute("aria-label",shop.name+"の"+item.label+"を開く");board.append(a);});
+    card.append(board);
+   }
+   renderCastTop(card,shop,casts);
+   storeCards.push({card,shop});
+   list.append(card);
+  });
+  // If shared cast data arrives after the initial 12-second wait, refresh existing cards.
+  if(!castCache){
+   castCacheTask.then(cache=>{
+    if(generation!==renderGeneration||!cache?.records?.length)return;
+    storeCards.forEach(({card,shop})=>renderCastTop(card,shop,cache.records));
+   }).catch(()=>{});
+  }
   if(!(data.records||[]).some(shop=>!isExcludedStore(shop)))status.textContent="掲載対象の店舗データがありません。手動更新してください。";
   await checkBakusaiStatuses(forceBoardRefresh,generation);
   if(generation===renderGeneration)forceBoardRefresh=false;
@@ -259,12 +473,4 @@
  button.addEventListener("click",()=>{forceBoardRefresh=true;load(true);});
  load(false);
 })();
-</script></body></html// The initial wait keeps store ranking responsive. If cast data arrives later,
-// update the already-rendered cards instead of leaving every store blank.
-   if(!castCache){
-    castCacheTask.then(cache=>{
-     if(generation!==renderGeneration||!cache?.records?.length)return;
-     storeCards.forEach(({card,shop})=>renderCastTop(card,shop,cache.records));
-    }).catch(()=>{});
-   }
-   >
+</script></body></html>
