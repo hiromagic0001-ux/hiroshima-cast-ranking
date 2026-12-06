@@ -470,11 +470,11 @@ const server = http.createServer(async (req, res) => {
         // Recent-page requests are the critical path for store ranking. Give
         // Bakusai a realistic response window and one retry instead of failing
         // the newest pages after a short 8-second timeout.
-        const maxAttempts = 2;
+        const maxAttempts = isRolling24h ? 3 : 2;
         for (let attempt = 0; attempt < maxAttempts; attempt++) {
           try {
-            if (attempt) await new Promise(resolve => setTimeout(resolve, isRolling24h ? 500 : 900));
-            const pageHtml = await fetchHtml(pageUrl.toString(), isRolling24h ? 20000 : 12000);
+            if (attempt) await new Promise(resolve => setTimeout(resolve, isRolling24h ? 1800 * attempt : 900));
+            const pageHtml = await fetchHtml(pageUrl.toString(), isRolling24h ? 25000 : 12000);
             parsePostsFromPage(pageHtml);
             const page$ = cheerio.load(pageHtml);
             const blockPostNos = page$('[id="res_block"]').map((_, el) => {
@@ -506,12 +506,12 @@ const server = http.createServer(async (req, res) => {
         // reply numbers; on a cold start, walk until the 48-hour safety boundary.
         const cachedNewPageCount = usePersistentRawCache ? Math.max(1, Math.ceil(Math.max(0, replyCount - cachedReplyCount) / 20)) : 0;
         const recent24PageNumbers = Array.from({ length: Math.min(maxPagesToFetch, usePersistentRawCache ? cachedNewPageCount : 10) }, (_, index) => index + 1);
-        // Fetch recent pages in small batches: preserve the 24-hour boundary check
-        // without serially waiting on every page.
-        for (let offset = 0; offset < recent24PageNumbers.length; offset += 3) {
-          const batchPages = recent24PageNumbers.slice(offset, offset + 3);
-          const batchResults = await Promise.all(batchPages.map(fetchPage));
-          pageFetches.push(...batchResults);checkedPages.push(...batchPages);
+        // Fetch recent pages one at a time. Parallel requests caused 502/503
+        // responses from Bakusai; serial requests with per-page retries are more
+        // reliable and preserve strict completeness checks for the 24-hour count.
+        for (const pageNo of recent24PageNumbers) {
+          const result = await fetchPage(pageNo);
+          pageFetches.push(result);checkedPages.push(pageNo);
           const timestamps = [...extractedPosts.values()].map(post => {
             const match = String(post.date || "").match(/(20\d{2})[年\/.\-]\s?(\d{1,2})[月\/.\-]\s?(\d{1,2})(?:日)?(?:\s*[（(]?[月火水木金土日](?:曜)?[）)]?)?\s+(\d{1,2}):(\d{2})(?::(\d{2}))?/);
             return match ? Date.UTC(Number(match[1]), Number(match[2])-1, Number(match[3]), Number(match[4])-9, Number(match[5]), Number(match[6] || 0)) : null;
