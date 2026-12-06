@@ -1969,8 +1969,10 @@ const server = http.createServer(async (req, res) => {
                       profileNode: nodeInfo(profileCardNode), imageNode: nodeInfo(imageSearchNode), imageDebug });
                   }
                   const imageUrl = [...new Set(imageCandidates)][0] || null;
+                  const officialReviewMatch = context.match(/口コミ(?:数|件数)?\\s*[:：]?\\s*([0-9,]+)\\s*件/);
                   found.push({ name, store: shop.name, href: profileUrl.href, imageUrl,
-                    rank: null, metric: "CityHeaven店舗公式プロフィール（在籍・所属確認専用／人気順位には不使用）",
+                    reviewCount: officialReviewMatch ? Number(officialReviewMatch[1].replace(/,/g, "")) : null,
+                    rank: null, metric: "CityHeaven店舗公式プロフィールのキャスト別口コミ件数",
                     context: context.slice(0, 500) });
                 });
                 const photoDebug = found.filter(x => x.__photoDebug).slice(0, 8);
@@ -2564,7 +2566,7 @@ const server = http.createServer(async (req, res) => {
     for (const record of sourceById.cvnk_casts?.records || []) add(record, "cvnk_casts");
     for (const record of sourceById.fuzoku_reviews?.records || []) add(record, "fuzoku_reviews");
     for (const record of sourceById.nsnn_deli_discovery?.records || []) add(record, "nsnn_deli_discovery");
-    // Official shop-profile discovery adds cast/store/image evidence only.
+    // Official shop-profile discovery adds cast/store/image evidence and its own explicit per-cast review count; this review count is used only for that shop's local TOP 3, never for the overall cast score.
     // It is intentionally absent from rankingSourceIds and cannot change scores.
     for (const record of sourceById.cityheaven_shop_rosters?.records || []) add(record, "cityheaven_shop_rosters");
     // This endpoint serves the Deli-only page. BEST CAST DATA is city-wide and
@@ -2646,7 +2648,8 @@ const server = http.createServer(async (req, res) => {
         evaluatedSourceCount: 0, sourceScores: [], discoverySources: ["cityheaven_shop_rosters"],
         discoveryCount: 1, status: "公式在籍確認・評価データ不足",
         sources: { cityheaven_shop_rosters: { href: roster.href, store: roster.store,
-          imageUrl: roster.imageUrl || null, context: roster.context || "" } }
+          imageUrl: roster.imageUrl || null, reviewCount: roster.reviewCount ?? null,
+          context: roster.context || "" } }
       });
       rosterAddedCount++;
     }
