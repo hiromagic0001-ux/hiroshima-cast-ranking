@@ -62,6 +62,34 @@
    return {cast:c,average:scores.reduce((n,v)=>n+v.points,0)/scores.length};
   }).sort((a,b)=>b.average-a.average||a.cast.name.localeCompare(b.cast.name,"ja")).slice(0,3);
  }
+ let castCacheDiagnostic="共有キャストデータを確認できませんでした。";
+ async function loadSharedCastCache(){
+  const local=cached(CAST_KEY),base="https://hiroshima-cast-refresh-api.onrender.com";
+  try{
+   const response=await fetch(base+"/api/storage/data/casts",{cache:"no-store",mode:"cors",signal:AbortSignal.timeout(15000)});
+   const data=await response.json().catch(()=>null),value=data?.value;
+   if(response.ok&&data?.ok&&Array.isArray(value?.records)&&value.records.length){
+    const shared={...value,savedAt:Number(value.savedAt)||Date.now()};
+    try{localStorage.setItem(CAST_KEY,JSON.stringify(shared));}catch{}
+    castCacheDiagnostic="共有ストレージから"+shared.records.length+"件を取得しました。";
+    return shared;
+   }
+   castCacheDiagnostic="共有ストレージ応答："+response.status+" / "+String(data?.error||"データ形式または件数を確認");
+  }catch(error){castCacheDiagnostic="共有ストレージ接続失敗："+String(error?.message||error).slice(0,100);}
+  try{
+   const response=await fetch(base+"/api/casts/multi-source-ranking",{cache:"no-store",mode:"cors",signal:AbortSignal.timeout(25000)});
+   const data=await response.json().catch(()=>null);
+   if(response.ok&&Array.isArray(data?.records)&&data.records.length){
+    const fallback={...data,savedAt:Date.now()};
+    try{localStorage.setItem(CAST_KEY,JSON.stringify(fallback));}catch{}
+    castCacheDiagnostic="ランキングAPIから"+fallback.records.length+"件を取得しました。";
+    return fallback;
+   }
+   castCacheDiagnostic+=" / ランキングAPI："+response.status+" "+String(data?.error||"データなし");
+  }catch(error){castCacheDiagnostic+=" / ランキングAPI接続失敗："+String(error?.message||error).slice(0,80);}
+  if(local){castCacheDiagnostic+=" / 端末内保存データを使用";return local;}
+  return null;
+ }
  function storeKey(value){return norm(value).replace(/[^a-z0-9ぁ-ゖァ-ヺ一-龯]/g,"");}
  async function loadBoardLinks(){
   if(boardLinksByStore)return boardLinksByStore;
@@ -144,7 +172,7 @@
   await loadBoardLinks();
   list.replaceChildren();
   const previous=new Map((data.previousWithin24h?data.previousRecords||[]:[]).map(x=>[String(x.href||""),x.reviewCount]));
-  const castCache=cached(CAST_KEY),casts=castCache?.records||[];
+  const castCache=await loadSharedCastCache(),casts=castCache?.records||[];
   (data.records||[]).filter(shop=>!isExcludedStore(shop)).forEach((shop,visibleIndex)=>{
    const card=document.createElement("section");card.className="store";
    const head=document.createElement("div");head.className="storehead";
@@ -208,7 +236,7 @@
      info.append(profile,details,score);row.append(img,info);card.append(row);
     });
    }else{
-    const note=document.createElement("div");note.className="empty";note.textContent=casts.length?"写真・プロフィール・独立2媒体以上の条件を満たすキャストは未確認です。":"キャストランキングの保存データがありません。キャストランキングページを一度開くと、確認済みキャストをこの欄にも表示できます。";card.append(note);
+    const note=document.createElement("div");note.className="empty";note.textContent=casts.length?"写真・プロフィール・独立2媒体以上の条件を満たすキャストは未確認です。":"キャストランキングのデータを取得できませんでした。"+castCacheDiagnostic;card.append(note);
    }
    list.append(card);
   });
