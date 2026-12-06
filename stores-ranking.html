@@ -21,7 +21,7 @@
  let boardLinksByStore=null;
  const status=document.getElementById("status"),list=document.getElementById("list"),button=document.getElementById("refresh");
  const progressStage=document.getElementById("progress-stage"),progressPercent=document.getElementById("progress-percent"),progressFill=document.getElementById("progress-fill");
- let forceBoardRefresh=false,boardCheckStarted=false,renderGeneration=0,activeBoardController=null
+ let forceBoardRefresh=false,boardCheckStarted=false,renderGeneration=0;const activeBoardControllers=new Set()
  const BOARD_STATUS_KEY="hiroshima-cast-ranking:bakusai-24h-status:v1";
  const BOARD_STATUS_TTL=24*60*60*1000;
  function readBoardStatus(url){try{const all=JSON.parse(localStorage.getItem(BOARD_STATUS_KEY)||"{}");const item=all[url];if(!item||!Number.isFinite(item.savedAt))return null;const age=Date.now()-item.savedAt;if(age<0)return null;const valid=item.recent24Complete===true&&Number.isFinite(item.recent24Count);const blocked=/アクセスエラー|アクセス制限|一時停止|temporarily_blocked/i.test(String(item.error||""));const ttl=valid?BOARD_STATUS_TTL:blocked?10*60*1000:5*60*1000;return age<ttl?item:null;}catch{return null;}}
@@ -87,55 +87,38 @@
  let castCacheDiagnostic="共有キャストデータを確認できませんでした。";
  async function loadSharedCastCache(){
   const local=cached(CAST_KEY);
+  if(local){castCacheDiagnostic="端末内の保存済みキャストデータを使用";return local;}
   const base="https://hiroshima-cast-refresh-api.onrender.com";
   try{
-   const response=await fetch(base+"/api/storage/data/casts",{cache:"no-store",mode:"cors",signal:AbortSignal.timeout(15000)});
+   const response=await fetch(base+"/api/storage/data/casts",{cache:"no-store",mode:"cors",signal:AbortSignal.timeout(8000)});
    const data=await response.json().catch(()=>null),value=data?.value;
    if(response.ok&&data?.ok&&Array.isArray(value?.records)&&value.records.length){
     const shared={...value,savedAt:Number(value.savedAt)||Date.now()};
     try{localStorage.setItem(CAST_KEY,JSON.stringify(shared));}catch{}
-    castCacheDiagnostic="共有ストレージから"+shared.records.length+"件を取得しました。";
-    return shared;
+    castCacheDiagnostic="共有ストレージから"+shared.records.length+"件を取得しました。";return shared;
    }
    castCacheDiagnostic="共有ストレージ応答："+response.status+" / "+String(data?.error||"データ形式または件数を確認");
-  }catch(error){
-   castCacheDiagnostic="共有ストレージ接続失敗："+String(error?.message||error).slice(0,100);
-   console.warn("shared cast cache unavailable:",error);
-  }
-  // If the persistent store is temporarily unavailable, use the ranking API's
-  // own cache/refresh route as a read-only fallback. It may return the current
-  // cached ranking immediately and repopulate persistent storage after refresh.
+  }catch(error){castCacheDiagnostic="共有ストレージ接続失敗："+String(error?.message||error).slice(0,100);}
   try{
-   const response=await fetch(base+"/api/casts/multi-source-ranking",{cache:"no-store",mode:"cors",signal:AbortSignal.timeout(25000)});
+   const response=await fetch(base+"/api/casts/multi-source-ranking",{cache:"no-store",mode:"cors",signal:AbortSignal.timeout(8000)});
    const data=await response.json().catch(()=>null);
    if(response.ok&&Array.isArray(data?.records)&&data.records.length){
-    const fallback={...data,savedAt:Date.now()};
-    try{localStorage.setItem(CAST_KEY,JSON.stringify(fallback));}catch{}
-    castCacheDiagnostic="ランキングAPIから"+fallback.records.length+"件を取得しました。";
-    return fallback;
+    const fallback={...data,savedAt:Date.now()};try{localStorage.setItem(CAST_KEY,JSON.stringify(fallback));}catch{}
+    castCacheDiagnostic="ランキングAPIから"+fallback.records.length+"件を取得しました。";return fallback;
    }
    castCacheDiagnostic+=" / ランキングAPI："+response.status+" "+String(data?.error||"データなし");
-  }catch(error){
-   castCacheDiagnostic+=" / ランキングAPI接続失敗："+String(error?.message||error).slice(0,80);
-  }
-  if(local){castCacheDiagnostic+=" / 端末内保存データを使用";return local;}
+  }catch(error){castCacheDiagnostic+=" / ランキングAPI接続失敗："+String(error?.message||error).slice(0,80);}
   return null;
  }
  async function loadBoardLinks(){
   if(boardLinksByStore)return boardLinksByStore;
   boardLinksByStore={};
   try{
-   let manifest=null;
-   // Main site publishes the repository root; portal publishes /switcher as its web root.
-   // Try both public paths so the same page works on either Render static site.
-   for(const path of [BOARD_MANIFEST,"/board-thread-manifest.json","/switcher/board-thread-manifest.json"]){
-    try{
-     const response=await fetch(path,{cache:"no-store",signal:AbortSignal.timeout(5000)});
-     if(!response.ok)continue;
-     const candidate=await response.json();
-     if(Array.isArray(candidate.records)){manifest=candidate;break;}
-    }catch(_){}
-   }
+   const paths=[BOARD_MANIFEST,"/board-thread-manifest.json","/switcher/board-thread-manifest.json"];
+   const candidates=await Promise.all(paths.map(async path=>{
+    try{const response=await fetch(path,{cache:"no-store",signal:AbortSignal.timeout(4000)});if(!response.ok)return null;const value=await response.json();return Array.isArray(value.records)?value:null;}catch{return null;}
+   }));
+   const manifest=candidates.find(Boolean);
    if(!manifest)throw new Error("manifest unavailable");
    const seen=new Set();
    (manifest.records||[]).forEach(row=>{
@@ -199,14 +182,13 @@
  function isExcludedStore(shop){const name=String(shop?.name||"").normalize("NFKC").replace(/[\s　・☆★]/g,"").toLowerCase();return name.includes("ぽっちゃり")||name.includes("ポッチャリ".normalize("NFKC").toLowerCase())||EXCLUDED_STORE_NAMES.some(value=>name.includes(value.normalize("NFKC").replace(/[\s　・☆★]/g,"").toLowerCase()));}
  async function render(data){
   const generation=++renderGeneration;
-  if(activeBoardController)activeBoardController.abort();
-  activeBoardController=null;boardCheckStarted=false;
-  await loadBoardLinks();
+  for(const controller of activeBoardControllers)controller.abort();
+  activeBoardControllers.clear();boardCheckStarted=false;
+  const [__,castCache]=await Promise.all([loadBoardLinks(),loadSharedCastCache()]);
   if(generation!==renderGeneration)return;
   list.replaceChildren();
   const previous=new Map((data.previousWithin24h?data.previousRecords||[]:[]).map(x=>[String(x.href||""),x.reviewCount]));
-  const castCache=await loadSharedCastCache(),casts=castCache?.records||[];
-  if(generation!==renderGeneration)return;
+  const casts=castCache?.records||[];
   const seenStores=new Set();
   const uniqueStores=(data.records||[]).filter(shop=>{
    if(isExcludedStore(shop))return false;
@@ -317,10 +299,10 @@
      count.textContent="直近24時間の書き込み：確認中（通信中）";latest.textContent="最新書き込み：取得中";
      const heartbeat=setInterval(()=>{const sec=Math.floor((Date.now()-startedAt)/1000);state.textContent="掲示板確認："+(index+1)+"/"+cards.length+"店舗・通信中（"+sec+"秒）";},1000);
      try{
-      const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),90000);activeBoardController=controller;
+      const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),25000);activeBoardControllers.add(controller);
       let response,data;
       try{response=await fetch(BAKUSAI_API+"?window=24h&url="+encodeURIComponent(boardUrl),{cache:"no-store",mode:"cors",signal:controller.signal});data=await response.json();}
-      finally{clearTimeout(timeout);if(activeBoardController===controller)activeBoardController=null;}
+      finally{clearTimeout(timeout);activeBoardControllers.delete(controller);}
       if(generation!==renderGeneration){clearInterval(heartbeat);return false;}
       if(!response.ok||!data.ok)throw new Error(data.detail||data.error||"取得失敗");
       result={recent24Complete:data.recent24Complete===true,recent24Count:Number.isFinite(data.recent24Count)?data.recent24Count:null,latestPostAt:data.latestPostAt||null,error:null};writeBoardStatus(boardUrl,result);
@@ -352,15 +334,18 @@
   }else{
    status.textContent="爆サイ24時間件数を確認中："+cachedCount+"/"+total+"店舗は保存済み";
   }
-  let blocked=false;
-  for(let i=0;i<cards.length;i++){
-   if(generation!==renderGeneration)return;
-   if(!force){let u=[];try{u=JSON.parse(cards[i].dataset.boardUrls||'[]');}catch{}if(!u.length&&cards[i].dataset.boardUrl)u=[cards[i].dataset.boardUrl];if(u.length&&u.every(url=>readBoardStatus(url)))continue;}
-   const ok=await check(cards[i],i);
-   if(generation!==renderGeneration)return;
-   if(!ok){blocked=true;for(let j=i+1;j<cards.length;j++){const count=cards[j].querySelector(".bakusai-count"),latest=cards[j].querySelector(".bakusai-latest"),state=cards[j].querySelector(".bakusai-state");count.textContent="直近24時間の書き込み：未確認（爆サイ側アクセス制限）";latest.textContent="最新書き込み：未確認";state.textContent="掲示板確認：アクセス制限のため中断";}break;}
-   if(i<cards.length-1)await new Promise(resolve=>setTimeout(resolve,1200));
-  }
+  let blocked=false,nextCardIndex=0;
+  const worker=async()=>{
+   while(generation===renderGeneration&&!blocked){
+    const i=nextCardIndex++;if(i>=cards.length)return;
+    if(!force){let u=[];try{u=JSON.parse(cards[i].dataset.boardUrls||'[]');}catch{}if(!u.length&&cards[i].dataset.boardUrl)u=[cards[i].dataset.boardUrl];if(u.length&&u.every(url=>readBoardStatus(url)))continue;}
+    const ok=await check(cards[i],i);
+    if(!ok){blocked=true;return;}
+   }
+  };
+  await Promise.all(Array.from({length:Math.min(3,cards.length)},()=>worker()));
+  if(generation!==renderGeneration)return;
+  if(blocked){for(const card of cards){const state=card.querySelector(".bakusai-state");if(state?.textContent.includes("順番待ち")){const count=card.querySelector(".bakusai-count"),latest=card.querySelector(".bakusai-latest");count.textContent="直近24時間の書き込み：未確認（爆サイ側アクセス制限）";latest.textContent="最新書き込み：未確認";state.textContent="掲示板確認：アクセス制限のため中断";completedCards.add(card);}}}
 
   if(generation!==renderGeneration)return;
   const countOf=card=>{
