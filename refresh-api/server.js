@@ -6,6 +6,7 @@ const SOURCE_URL = "https://estama.jp/etc/ranking/therapist/3401/";
 const ALLOWED_ORIGIN = "https://hiroshima-cast-portal.onrender.com";
 const ALLOWED_ORIGINS = new Set([ALLOWED_ORIGIN, "https://hiroshima-cast-ranking.onrender.com", "https://hiroshima-mens-esthe.onrender.com", "https://hiroshima-soapland.onrender.com"]);
 let lastFetchAt = 0;
+let bakusaiAccessBlockedUntil = 0;
 let cachedInspection = null;
 let rankingLinkAuditJob = null;
 let cachedMultiSourceRanking = null;
@@ -156,6 +157,10 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (pathname === "/api/bakusai/thread-status" && req.method === "GET") {
+    if (Date.now() < bakusaiAccessBlockedUntil) {
+      const retryAfterSeconds = Math.ceil((bakusaiAccessBlockedUntil - Date.now()) / 1000);
+      return send(res, 503, { ok: false, error: "bakusai_temporarily_blocked", detail: "爆サイ側のアクセス制限を検知したため、自動再取得を一時停止しています。約" + Math.ceil(retryAfterSeconds / 60) + "分後に再試行してください。", retryAfterSeconds }, origin);
+    }
     if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);
     const rawUrl = requestUrl.searchParams.get("url") || "";
     const mentionNames = (requestUrl.searchParams.get("names") || "").split("|").map(value => value.normalize("NFKC").trim()).filter(value => value && value.length <= 30).slice(0, 16);
@@ -216,8 +221,9 @@ const server = http.createServer(async (req, res) => {
       const title = $("title").first().text().replace(/\s+/g, " ").trim();
       const bodyText = $("body").text().replace(/\s+/g, " ");
       if (/アクセスエラー|アクセスが制限/i.test(title + " " + bodyText.slice(0, 1200))) {
-        console.log(JSON.stringify({ event: "bakusai_access_blocked", title, htmlBytes: Buffer.byteLength(html) }));
-        return send(res, 502, { ok: false, error: "bakusai_access_blocked", detail: "爆サイ側からアクセスエラーページが返されました。投稿本文は取得できていません。" }, origin);
+        bakusaiAccessBlockedUntil = Date.now() + 10 * 60 * 1000;
+        console.log(JSON.stringify({ event: "bakusai_access_blocked", title, htmlBytes: Buffer.byteLength(html), cooldownUntil: new Date(bakusaiAccessBlockedUntil).toISOString() }));
+        return send(res, 502, { ok: false, error: "bakusai_access_blocked", detail: "爆サイ側からアクセスエラーページが返されました。投稿本文は取得できていません。アクセス集中を避けるため10分間は自動再取得を停止します。" }, origin);
       }
       let replyCount = null;
       $('[class*="res_count"],[class*="rescount"],[class*="thread_count"],[data-res-count]').each((_, el) => {
