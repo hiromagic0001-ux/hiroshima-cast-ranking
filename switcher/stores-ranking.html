@@ -6,7 +6,7 @@
 </style></head><body>
 <header><h1>広島市 店舗人気ランキング</h1><p>24時間でリセットされる口コミ件数を取得時点で比較した店舗ランキング</p></header>
 <nav><a class="navlink" href="/">キャストランキングへ ↗</a><a class="navlink" href="/stores.html#deli">店舗ホームページ一覧 ↗</a></nav>
-<main><div id="status" class="status">保存済みデータを確認しています…</div><div class="progress-wrap" aria-live="polite"><div class="progress-meta"><span id="progress-stage">待機中</span><strong id="progress-percent">0%</strong></div><div class="progress-track"><div id="progress-fill" class="progress-fill"></div></div><div class="progress-note">取得・解析工程の進捗目安（通信量そのものの割合ではありません）</div></div><button id="refresh">店舗ランキングを手動更新</button><div id="cast-data-notice" class="cast-data-notice" role="status" hidden></div><div id="list"></div></main>
+<main><div id="status" class="status">保存済みデータを確認しています…</div><div class="progress-wrap" aria-live="polite"><div class="progress-meta"><span id="progress-stage">待機中</span><strong id="progress-percent">0%</strong></div><div class="progress-track"><div id="progress-fill" class="progress-fill"></div></div><div class="progress-note">取得・解析工程の進捗目安（通信量そのものの割合ではありません）</div></div><button id="refresh">店舗ランキングを手動更新</button><div id="list"></div></main>
 <script>
 (()=> {
  const API="https://hiroshima-cast-refresh-api.onrender.com/api/stores/cityheaven-ranking";
@@ -16,7 +16,7 @@
  const TTL=24*60*60*1000;
  const BOARD_MANIFEST="/switcher/board-thread-manifest.json";
  let boardLinksByStore=null;
- const status=document.getElementById("status"),list=document.getElementById("list"),button=document.getElementById("refresh"),castDataNotice=document.getElementById("cast-data-notice");
+ const status=document.getElementById("status"),list=document.getElementById("list"),button=document.getElementById("refresh");
  const progressStage=document.getElementById("progress-stage"),progressPercent=document.getElementById("progress-percent"),progressFill=document.getElementById("progress-fill");
  let forceBoardRefresh=false;
  const BOARD_STATUS_KEY="hiroshima-cast-ranking:bakusai-24h-status:v1";
@@ -124,13 +124,12 @@
   return [...new Map(matched.map(v=>{const clean=String(v.url||"").split("#")[0].split("?")[0];const tid=(clean.match(/tid=([0-9]+)/)||[])[1];return [tid||clean,v];})).values()];
  }
  const EXCLUDED_STORE_NAMES=["ぽっちゃりmateマシュマロ"];
- async function loadSavedCastRecords(){try{const response=await fetch("https://hiroshima-cast-refresh-api.onrender.com/api/storage/data/casts",{cache:"no-store",mode:"cors",signal:AbortSignal.timeout(8000)});if(!response.ok)throw new Error("HTTP "+response.status);const payload=await response.json();return payload.ok&&Array.isArray(payload.value?.records)?payload.value.records:[];}catch(error){console.warn("cast data load failed:",error);return [];}}
  function isExcludedStore(shop){const name=String(shop?.name||"").normalize("NFKC").replace(/[\s　・☆★]/g,"").toLowerCase();return name.includes("ぽっちゃり")||name.includes("ポッチャリ".normalize("NFKC").toLowerCase())||EXCLUDED_STORE_NAMES.some(value=>name.includes(value.normalize("NFKC").replace(/[\s　・☆★]/g,"").toLowerCase()));}
  async function render(data){
   await loadBoardLinks();
   list.replaceChildren();
   const previous=new Map((data.previousWithin24h?data.previousRecords||[]:[]).map(x=>[String(x.href||""),x.reviewCount]));
-  const casts=await loadSavedCastRecords();castDataNotice.hidden=casts.length>0;castDataNotice.textContent=casts.length?"":"キャストランキングの保存データがありません。キャストランキングページを一度開くと、確認済みキャストを店舗別に表示できます。";
+  const castCache=cached(CAST_KEY),casts=castCache?.records||[];
   (data.records||[]).filter(shop=>!isExcludedStore(shop)).forEach((shop,visibleIndex)=>{
    const card=document.createElement("section");card.className="store";
    const head=document.createElement("div");head.className="storehead";
