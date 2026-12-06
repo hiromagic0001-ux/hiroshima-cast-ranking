@@ -334,7 +334,7 @@
    if(!ok){blocked=true;for(let j=i+1;j<cards.length;j++){const count=cards[j].querySelector(".bakusai-count"),latest=cards[j].querySelector(".bakusai-latest"),state=cards[j].querySelector(".bakusai-state");count.textContent="直近24時間の書き込み：未確認（爆サイ側アクセス制限）";latest.textContent="最新書き込み：未確認";state.textContent="掲示板確認：アクセス制限のため中断";}break;}
    if(i<cards.length-1)await new Promise(resolve=>setTimeout(resolve,1200));
   }
-  const allCards=[...list.querySelectorAll(".store")];
+
   const countOf=card=>{
    const el=card.querySelector(".bakusai-count");
    const value=el?.dataset.count;
