@@ -1892,11 +1892,15 @@ const server = http.createServer(async (req, res) => {
           // evidence only and are never used as cast popularity scores.
           const storeRosterRecords = [];
           const storeRosterAudit = [];
-          // Keep the full shop roster pass within the frontend's 90-second
-          // request budget: fetch ten shops concurrently and cap each origin/mirror
-          // attempt at 6.5 seconds. Slow shops fail independently; other shops survive.
-          for (let offset = 0; offset < records.length; offset += 3) {
-            const batch = records.slice(offset, offset + 3);
+          // Fetch five shops per batch; log each batch so upstream stalls are visible.
+          // Each shop is isolated: a slow shop must not discard successful roster results.
+          for (let offset = 0; offset < records.length; offset += 5) {
+            const batch = records.slice(offset, offset + 5);
+            console.info(JSON.stringify({ event: "cityheaven_shop_roster_batch_started",
+              batch: Math.floor(offset / 5) + 1, batchCount: Math.ceil(records.length / 5),
+              completedBefore: offset, shopCount: batch.length,
+              shops: batch.map(shop => shop.name) }));
+            const batchStartedAt = Date.now();
             const batches = await Promise.all(batch.map(async shop => {
               try {
                 const shopPage = await fetchPage({ id: "cityheaven_shop_roster",
@@ -2015,6 +2019,11 @@ const server = http.createServer(async (req, res) => {
                 photoDebug: result.photoDebug || [] });
               storeRosterRecords.push(...result.records);
             }
+            console.info(JSON.stringify({ event: "cityheaven_shop_roster_batch_finished",
+              batch: Math.floor(offset / 5) + 1, completedShops: Math.min(offset + batch.length, records.length),
+              totalShops: records.length, successfulShops: batches.filter(row => row.ok).length,
+              failedShops: batches.filter(row => !row.ok).map(row => ({ shop: row.shop, error: row.error || null })),
+              profileCount: storeRosterRecords.length, elapsedMs: Date.now() - batchStartedAt }));
           }
           const uniqueStoreRoster = [...new Map(storeRosterRecords.map(record => [record.href, record])).values()];
           // Review counts are collected for the full roster first. Individual profile
@@ -2023,8 +2032,12 @@ const server = http.createServer(async (req, res) => {
           const cityHeavenPhotoMatches = [];
           // Retry official review totals independently from profile-photo retrieval.
           // A slow/blocked portrait page must not prevent a cast's review count from being checked.
+          const reviewRetryTargets = uniqueStoreRoster.filter(record => record.reviewCount == null || record.reviewCount === "");
+          console.info(JSON.stringify({ event: "cityheaven_review_retry_started",
+            rosterCount: uniqueStoreRoster.length, retryTargets: reviewRetryTargets.length,
+            stores: [...new Set(reviewRetryTargets.map(record => record.store))].length }));
           const reviewRetryRows = await mapWithConcurrency(
-            uniqueStoreRoster.filter(record => record.reviewCount == null || record.reviewCount === ""),
+            reviewRetryTargets,
             16,
             async record => {
               try {
