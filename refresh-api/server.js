@@ -2361,9 +2361,18 @@ const server = http.createServer(async (req, res) => {
       fresh: null, recordCount: cityHeavenShopRosterRecords.length,
       records: cityHeavenShopRosterRecords
     };
+    const cityHeavenReviewRows = cityHeavenShopRosterRecords
+      .filter(record => Number.isFinite(Number(record.reviewCount)) && record.reviewCount !== null && record.reviewCount !== undefined)
+      .sort((a, b) => Number(b.reviewCount) - Number(a.reviewCount));
     console.info(JSON.stringify({ event: "cityheaven_shop_roster_discovery",
       shopCount: sourceById.cityheaven_shop_ranking?.records?.length || 0,
       profileCount: cityHeavenShopRosterRecords.length,
+      reviewCountRecordCount: cityHeavenReviewRows.length,
+      reviewCountStoreCount: new Set(cityHeavenReviewRows.map(record => record.store)).size,
+      reviewCountSamples: cityHeavenReviewRows.slice(0, 15).map(record => ({
+        name: record.name, store: record.store, reviewCount: record.reviewCount,
+        profile: record.href, hasPhoto: Boolean(record.imageUrl)
+      })),
       shops: sourceById.cityheaven_shop_ranking?.diagnostics?.storeRosterAudit || [] }));
     // Derive a separate review-volume metric from explicit review counts on the
     // current Deli roster. This is not an additional publisher; the scoring gate
