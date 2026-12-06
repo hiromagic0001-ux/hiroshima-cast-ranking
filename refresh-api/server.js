@@ -2017,120 +2017,15 @@ const server = http.createServer(async (req, res) => {
             }
           }
           const uniqueStoreRoster = [...new Map(storeRosterRecords.map(record => [record.href, record])).values()];
-          // Fetch each individual profile and accept a portrait only when its
-          // CityHeaven CDN filename contains the exact girlid from that URL.
-          // This avoids matching a neighboring cast's image by name or position.
+          // Review counts are collected for the full roster first. Individual profile
+          // pages are fetched only for each store's verified top three, avoiding
+          // hundreds of redundant profile requests on every ranking refresh.
           const cityHeavenPhotoMatches = [];
-          // Individual profile pages also expose per-cast review totals. Process
-          // them concurrently; batches of three made the 265-profile pass too slow.
-          const profilePhotoRows = await mapWithConcurrency(uniqueStoreRoster, 10, async record => {
-              const idMatch = String(record.href || "").match(/girlid-(\d+)/i);
-              if (!idMatch) return { record, imageUrl: null, reason: "profile_id_missing" };
-              const girlId = idMatch[1];
-              try {
-                const detail = await fetchPage({ id: "cityheaven_cast_profile_photo",
-                  label: "CityHeaven個別プロフィール写真取得", url: record.href, timeoutMs: 6500 });
-                const $detail = detail.$;
-                 const profileText = $detail("body").text().replace(/\s+/g, " ").trim();
-                 const profileReviewMatch = profileText.match(/口コミ(?:数|件数)?\s*[:：]?\s*([0-9,]+)\s*件/) || profileText.match(/([0-9,]+)\s*件(?:の)?口コミ/);
-                 if (record.reviewCount == null && profileReviewMatch) record.reviewCount = Number(profileReviewMatch[1].replace(/,/g, ""));
-                // CityHeaven publishes the actual per-cast total on the official
-                // reviews page filtered by girlid, not in the profile body.
-                if (record.reviewCount == null) {
-                  try {
-                    const profileUrl = new URL(record.href);
-                    const girlId = profileUrl.pathname.match(/girlid-(\d+)/i)?.[1];
-                    if (girlId) {
-                      profileUrl.pathname = profileUrl.pathname.replace(/girlid-\d+\/?$/i, "reviews/");
-                      profileUrl.search = "";
-                      profileUrl.searchParams.set("girlid", girlId);
-                      const reviewPage = await fetchPage({ id: "cityheaven_cast_review_total",
-                        label: "CityHeaven公式キャスト別口コミ一覧", url: profileUrl.href, timeoutMs: 6500 });
-                      const reviewText = reviewPage.$("body").text().replace(/\s+/g, " ").trim();
-                      const totalMatch = reviewText.match(/口コミの信頼性向上への取り組みについて\s*([0-9,]+)\s*件/);
-                      if (totalMatch) record.reviewCount = Number(totalMatch[1].replace(/,/g, ""));
-                      if (record.reviewCount != null) record.reviewCountHref = profileUrl.href;
-                    }
-                  } catch {}
-                }
-                const rawImages = [];
-                const addRaw = value => {
-                  const raw = String(value || "").trim();
-                  if (!raw) return;
-                  const entries = /srcset/i.test(raw)
-                    ? raw.split(",").map(part => part.trim().split(/\\s+/)[0])
-                    : [raw];
-                  for (const entry of entries) {
-                    try { rawImages.push(new URL(entry, detail.url || record.href).href); } catch {}
-                  }
-                };
-                $detail("img,source").each((_, el) => {
-                  const node = $detail(el);
-                  for (const attr of ["src", "data-src", "data-lazy-src", "data-original",
-                    "data-original-src", "srcset", "data-srcset"]) addRaw(node.attr(attr));
-                });
-                for (const key of ["og:image", "twitter:image", "twitter:image:src"]) {
-                  addRaw($detail(`meta[property="${key}"],meta[name="${key}"]`).first().attr("content"));
-                }
-                const imageUrl = [...new Set(rawImages)].find(value => {
-                  try {
-                    const url = new URL(value);
-                    const filename = url.pathname.split("/").pop() || "";
-                    const filenameId = filename.match(/^gr(?:dr|pe|pb)0*(\d+)/i)?.[1] || null;
-                    return isVerifiedImageAsset(url.href) &&
-                      /^(?:img|img2)\.cityheaven\.net$/i.test(url.hostname) &&
-                      (url.pathname.toLowerCase().includes("/img/girls/") ||
-                       url.pathname.toLowerCase().includes("/img/girl/")) &&
-                      filenameId === girlId;
-                  } catch { return false; }
-                }) || null;
-                return { record, imageUrl, reason: imageUrl ? "exact_profile_id" : "no_exact_id_image",
-                  pageTitle: detail.title || null, imageCandidates: rawImages.length,
-                  imageCandidatePaths: rawImages.filter(value => {
-                    try {
-                      const candidate = new URL(value);
-                      return /^(?:img|img2)\.cityheaven\.net$/i.test(candidate.hostname) &&
-                        /\/img\/girls?\//i.test(candidate.pathname);
-                    } catch { return false; }
-                  }).map(value => {
-                    try { const candidate = new URL(value); return candidate.hostname + candidate.pathname; }
-                    catch { return String(value).slice(0, 180); }
-                  }) };
-              } catch (error) {
-                return { record, imageUrl: null, reason: String(error?.message || error).slice(0, 120) };
-              }
-          });
-          for (const row of profilePhotoRows) {
-            if (!row.imageUrl) continue;
-            row.record.imageUrl = row.imageUrl;
-            row.record.imageSource = "cityheaven_individual_profile_exact_id";
-            cityHeavenPhotoMatches.push({ name: row.record.name, store: row.record.store,
-              href: row.record.href, imageUrl: row.imageUrl });
-          }
-          console.info(JSON.stringify({ event: "cityheaven_profile_page_photo_match",
-            profileCount: profilePhotoRows.length, matchedPhotoCount: cityHeavenPhotoMatches.length,
-            failedCount: profilePhotoRows.length - cityHeavenPhotoMatches.length,
-            samples: cityHeavenPhotoMatches.slice(0, 15).map(row => ({
-              name: row.name, store: row.store,
-              imagePath: (() => { try { return new URL(row.imageUrl).pathname; } catch { return null; } })()
-            })),
-            failureSamples: profilePhotoRows.filter(row => !row.imageUrl).slice(0, 8)
-              .map(row => ({ name: row.record.name, href: row.record.href,
-                reason: row.reason, pageTitle: row.pageTitle || null,
-                imageCandidates: row.imageCandidates || 0,
-                imageCandidatePaths: row.imageCandidatePaths || [],
-                portraitCandidatePaths: (row.imageCandidatePaths || []).filter(path =>
-                  /(?:img|img2)\.cityheaven\.net\/img\/girls?\//i.test(path)),
-                portraitCandidateIds: (row.imageCandidatePaths || []).filter(path =>
-                  /(?:img|img2)\.cityheaven\.net\/img\/girls?\//i.test(path))
-                  .map(path => path.match(/gr(?:dr|pe|pb)0*(\d+)/i)?.[1] || null) })) }));
-
-
           // Retry official review totals independently from profile-photo retrieval.
           // A slow/blocked portrait page must not prevent a cast's review count from being checked.
           const reviewRetryRows = await mapWithConcurrency(
             uniqueStoreRoster.filter(record => record.reviewCount == null || record.reviewCount === ""),
-            8,
+            16,
             async record => {
               try {
                 const profileUrl = new URL(record.href);
@@ -2140,7 +2035,7 @@ const server = http.createServer(async (req, res) => {
                 profileUrl.search = "";
                 profileUrl.searchParams.set("girlid", girlId);
                 const reviewPage = await fetchPage({ id: "cityheaven_cast_review_total_retry",
-                  label: "CityHeaven公式キャスト別口コミ件数再確認", url: profileUrl.href, timeoutMs: 10000 });
+                  label: "CityHeaven公式キャスト別口コミ件数再確認", url: profileUrl.href, timeoutMs: 6500 });
                 const reviewText = reviewPage.$("body").text().replace(/\s+/g, " ").trim();
                 const patterns = [
                   /口コミの信頼性向上への取り組みについて\s*([0-9,]+)\s*件/,
@@ -2190,6 +2085,69 @@ const server = http.createServer(async (req, res) => {
             missingReviewCountSamples: uniqueStoreRoster.filter(record =>
               record.reviewCount === null || record.reviewCount === undefined || record.reviewCount === "")
               .slice(0, 12).map(record => ({ name: record.name, store: record.store, profile: record.href }))
+          }));
+          // After official review totals have been checked, fetch photos only
+          // for the three highest-count casts in each store. Never rank by photos,
+          // roster order, or an unverified/missing review total.
+          const topThreePhotoTargets = [];
+          const reviewEligibleByStore = new Map();
+          for (const record of uniqueStoreRoster) {
+            if (record.reviewCount === null || record.reviewCount === undefined ||
+                record.reviewCount === "" || !Number.isFinite(Number(record.reviewCount))) continue;
+            const key = String(record.store || "").normalize("NFKC").trim();
+            if (!reviewEligibleByStore.has(key)) reviewEligibleByStore.set(key, []);
+            reviewEligibleByStore.get(key).push(record);
+          }
+          for (const rows of reviewEligibleByStore.values()) {
+            rows.sort((a, b) => Number(b.reviewCount) - Number(a.reviewCount));
+            topThreePhotoTargets.push(...rows.slice(0, 3));
+          }
+          const topPhotoRows = await mapWithConcurrency(topThreePhotoTargets, 10, async record => {
+            const girlId = String(record.href || "").match(/girlid-(\\d+)/i)?.[1];
+            if (!girlId) return { record, imageUrl: null, reason: "profile_id_missing" };
+            try {
+              const detail = await fetchPage({ id: "cityheaven_top_three_profile_photo",
+                label: "CityHeaven店舗上位3名プロフィール写真", url: record.href, timeoutMs: 6500 });
+              const rawImages = [];
+              const addRaw = value => {
+                const raw = String(value || "").trim();
+                if (!raw) return;
+                const entries = /srcset/i.test(raw) ? raw.split(",").map(part => part.trim().split(/\\s+/)[0]) : [raw];
+                for (const entry of entries) { try { rawImages.push(new URL(entry, detail.url || record.href).href); } catch {} }
+              };
+              detail.$("img,source").each((_, el) => {
+                const node = detail.$(el);
+                for (const attr of ["src","data-src","data-lazy-src","data-original","data-original-src","srcset","data-srcset"]) addRaw(node.attr(attr));
+              });
+              for (const key of ["og:image","twitter:image","twitter:image:src"])
+                addRaw(detail.$(`meta[property="${key}"],meta[name="${key}"]`).first().attr("content"));
+              const imageUrl = [...new Set(rawImages)].find(value => {
+                try {
+                  const url = new URL(value), filename = url.pathname.split("/").pop() || "";
+                  const filenameId = filename.match(/^gr(?:dr|pe|pb)0*(\\d+)/i)?.[1] || null;
+                  return isVerifiedImageAsset(url.href) &&
+                    /^(?:img|img2)\\.cityheaven\\.net$/i.test(url.hostname) &&
+                    /\\/img\\/girls?\\//i.test(url.pathname) && filenameId === girlId;
+                } catch { return false; }
+              }) || null;
+              if (imageUrl) {
+                record.imageUrl = imageUrl;
+                record.imageSource = "cityheaven_top_three_individual_profile_exact_id";
+              }
+              return { record, imageUrl, reason: imageUrl ? "exact_profile_id" : "no_exact_id_image" };
+            } catch (error) {
+              return { record, imageUrl: null, reason: String(error?.message || error).slice(0, 120) };
+            }
+          });
+          for (const row of topPhotoRows) if (row.imageUrl) cityHeavenPhotoMatches.push({
+            name: row.record.name, store: row.record.store, href: row.record.href, imageUrl: row.imageUrl
+          });
+          console.info(JSON.stringify({ event: "cityheaven_top_three_profile_photo_audit",
+            targetCount: topThreePhotoTargets.length, matchedPhotoCount: cityHeavenPhotoMatches.length,
+            failedCount: topPhotoRows.filter(row => !row.imageUrl).length,
+            targets: topThreePhotoTargets.map(row => ({ name: row.name, store: row.store,
+              reviewCount: Number(row.reviewCount), hasRosterPhoto: Boolean(row.imageUrl) })),
+            samples: cityHeavenPhotoMatches.slice(0, 30).map(row => ({ name: row.name, store: row.store }))
           }));
           sourceFresh = null;
           sourceCityHeavenLinkAudit = { ...cityheavenLinkAudit,
