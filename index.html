@@ -242,7 +242,7 @@ function renderStoreTop(){
   for(const cast of multiRecords){
     const storeKey=multiStoreOf(cast);
     if(storeKey==="unknown"||(storeFilter.value!=="all"&&storeKey!==storeFilter.value))continue;
-    if(!cast.reviewCount!==null&&cast.reviewCount!==undefined&&cast.reviewCount!==""&&Number.isFinite(Number(cast.reviewCount)))continue;
+    if(cast.reviewCount===null||cast.reviewCount===undefined||cast.reviewCount===""||!Number.isFinite(Number(cast.reviewCount)))continue;
     if(query&&![cast.name,cast.status,cast.profile,storeOptionLabel(storeKey)].join(" ").toLocaleLowerCase().includes(query))continue;
     if(!groups.has(storeKey))groups.set(storeKey,[]);
     groups.get(storeKey).push({cast,count:Number(cast.reviewCount)});
