@@ -6,7 +6,10 @@
 </style></head><body>
 <header><h1>広島市 店舗人気ランキング</h1><p>24時間でリセットされる口コミ件数を取得時点で比較した店舗ランキング</p></header>
 <nav><a class="navlink" href="/">キャストランキングへ ↗</a><a class="navlink" href="/stores.html#deli">店舗ホームページ一覧 ↗</a></nav>
-<main><div id="status" class="status">保存済みデータを確認しています…</div><div class="progress-wrap" aria-live="polite"><div class="progress-meta"><span id="progress-stage">待機中</span><strong id="progress-percent">0%</strong></div><div class="progress-track"><div id="progress-fill" class="progress-fill"></div></div><div class="progress-note">取得・解析工程の進捗目安（通信量そのものの割合ではありません）</div></div><button id="refresh">店舗ランキングを手動更新</button><div id="list"></div></main>
+<main><div id="status" class="status">保存済みデータを確認しています…</div><div class="progress-wrap" aria-live="polite"><div class="progress-meta"><span id="progress-stage">ページ読み込み中</span><strong id="progress-percent">1%</strong></div><div class="progress-track"><div id="progress-fill" class="progress-fill" style="width:1%"></div></div><div class="progress-note">取得・解析工程の進捗目安（通信量そのものの割合ではありません）</div></div><button id="refresh">店舗ランキングを手動更新</button><div id="list"></div></main>
+<script>
+(()=>{const s=document.getElementById("progress-stage"),p=document.getElementById("progress-percent"),f=document.getElementById("progress-fill");if(s&&p&&f){s.textContent="JavaScript起動確認";p.textContent="2%";f.style.width="2%";}window.addEventListener("error",e=>{const m=document.getElementById("status");if(m)m.textContent="画面スクリプトエラー："+String(e.message||"不明").slice(0,140);});})();
+</script>
 <script>
 (()=> {
  const API="https://hiroshima-cast-refresh-api.onrender.com/api/stores/cityheaven-ranking";
