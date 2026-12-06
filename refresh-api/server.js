@@ -2007,6 +2007,9 @@ const server = http.createServer(async (req, res) => {
                 const detail = await fetchPage({ id: "cityheaven_cast_profile_photo",
                   label: "CityHeaven個別プロフィール写真取得", url: record.href });
                 const $detail = detail.$;
+                 const profileText = $detail("body").text().replace(/\s+/g, " ").trim();
+                 const profileReviewMatch = profileText.match(/口コミ(?:数|件数)?\s*[:：]?\s*([0-9,]+)\s*件/) || profileText.match(/([0-9,]+)\s*件(?:の)?口コミ/);
+                 if (record.reviewCount == null && profileReviewMatch) record.reviewCount = Number(profileReviewMatch[1].replace(/,/g, ""));
                 const rawImages = [];
                 const addRaw = value => {
                   const raw = String(value || "").trim();
