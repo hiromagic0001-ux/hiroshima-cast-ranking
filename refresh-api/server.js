@@ -101,6 +101,7 @@ const server = http.createServer(async (req, res) => {
       const firstScheduleDate = scheduleRaw.match(/\d{1,2}\/\d{1,2}\s*[（(][^)）]{1,6}[)）]/);
       const scheduleExcerpt = scheduleRaw
         ? (firstScheduleDate ? scheduleRaw.slice(firstScheduleDate.index, firstScheduleDate.index + 520) : scheduleRaw.slice(-520))
+            .split(".diary_img_blur")[0].slice(0, 320).trim()
         : null;
       const diaryExcerpt = diaryIndex >= 0 ? profileText.slice(diaryIndex, diaryIndex + 420) : null;
       let officialRosterListed = null, officialRosterError = null;
