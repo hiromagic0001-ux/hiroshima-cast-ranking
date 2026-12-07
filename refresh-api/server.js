@@ -1686,9 +1686,21 @@ const server = http.createServer(async (req, res) => {
             if (stored?.ok && stored?.found && Array.isArray(snapshot?.records) &&
                 snapshot.records.length > 0 && Number.isFinite(savedAt) &&
                 cacheAgeMs >= 0 && cacheAgeMs < 30 * 24 * 60 * 60 * 1000) {
+              // Apply the identity visibility rule to durable snapshots too. Older
+              // snapshots may predate the live-refresh filter; hide candidates without
+              // a cast name and verified shop name without deleting source records.
+              const visibleSnapshotRecords = snapshot.records.filter(record => {
+                const castName = String(record?.name || "").trim();
+                const storeName = String(record?.storeName || record?.store || record?.shopName || "").trim();
+                return Boolean(castName && storeName) &&
+                  !/^(?:不明|未確認|店舗名未確認|所属未確認)$/i.test(storeName);
+              });
+              console.info(JSON.stringify({ event: "shared_cast_snapshot_identity_filter",
+                stored: snapshot.records.length, visible: visibleSnapshotRecords.length,
+                hidden: snapshot.records.length - visibleSnapshotRecords.length }));
               const snapshotPayload = {
                 ok: true,
-                records: snapshot.records,
+                records: visibleSnapshotRecords,
                 sourceStats: Array.isArray(snapshot.sourceStats) ? snapshot.sourceStats : [],
                 checkedAt: snapshot.checkedAt || new Date(savedAt).toISOString(),
                 sharedSnapshot: true
