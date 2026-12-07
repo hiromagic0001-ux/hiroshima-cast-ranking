@@ -389,7 +389,7 @@ async function refreshLateCastCards(cacheTask,generation,storeCards){
         data=await response.json().catch(()=>null);
         if(!response.ok||!data?.ok){
          const failure=new Error(data?.detail||data?.error||("HTTP "+response.status));
-         const retryable=response.status>=500||/timeout|abort|load failed|fetch failed|network/i.test(failure.message);
+         const retryable=(response.status>=500&&data?.error!=="bakusai_temporarily_blocked"&&data?.error!=="bakusai_access_blocked")||(!isAccessLimitError(failure.message)&&/timeout|abort|load failed|fetch failed|network/i.test(failure.message));
          if(attempt===0&&retryable){
           lastFetchError=failure;
           response=null;data=null;
@@ -398,12 +398,7 @@ async function refreshLateCastCards(cacheTask,generation,storeCards){
          }
          throw failure;
         }
-        lastFetchError=null;
-        break;
-       }catch(fetchError){
-        lastFetchError=fetchError;
-        if(blocked)throw fetchError;
-        const retryable=/timeout|abort|load failed|fetch failed|network|HTTP 5\d\d/i.test(String(fetchError?.message||fetchError));
+        lastFetchError=nconst retryable=!isAccessLimitError(fetchError?.message||fetchError)&&/timeout|abort|load failed|fetch failed|network|HTTP 5\\d\\d/i.test(String(fetchError?.message||fetchError))     const retryable=/timeout|abort|load failed|fetch failed|network|HTTP 5\d\d/i.test(String(fetchError?.message||fetchError));
         if(attempt===0&&retryable){
          response=null;data=null;
          await new Promise(resolve=>setTimeout(resolve,3000));
