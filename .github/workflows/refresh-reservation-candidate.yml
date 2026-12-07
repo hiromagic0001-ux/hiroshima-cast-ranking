@@ -1,4 +1,5 @@
 name: Refresh Ares reservation candidate
+# Trigger live re-verification after shift parser update
 on:
   push:
     branches: [main]
