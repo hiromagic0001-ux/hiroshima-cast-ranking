@@ -931,7 +931,9 @@ const server = http.createServer(async (req, res) => {
       }
       return send(res, 200, { ...responsePayload, cached: usePersistentRawCache, cacheAgeMs: usePersistentRawCache ? Date.now() - cachedRawSavedAt : null }, origin);
     } catch (error) {
-      return send(res, 502, { ok: false, error: "bakusai_fetch_failed", detail: String(error?.message || error) }, origin);
+      const detail = String(error?.message || error);
+      console.warn(JSON.stringify({ event: "bakusai_fetch_failed", cacheId: persistentCacheId, url: target.toString(), detail }));
+      return send(res, 502, { ok: false, error: "bakusai_fetch_failed", detail }, origin);
     }
   }
 
