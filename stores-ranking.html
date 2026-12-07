@@ -362,7 +362,7 @@ async function refreshLateCastCards(cacheTask,generation,storeCards){
   };
   updateBoardProgress();
   let blocked=false;
-  const isAccessLimitError=value=>/(アクセスエラー|アクセス制限|一時停止|temporarily_blocked|HTTP\s*403|HTTP\s*429|forbidden|too many requests)/i.test(String(value||""));
+  const isAccessLimitError=value=>/(アクセスエラー|アクセス制限|一時停止|temporarily_blocked|source_http_(?:403|429)|HTTP\s*403|HTTP\s*429|forbidden|too many requests)/i.test(String(value||""));
   const stopForAccessLimit=()=>{blocked=true;for(const controller of activeBoardControllers)controller.abort();};
   const check=async (card,index)=>{
    if(generation!==renderGeneration)return false;
