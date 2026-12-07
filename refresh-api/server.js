@@ -94,9 +94,14 @@ const server = http.createServer(async (req, res) => {
           retrievedAt: new Date().toISOString(),
           note: "ページ本人・店舗の照合または個人口コミ件数の明示表記を確認できない場合は更新しません。" }, origin);
       }
-      const scheduleIndex = profileText.indexOf("出勤情報");
       const diaryIndex = profileText.indexOf("投稿!!写メ日記");
-      const scheduleExcerpt = scheduleIndex >= 0 ? profileText.slice(scheduleIndex, scheduleIndex + 620) : null;
+      const scheduleLimit = diaryIndex >= 0 ? diaryIndex : profileText.length;
+      const scheduleIndex = profileText.lastIndexOf("出勤情報", scheduleLimit);
+      const scheduleRaw = scheduleIndex >= 0 ? profileText.slice(scheduleIndex, scheduleLimit) : "";
+      const firstScheduleDate = scheduleRaw.match(/\\d{1,2}\\/\\d{1,2}\\s*[（(][^)）]{1,6}[)）]/);
+      const scheduleExcerpt = scheduleRaw
+        ? (firstScheduleDate ? scheduleRaw.slice(firstScheduleDate.index, firstScheduleDate.index + 520) : scheduleRaw.slice(-520))
+        : null;
       const diaryExcerpt = diaryIndex >= 0 ? profileText.slice(diaryIndex, diaryIndex + 420) : null;
       let officialRosterListed = null, officialRosterError = null;
       if (officialResult.status === "fulfilled") {
