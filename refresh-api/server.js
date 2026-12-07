@@ -3685,9 +3685,19 @@ const server = http.createServer(async (req, res) => {
         const isCityHeavenCastProfile = parsed.hostname.endsWith("cityheaven.net") && /girlid-\d+/i.test(parsed.pathname);
         // NSNN individual cast pages may expose the portrait only through og:image.
         // Require both the dedicated /cast/ID route and an exact cast-name title match.
+        const nsnnTitle = String(ogTitle).split(/[｜|]/)[0].trim();
+        const nsnnTitleName = nsnnTitle
+          .replace(/\s*[（(]\d{1,2}(?:歳)?[）)]\s*$/, "")
+          .replace(/(?:新人|新着|NEW)$/i, "")
+          .trim();
+        const nsnnTitleAge = nsnnTitle.match(/[（(](\d{1,2})(?:歳)?[）)]/)?.[1] || null;
+        // NSNN sometimes appends a status suffix such as "新人" to the official
+        // cast name. Accept that suffix only on a dedicated /cast/ID page and
+        // only when the age printed in that page title also matches the candidate.
         const isExactNsnnCastProfile = parsed.hostname === "nsnn.jp" &&
           /\/cast\/\d+\/?$/i.test(parsed.pathname) &&
-          normalizeName(String(ogTitle).split(/[｜|]/)[0].trim()) === normalizeName(castName);
+          normalizeName(nsnnTitleName) === normalizeName(castName) &&
+          (!item.age || !nsnnTitleAge || Number(nsnnTitleAge) === Number(item.age));
         page("img").each((_, element) => {
           const image = page(element);
           const alt = (image.attr("alt") || "").replace(/^Image\s*\d*:\s*/i, "").trim();
