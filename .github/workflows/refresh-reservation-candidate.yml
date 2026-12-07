@@ -1,5 +1,5 @@
 name: Refresh Ares reservation candidate
-# Trigger live re-verification after latest schedule-section parsing
+# Trigger live re-verification after schedule text cleanup
 on:
   push:
     branches: [main]
