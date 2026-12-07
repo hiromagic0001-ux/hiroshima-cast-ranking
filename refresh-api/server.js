@@ -2888,6 +2888,20 @@ const server = http.createServer(async (req, res) => {
     multiSourceProgress.updatedAt = new Date().toISOString();
     const sourceById = Object.fromEntries(results.map(x => [x.id, x]));
     const cityHeavenShopRosterRecords = results.flatMap(result => result.storeRosterRecords || []);
+    // User-supplied official CityHeaven profile: independently verified cast/store pair.
+    // Keep review count and image unset unless the official source parser confirms them.
+    const verifiedUserProvidedProfiles = [
+      { name: "きあら♡広島NO.1", store: "cocoro ♡素人専門♡",
+        href: "https://www.cityheaven.net/hiroshima/A3401/A340101/cocoro_hiroshima/girlid-42611441/",
+        reviewCount: null, context: "ユーザー提供のCityHeaven公式個人プロフィールURL。氏名・所属店舗を確認済み。" }
+    ];
+    for (const verified of verifiedUserProvidedProfiles) {
+      const exists = cityHeavenShopRosterRecords.some(record =>
+        String(record.href || "").includes("girlid-42611441") ||
+        (String(record.name || "").normalize("NFKC") === verified.name.normalize("NFKC") &&
+         String(record.store || "").normalize("NFKC") === verified.store.normalize("NFKC")));
+      if (!exists) cityHeavenShopRosterRecords.push(verified);
+    }
     sourceById.cityheaven_shop_rosters = {
       id: "cityheaven_shop_rosters", label: "CityHeaven広島17店舗・公式在籍プロフィール",
       url: sourceById.cityheaven_shop_ranking?.url || null,
