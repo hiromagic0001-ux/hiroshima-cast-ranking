@@ -2288,17 +2288,20 @@ const server = http.createServer(async (req, res) => {
           const storeRosterAudit = [];
           // Fetch five shops per batch; log each batch so upstream stalls are visible.
           // Each shop is isolated: a slow shop must not discard successful roster results.
-          for (let offset = 0; offset < records.length; offset += 5) {
-            const batch = records.slice(offset, offset + 5);
+          let cityHeavenRosterAccessLimited = false;
+          for (let offset = 0; offset < records.length; offset += 2) {
+            if (cityHeavenRosterAccessLimited) break;
+            if (offset > 0) await new Promise(resolve => setTimeout(resolve, 750));
+            const batch = records.slice(offset, offset + 2);
             console.info(JSON.stringify({ event: "cityheaven_shop_roster_batch_started",
-              batch: Math.floor(offset / 5) + 1, batchCount: Math.ceil(records.length / 5),
+              batch: Math.floor(offset / 2) + 1, batchCount: Math.ceil(records.length / 2),
               completedBefore: offset, shopCount: batch.length,
               shops: batch.map(shop => shop.name) }));
             const batchStartedAt = Date.now();
             const batches = await Promise.all(batch.map(async shop => {
               try {
                 const shopPage = await fetchPage({ id: "cityheaven_shop_roster",
-                  label: "CityHeaven店舗在籍一覧", url: shop.href, timeoutMs: 6500,
+                  label: "CityHeaven店舗在籍一覧", url: shop.href, timeoutMs: 12000,
                   fallbackUrls: ["https://r.jina.ai/" + shop.href] });
                 const $shop = shopPage.$;
                 const shopBodyText = $shop("body").text().replace(/\\s+/g, " ").trim();
@@ -2424,7 +2427,10 @@ const server = http.createServer(async (req, res) => {
                   profileLinks: records.slice(0, 4).map(x => ({ name: x.name, href: x.href })),
                   photoDebug, records };
               } catch (error) {
-                return { shop: shop.name, ok: false, error: String(error?.message || error).slice(0, 160), count: 0, records: [] };
+                const reason = String(error?.message || error);
+                if (/source_http_(?:403|429)|source_access_blocked|source_anti_bot_challenge/i.test(reason))
+                  cityHeavenRosterAccessLimited = true;
+                return { shop: shop.name, ok: false, error: reason.slice(0, 160), count: 0, records: [] };
               }
             }));
             for (const result of batches) {
@@ -2439,7 +2445,7 @@ const server = http.createServer(async (req, res) => {
               storeRosterRecords.push(...result.records);
             }
             console.info(JSON.stringify({ event: "cityheaven_shop_roster_batch_finished",
-              batch: Math.floor(offset / 5) + 1, completedShops: Math.min(offset + batch.length, records.length),
+              batch: Math.floor(offset / 2) + 1, completedShops: Math.min(offset + batch.length, records.length),
               totalShops: records.length, successfulShops: batches.filter(row => row.ok).length,
               failedShops: batches.filter(row => !row.ok).map(row => ({ shop: row.shop, error: row.error || null })),
               profileCount: storeRosterRecords.length, elapsedMs: Date.now() - batchStartedAt }));
@@ -2455,38 +2461,51 @@ const server = http.createServer(async (req, res) => {
           console.info(JSON.stringify({ event: "cityheaven_review_retry_started",
             rosterCount: uniqueStoreRoster.length, retryTargets: reviewRetryTargets.length,
             stores: [...new Set(reviewRetryTargets.map(record => record.store))].length }));
+          const reviewRetryAccessLimit = { blocked: false };
           const reviewRetryRows = await mapWithConcurrency(
             reviewRetryTargets,
-            16,
+            2,
             async record => {
-              try {
-                const profileUrl = new URL(record.href);
-                const girlId = profileUrl.pathname.match(/girlid-(\d+)/i)?.[1];
-                if (!girlId) return { record, ok: false, reason: "profile_id_missing" };
-                profileUrl.pathname = profileUrl.pathname.replace(/girlid-\d+\/?$/i, "reviews/");
-                profileUrl.search = "";
-                profileUrl.searchParams.set("girlid", girlId);
-                const reviewPage = await fetchPage({ id: "cityheaven_cast_review_total_retry",
-                  label: "CityHeaven公式キャスト別口コミ件数再確認", url: profileUrl.href, timeoutMs: 6500 });
-                const reviewText = reviewPage.$("body").text().replace(/\s+/g, " ").trim();
-                const patterns = [
-                  /口コミの信頼性向上への取り組みについて\s*([0-9,]+)\s*件/,
-                  /口コミ(?:総数|件数|数)?\s*[:：]?\s*([0-9,]+)\s*件/,
-                  /([0-9,]+)\s*件(?:の)?口コミ/
-                ];
-                let count = null;
-                for (const pattern of patterns) {
-                  const match = reviewText.match(pattern);
-                  if (match) { count = Number(match[1].replace(/,/g, "")); break; }
+              if (reviewRetryAccessLimit.blocked)
+                return { record, ok: false, reason: "skipped_after_access_limit" };
+              await new Promise(resolve => setTimeout(resolve, 500));
+              const profileUrl = new URL(record.href);
+              const girlId = profileUrl.pathname.match(/girlid-(\d+)/i)?.[1];
+              if (!girlId) return { record, ok: false, reason: "profile_id_missing" };
+              profileUrl.pathname = profileUrl.pathname.replace(/girlid-\d+\/?$/i, "reviews/");
+              profileUrl.search = "";
+              profileUrl.searchParams.set("girlid", girlId);
+              for (let attempt = 0; attempt < 2; attempt++) {
+                try {
+                  const reviewPage = await fetchPage({ id: "cityheaven_cast_review_total_retry",
+                    label: "CityHeaven公式キャスト別口コミ件数再確認", url: profileUrl.href, timeoutMs: 12000 });
+                  const reviewText = reviewPage.$("body").text().replace(/\s+/g, " ").trim();
+                  const patterns = [
+                    /口コミの信頼性向上への取り組みについて\s*([0-9,]+)\s*件/,
+                    /口コミ(?:総数|件数|数)?\s*[:：]?\s*([0-9,]+)\s*件/,
+                    /([0-9,]+)\s*件(?:の)?口コミ/
+                  ];
+                  let count = null;
+                  for (const pattern of patterns) {
+                    const match = reviewText.match(pattern);
+                    if (match) { count = Number(match[1].replace(/,/g, "")); break; }
+                  }
+                  if (count !== null && Number.isFinite(count)) {
+                    record.reviewCount = count;
+                    record.reviewCountHref = profileUrl.href;
+                  }
+                  return { record, ok: count !== null, count };
+                } catch (error) {
+                  const reason = String(error?.message || error);
+                  if (/source_http_(?:403|429)|source_access_blocked|source_anti_bot_challenge/i.test(reason)) {
+                    reviewRetryAccessLimit.blocked = true;
+                    return { record, ok: false, reason: reason.slice(0, 140) };
+                  }
+                  if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 1800));
+                  else return { record, ok: false, reason: reason.slice(0, 140) };
                 }
-                if (count !== null && Number.isFinite(count)) {
-                  record.reviewCount = count;
-                  record.reviewCountHref = profileUrl.href;
-                }
-                return { record, ok: count !== null, count };
-              } catch (error) {
-                return { record, ok: false, reason: String(error?.message || error).slice(0, 140) };
               }
+              return { record, ok: false, reason: "review_retry_exhausted" };
             }
           );
           console.info(JSON.stringify({ event: "cityheaven_cast_review_count_retry_audit",
@@ -2534,12 +2553,13 @@ const server = http.createServer(async (req, res) => {
             rows.sort((a, b) => Number(b.reviewCount) - Number(a.reviewCount));
             topThreePhotoTargets.push(...rows.slice(0, 3));
           }
-          const topPhotoRows = await mapWithConcurrency(topThreePhotoTargets, 10, async record => {
+          const topPhotoRows = await mapWithConcurrency(topThreePhotoTargets, 2, async record => {
+            await new Promise(resolve => setTimeout(resolve, 500));
             const girlId = String(record.href || "").match(/girlid-(\d+)/i)?.[1];
             if (!girlId) return { record, imageUrl: null, reason: "profile_id_missing" };
             try {
               const detail = await fetchPage({ id: "cityheaven_top_three_profile_photo",
-                label: "CityHeaven店舗上位3名プロフィール写真", url: record.href, timeoutMs: 6500 });
+                label: "CityHeaven店舗上位3名プロフィール写真", url: record.href, timeoutMs: 12000 });
               const rawImages = [];
               const addRaw = value => {
                 const raw = String(value || "").trim();
