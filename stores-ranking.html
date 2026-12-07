@@ -25,7 +25,7 @@
  const BOARD_STATUS_KEY="hiroshima-cast-ranking:bakusai-24h-status:v1";
  const BOARD_STATUS_TTL=14*60*1000; // Reuse the 15-minute shared server cache without repeated board requests.
  function readBoardStatus(url){try{const all=JSON.parse(localStorage.getItem(BOARD_STATUS_KEY)||"{}");const item=all[url];if(!item||!Number.isFinite(item.savedAt))return null;const age=Date.now()-item.savedAt;if(age<0)return null;const valid=item.recent24Complete===true&&Number.isFinite(item.recent24Count);const blocked=/アクセスエラー|アクセス制限|一時停止|temporarily_blocked/i.test(String(item.error||""));const ttl=valid?BOARD_STATUS_TTL:blocked?10*60*1000:30*1000;return age<ttl?item:null;}catch{return null;}}
- function writeBoardStatus(url,item){try{const all=JSON.parse(localStorage.getItem(BOARD_STATUS_KEY)||"{}");all[url]={...item,savedAt:Date.now()};localStorage.setItem(BOARD_STATUS_KEY,JSON.stringify(all));}catch{}}
+ function writeBoardStatus(url,item){try{const all=JSON.parse(localStorage.getItem(BOARD_STATUS_KEY)||"{}");all[url]={...item,savedAt:Date.now()-Math.max(0,Number(item.cacheAgeMs)||0)};localStorage.setItem(BOARD_STATUS_KEY,JSON.stringify(all));}catch{}}
  function showProgress(p){let n=Math.max(0,Math.min(100,Number(p?.percent)||0));let stage=p?.stage||"取得中";if(!String(stage).startsWith("爆サイ確認完了："))n=Math.min(95,n);progressStage.textContent=stage;progressPercent.textContent=n+"%";progressFill.style.width=n+"%";}
  const norm=v=>String(v||"").normalize("NFKC").replace(/[^\p{L}\p{N}]/gu,"").toLowerCase();
  function cached(key){try{const x=JSON.parse(localStorage.getItem(key)||"null");return x&&Number.isFinite(x.savedAt)&&Date.now()-x.savedAt<TTL?x:null;}catch{return null;}}
@@ -505,7 +505,7 @@ async function refreshLateCastCards(cacheTask,generation,storeCards){
    let response=null,lastError=null;
    for(let attempt=0;attempt<2;attempt++){
     const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),50000);
-    try{response=await fetch(API+(force?"?refresh=1":""),{cache:"no-store",mode:"cors",signal:controller.signal});lastError=null;clearTimeout(timeout);break;}
+    try{response=await fetch(API,{cache:"no-store",mode:"cors",signal:controller.signal});lastError=null;clearTimeout(timeout);break;}
     catch(error){clearTimeout(timeout);lastError=error;if(attempt===0)await new Promise(resolve=>setTimeout(resolve,2500));}
    }
    if(!response)throw new Error(lastError?.name==="AbortError"?"API応答が50秒以内にありませんでした。再度更新してください。":"APIへの接続に失敗しました（再試行済み）。時間をおいて再度更新してください。");
