@@ -3809,7 +3809,9 @@ const server = http.createServer(async (req, res) => {
               } catch {}
             }
             // An exact cast-name page title is an identity anchor when image alt text is blank.
-            if (exactAltMatch || verifiedCityHeavenPortrait || isExactProfileTitleMatch) {
+            // A dedicated NSNN /cast/ID page whose title matches this cast is
+            // also a valid identity anchor for its own portrait, even when alt is blank.
+            if (exactAltMatch || verifiedCityHeavenPortrait || isExactProfileTitleMatch || isExactNsnnCastProfile) {
               try {
                 const candidate = new URL(src, profileUrl);
                 if (isVerifiedImageAsset(candidate.href)) matchingImages.push(candidate.href);
