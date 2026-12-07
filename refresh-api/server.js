@@ -1627,6 +1627,11 @@ const server = http.createServer(async (req, res) => {
           }
           if (body.length < 300 || body.length > 5000000) throw new Error("unexpected_html_size");
           const isJina = new URL(url).hostname === "r.jina.ai";
+          // Jina can return an HTTP 200 Markdown error page when the origin
+          // blocks access. Never parse that page as a valid store roster.
+          if (isJina && /(?:^|\\n)\\s*(?:Title:\\s*)?403 Forbidden|Sorry, you have been blocked|You are unable to access/i.test(body)) {
+            throw new Error("source_access_blocked");
+          }
           const originalUrl = isJina ? url.slice("https://r.jina.ai/".length) : url;
           // Jina Reader converts bot-blocked public pages to Markdown. Convert
           // its absolute Markdown links to anchors so the existing source-specific
