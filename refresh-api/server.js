@@ -4388,13 +4388,29 @@ server.listen(PORT, "0.0.0.0", () => {
           signal: AbortSignal.timeout(10000)
         });
         const stored = await storedResponse.json();
-        const savedAt = Number(stored?.value?.savedAt);
-        const recordCount = Array.isArray(stored?.value?.records) ? stored.value.records.length : 0;
+        const snapshot = stored?.value;
+        const savedAt = Number(snapshot?.savedAt);
+        const records = Array.isArray(snapshot?.records) ? snapshot.records : [];
+        const recordCount = records.length;
         const ageMs = Date.now() - savedAt;
         if (storedResponse.ok && stored?.ok && stored?.found && recordCount > 0 &&
-            Number.isFinite(savedAt) && ageMs >= 0 && ageMs < 6 * 60 * 60 * 1000) {
-          console.log(JSON.stringify({ event: "startup_cast_refresh_skipped_fresh_shared_snapshot",
-            recordCount, ageMs, savedAt }));
+            Number.isFinite(savedAt) && ageMs >= 0 && ageMs < 30 * 24 * 60 * 60 * 1000) {
+          const snapshotPayload = {
+            ok: true,
+            records,
+            sourceStats: Array.isArray(snapshot.sourceStats) ? snapshot.sourceStats : [],
+            checkedAt: snapshot.checkedAt || new Date(savedAt).toISOString(),
+            sharedSnapshot: true
+          };
+          cachedMultiSourceRanking = { cachedAtMs: savedAt, payload: snapshotPayload };
+          multiSourceProgress = { active: false, completed: 10, total: 10, percent: 100,
+            stage: "起動時に共有キャッシュを復元", updatedAt: new Date().toISOString() };
+          console.log(JSON.stringify({ event: "startup_cast_cache_hydrated_from_shared_snapshot",
+            recordCount, ageMs, savedAt, stale: ageMs >= 6 * 60 * 60 * 1000 }));
+          if (ageMs < 6 * 60 * 60 * 1000) return;
+          if (!multiSourceProgress.active) {
+            scheduleBackgroundRefresh("multi-source-ranking", "/api/casts/multi-source-ranking?refresh=1");
+          }
           return;
         }
       }
