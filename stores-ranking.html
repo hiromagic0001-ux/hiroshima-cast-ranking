@@ -402,6 +402,7 @@ async function refreshLateCastCards(cacheTask,generation,storeCards){
         break;
        }catch(fetchError){
         lastFetchError=fetchError;
+        if(blocked)throw fetchError;
         const retryable=/timeout|abort|load failed|fetch failed|network|HTTP 5\d\d/i.test(String(fetchError?.message||fetchError));
         if(attempt===0&&retryable){
          response=null;data=null;
