@@ -398,13 +398,16 @@ async function refreshLateCastCards(cacheTask,generation,storeCards){
          }
          throw failure;
         }
-        lastFetchError=nconst retryable=!isAccessLimitError(fetchError?.message||fetchError)&&/timeout|abort|load failed|fetch failed|network|HTTP 5\\d\\d/i.test(String(fetchError?.message||fetchError))     const retryable=/timeout|abort|load failed|fetch failed|network|HTTP 5\d\d/i.test(String(fetchError?.message||fetchError));
+       }catch(fetchError){
+        lastFetchError=fetchError;
+        const retryable=!isAccessLimitError(fetchError?.message||fetchError)&&/timeout|abort|load failed|fetch failed|network|HTTP 5\d\d/i.test(String(fetchError?.message||fetchError));
         if(attempt===0&&retryable){
          response=null;data=null;
          await new Promise(resolve=>setTimeout(resolve,3000));
          continue;
         }
         throw fetchError;
+       }
        }finally{clearTimeout(timeout);activeBoardControllers.delete(controller);}
       }
       if(!response)throw lastFetchError||new Error("通信に失敗しました");
