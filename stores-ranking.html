@@ -24,7 +24,7 @@
  let forceBoardRefresh=false,boardCheckStarted=false,renderGeneration=0;const activeBoardControllers=new Set()
  const BOARD_STATUS_KEY="hiroshima-cast-ranking:bakusai-24h-status:v1";
  const BOARD_STATUS_TTL=150*1000; // Keep browser cache shorter than the 3-minute shared server cache.
- function readBoardStatus(url){try{const all=JSON.parse(localStorage.getItem(BOARD_STATUS_KEY)||"{}");const item=all[url];if(!item||!Number.isFinite(item.savedAt))return null;const age=Date.now()-item.savedAt;if(age<0)return null;const valid=item.recent24Complete===true&&Number.isFinite(item.recent24Count);const blocked=/アクセスエラー|アクセス制限|一時停止|temporarily_blocked/i.test(String(item.error||""));const ttl=valid?BOARD_STATUS_TTL:blocked?10*60*1000:5*60*1000;return age<ttl?item:null;}catch{return null;}}
+ function readBoardStatus(url){try{const all=JSON.parse(localStorage.getItem(BOARD_STATUS_KEY)||"{}");const item=all[url];if(!item||!Number.isFinite(item.savedAt))return null;const age=Date.now()-item.savedAt;if(age<0)return null;const valid=item.recent24Complete===true&&Number.isFinite(item.recent24Count);const blocked=/アクセスエラー|アクセス制限|一時停止|temporarily_blocked/i.test(String(item.error||""));const ttl=valid?BOARD_STATUS_TTL:blocked?10*60*1000:30*1000;return age<ttl?item:null;}catch{return null;}}
  function writeBoardStatus(url,item){try{const all=JSON.parse(localStorage.getItem(BOARD_STATUS_KEY)||"{}");all[url]={...item,savedAt:Date.now()};localStorage.setItem(BOARD_STATUS_KEY,JSON.stringify(all));}catch{}}
  function showProgress(p){let n=Math.max(0,Math.min(100,Number(p?.percent)||0));let stage=p?.stage||"取得中";if(!String(stage).startsWith("爆サイ確認完了："))n=Math.min(95,n);progressStage.textContent=stage;progressPercent.textContent=n+"%";progressFill.style.width=n+"%";}
  const norm=v=>String(v||"").normalize("NFKC").replace(/[^\p{L}\p{N}]/gu,"").toLowerCase();
@@ -376,14 +376,21 @@ async function refreshLateCastCards(cacheTask,generation,storeCards){
      const heartbeat=setInterval(()=>{const sec=Math.floor((Date.now()-startedAt)/1000);state.textContent="掲示板確認："+(index+1)+"/"+cards.length+"店舗・通信中（"+sec+"秒）";},1000);
      try{
       let response=null,data=null,lastFetchError=null;
-      // The API already retries individual Bakusai page requests server-side.
-      // Avoid repeating the entire expensive scan from the browser after a long wait.
-      const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),120000);activeBoardControllers.add(controller);
-      try{
-       response=await fetch(BAKUSAI_API+"?window=24h&url="+encodeURIComponent(boardUrl),{cache:"no-store",mode:"cors",signal:controller.signal});
-       data=await response.json();
-      }catch(fetchError){lastFetchError=fetchError;}
-      finally{clearTimeout(timeout);activeBoardControllers.delete(controller);}
+      // The API retries individual Bakusai pages server-side. If the browser
+      // connection itself drops, retry the same request once; a completed first
+      // attempt is served cheaply from the shared cache.
+      for(let attempt=0;attempt<2;attempt++){
+       const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),120000);activeBoardControllers.add(controller);
+       try{
+        response=await fetch(BAKUSAI_API+"?window=24h&url="+encodeURIComponent(boardUrl),{cache:"no-store",mode:"cors",signal:controller.signal});
+        data=await response.json();
+        lastFetchError=null;
+        break;
+       }catch(fetchError){
+        lastFetchError=fetchError;
+        if(attempt===0)await new Promise(resolve=>setTimeout(resolve,2000));
+       }finally{clearTimeout(timeout);activeBoardControllers.delete(controller);}
+      }
       if(!response)throw lastFetchError||new Error("通信に失敗しました");
       if(generation!==renderGeneration){clearInterval(heartbeat);return false;}
       if(!response.ok||!data.ok)throw new Error(data.detail||data.error||"取得失敗");
