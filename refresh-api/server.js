@@ -238,10 +238,6 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (pathname === "/api/bakusai/thread-status" && req.method === "GET") {
-    if (Date.now() < bakusaiAccessBlockedUntil) {
-      const retryAfterSeconds = Math.ceil((bakusaiAccessBlockedUntil - Date.now()) / 1000);
-      return send(res, 503, { ok: false, error: "bakusai_temporarily_blocked", detail: "爆サイ側のアクセス制限を検知したため、自動再取得を一時停止しています。約" + Math.ceil(retryAfterSeconds / 60) + "分後に再試行してください。", retryAfterSeconds }, origin);
-    }
     if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);
     const rawUrl = requestUrl.searchParams.get("url") || "";
     const mentionNames = (requestUrl.searchParams.get("names") || "").split("|").map(value => value.normalize("NFKC").trim()).filter(value => value && value.length <= 30).slice(0, 16);
@@ -287,12 +283,30 @@ const server = http.createServer(async (req, res) => {
           persistentCacheReady = true;
           persistentCacheSaved = persistentCacheValue.entries[persistentCacheId] || null;
           persistentCacheAge = Date.now() - Number(persistentCacheSaved?.savedAt || 0);
+          // Serve a recently verified complete result directly from shared server storage.
+          // This avoids downloading the same Bakusai pages for every visitor/device.
+          const responseCacheAge = Date.now() - Number(persistentCacheSaved?.responseSavedAt || 0);
+          if (!forceBakusaiRefresh && persistentCacheSaved?.responsePayload &&
+              persistentCacheSaved.responsePayload.recent24Complete === true &&
+              Number.isFinite(persistentCacheSaved.responsePayload.recent24Count) &&
+              responseCacheAge >= 0 && responseCacheAge < 3 * 60 * 1000) {
+            return send(res, 200, {
+              ...persistentCacheSaved.responsePayload,
+              cached: true,
+              cacheAgeMs: responseCacheAge,
+              cacheSource: "shared-server-cache"
+            }, origin);
+          }
         } else {
           console.log(JSON.stringify({ event: "bakusai_server_cache_read_failed", status: cacheResponse.status, error: cacheData?.error || null }));
         }
       } catch (cacheError) {
         console.log(JSON.stringify({ event: "bakusai_server_cache_read_failed", error: String(cacheError?.message || cacheError) }));
       }
+    }
+    if (Date.now() < bakusaiAccessBlockedUntil) {
+      const retryAfterSeconds = Math.ceil((bakusaiAccessBlockedUntil - Date.now()) / 1000);
+      return send(res, 503, { ok: false, error: "bakusai_temporarily_blocked", detail: "爆サイ側のアクセス制限を検知したため、自動再取得を一時停止しています。約" + Math.ceil(retryAfterSeconds / 60) + "分後に再試行してください。", retryAfterSeconds }, origin);
     }
     const fetchHtml = async (url, timeoutMs = 12000) => {
       const headers = {
@@ -799,7 +813,14 @@ const server = http.createServer(async (req, res) => {
       }, Infinity);
       const rawCacheCoverageComplete = allPostsTimestamped && (rawCacheOldest <= rawCacheCutoff || allPagesFetched || (newestTimestamp !== null && newestTimestamp < rawCacheCutoff));
       if (requestUrl.searchParams.get("window") === "24h" && recent24Complete === true && Number.isFinite(recent24Count) && rawCacheCoverageComplete && persistentCacheReady && persistentCacheId && rawCachePosts.length) {
-        const cacheEntry = { savedAt: Date.now(), replyCount, rawPosts: rawCachePosts }; 
+        const cacheEntry = {
+          ...persistentCacheSaved,
+          savedAt: Date.now(),
+          replyCount,
+          rawPosts: rawCachePosts,
+          responseSavedAt: Date.now(),
+          responsePayload
+        }; 
         const entries = { ...persistentCacheValue.entries, [persistentCacheId]: cacheEntry };
         const keys = Object.keys(entries);
         for (const key of keys.sort((a,b) => Number(entries[a]?.savedAt || 0) - Number(entries[b]?.savedAt || 0)).slice(0, Math.max(0, keys.length - 100))) delete entries[key];
