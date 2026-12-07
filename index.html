@@ -474,8 +474,8 @@ window.addEventListener("load", () => {
     const diagnostic = document.getElementById("runtimeDiagnostic");
     if (percent && percent.dataset.progress === "0%" && label && /起動待ち/.test(label.textContent || "")) {
       if (typeof window.loadMultiSourceRanking === "function") {
-        diagnostic && (diagnostic.textContent = "診断：起動待ちを検出｜ランキング取得を再試行");
-        window.loadMultiSourceRanking(true);
+        diagnostic && (diagnostic.textContent = "診断：起動待ちを検出｜保存データ優先で再試行");
+        window.loadMultiSourceRanking(false);
       } else {
         diagnostic && (diagnostic.textContent = "診断：ランキング取得関数を起動できません｜JavaScript初期化エラー");
       }
