@@ -3300,20 +3300,32 @@ const server = http.createServer(async (req, res) => {
             profile: null, photo: null, reviewCount: null
           }}
         });
+        // Treat a trailing descriptive 【...】 label as a display suffix, not a
+        // different person. Store matching remains mandatory to avoid same-name merges.
         const identityKey = value => String(value || "").normalize("NFKC")
+          .replace(/【[^】]*】/g, "")
           .replace(/[\s　（）()・～〜☆★!！]/g, "").toLowerCase();
         for (const candidate of manualCandidates) {
           const candidateName = String(candidate?.name || "").trim();
           const candidateStore = String(candidate?.storeName || "").trim();
           if (!candidateName || !candidateStore || /^(?:不明|未確認|店舗名未確認|所属未確認)$/i.test(candidateStore)) continue;
-          const duplicate = output.some(item =>
+          const duplicate = output.find(item =>
             identityKey(item?.name) === identityKey(candidateName) &&
             identityKey(item?.storeName || item?.store || item?.shopName) === identityKey(candidateStore));
-          if (!duplicate) output.push({
-            ...candidate, score: null, scoreEligible: false, scoreCoverage: 0,
-            sourceCount: 0, evaluatedSourceCount: 0, sourceScores: [],
-            reviewCount: null, status: "新規検出・評価データ不足"
-          });
+          if (duplicate) {
+            if (!duplicate.profile && candidate.profile) duplicate.profile = candidate.profile;
+            if (!duplicate.profileImageUrl && candidate.profileImageUrl) duplicate.profileImageUrl = candidate.profileImageUrl;
+            duplicate.sources ||= {};
+            Object.assign(duplicate.sources, candidate.sources || {});
+            if (candidateName.length > String(duplicate.name || "").length) duplicate.name = candidateName;
+            duplicate.discoverySources = [...new Set([...(duplicate.discoverySources || []), ...(candidate.discoverySources || [])])];
+          } else {
+            output.push({
+              ...candidate, score: null, scoreEligible: false, scoreCoverage: 0,
+              sourceCount: 0, evaluatedSourceCount: 0, sourceScores: [],
+              reviewCount: null, status: "新規検出・評価データ不足"
+            });
+          }
         }
       }
     } catch (candidateMergeError) {
@@ -3764,9 +3776,10 @@ const server = http.createServer(async (req, res) => {
         // NSNN sometimes appends a status suffix such as "新人" to the official
         // cast name. Accept that suffix only on a dedicated /cast/ID page and
         // only when the age printed in that page title also matches the candidate.
+        const nsnnIdentityName = value => normalizeName(String(value || "").replace(/【[^】]*】/g, "").trim());
         const isExactNsnnCastProfile = parsed.hostname === "nsnn.jp" &&
           /\/cast\/\d+\/?$/i.test(parsed.pathname) &&
-          normalizeName(nsnnTitleName) === normalizeName(castName) &&
+          nsnnIdentityName(nsnnTitleName) === nsnnIdentityName(castName) &&
           (!item.age || !nsnnTitleAge || Number(nsnnTitleAge) === Number(item.age));
         page("img").each((_, element) => {
           const image = page(element);
