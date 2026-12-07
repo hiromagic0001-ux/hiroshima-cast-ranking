@@ -1,5 +1,9 @@
 name: Refresh Ares reservation candidate
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/refresh-reservation-candidate.yml'
   schedule:
     - cron: '0 */6 * * *' # Every six hours
   workflow_dispatch:
