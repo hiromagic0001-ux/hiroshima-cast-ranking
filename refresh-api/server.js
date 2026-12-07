@@ -6,6 +6,25 @@ const PORT = Number(process.env.PORT || 10000);
 const SHARED_BAKUSAI_RESPONSE_CACHE_TTL_MS = 15 * 60 * 1000;
 const CAST_RANKING_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const CITYHEAVEN_STORE_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const backgroundRefreshes = new Set();
+function scheduleBackgroundRefresh(key, path) {
+  if (backgroundRefreshes.has(key)) return false;
+  backgroundRefreshes.add(key);
+  const timer = setTimeout(() => {
+    fetch(`http://127.0.0.1:${PORT}${path}`, {
+      headers: { "user-agent": "HiroshimaCastBackgroundRefresh/1.0" },
+      signal: AbortSignal.timeout(180000)
+    }).then(async response => {
+      if (!response.ok) console.warn(JSON.stringify({ event: "background_refresh_http_error", key, status: response.status }));
+    }).catch(error => {
+      console.warn(JSON.stringify({ event: "background_refresh_failed", key, error: String(error?.message || error) }));
+    }).finally(() => backgroundRefreshes.delete(key));
+  }, 0);
+  timer.unref?.();
+  console.log(JSON.stringify({ event: "background_refresh_scheduled", key }));
+  return true;
+}
+
 const SOURCE_URL = "https://estama.jp/etc/ranking/therapist/3401/";
 const ALLOWED_ORIGIN = "https://hiroshima-cast-portal.onrender.com";
 const ALLOWED_ORIGINS = new Set([ALLOWED_ORIGIN, "https://hiroshima-cast-ranking.onrender.com", "https://hiroshima-mens-esthe.onrender.com", "https://hiroshima-soapland.onrender.com"]);
@@ -346,12 +365,21 @@ const server = http.createServer(async (req, res) => {
           if (!forceBakusaiRefresh && persistentCacheSaved?.responsePayload &&
               persistentCacheSaved.responsePayload.recent24Complete === true &&
               Number.isFinite(persistentCacheSaved.responsePayload.recent24Count) &&
-              responseCacheAge >= 0 && responseCacheAge < SHARED_BAKUSAI_RESPONSE_CACHE_TTL_MS) {
+              responseCacheAge >= 0) {
+            if (responseCacheAge >= SHARED_BAKUSAI_RESPONSE_CACHE_TTL_MS) {
+              const refreshParams = new URLSearchParams(requestUrl.searchParams);
+              refreshParams.set("refresh", "1");
+              scheduleBackgroundRefresh("bakusai:" + persistentCacheId,
+                "/api/bakusai/thread-status?" + refreshParams.toString());
+              return send(res, 200, {
+                ...persistentCacheSaved.responsePayload, cached: true, stale: true,
+                cacheAgeMs: responseCacheAge, cacheSource: "shared-server-cache",
+                refreshInBackground: true
+              }, origin);
+            }
             return send(res, 200, {
-              ...persistentCacheSaved.responsePayload,
-              cached: true,
-              cacheAgeMs: responseCacheAge,
-              cacheSource: "shared-server-cache"
+              ...persistentCacheSaved.responsePayload, cached: true,
+              cacheAgeMs: responseCacheAge, cacheSource: "shared-server-cache"
             }, origin);
           }
           console.log(JSON.stringify({ event: "bakusai_server_cache_read", source: cacheLoad.source, cacheHit: Boolean(persistentCacheSaved?.responsePayload) }));
@@ -1515,9 +1543,17 @@ const server = http.createServer(async (req, res) => {
   if (pathname === "/api/stores/cityheaven-ranking" && req.method === "GET") {
     if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);
     const force = requestUrl.searchParams.get("refresh") === "1";
-    if (!force && cachedCityHeavenStoreRanking && Date.now() - cachedCityHeavenStoreRanking.cachedAtMs < CITYHEAVEN_STORE_CACHE_TTL_MS) {
-      cityHeavenStoreRankingProgress = { active: false, percent: 100, stage: "APIキャッシュから表示", updatedAt: new Date().toISOString() };
-      return send(res, 200, { ...cachedCityHeavenStoreRanking.payload, cached: true }, origin);
+    if (!force && cachedCityHeavenStoreRanking) {
+      const cacheAgeMs = Date.now() - cachedCityHeavenStoreRanking.cachedAtMs;
+      if (cacheAgeMs < CITYHEAVEN_STORE_CACHE_TTL_MS) {
+        cityHeavenStoreRankingProgress = { active: false, percent: 100, stage: "APIキャッシュから表示", updatedAt: new Date().toISOString() };
+        return send(res, 200, { ...cachedCityHeavenStoreRanking.payload, cached: true, cacheAgeMs }, origin);
+      }
+      if (!cityHeavenStoreRankingProgress.active) {
+        scheduleBackgroundRefresh("cityheaven-store-ranking", "/api/stores/cityheaven-ranking?refresh=1");
+      }
+      return send(res, 200, { ...cachedCityHeavenStoreRanking.payload, cached: true, stale: true, cacheAgeMs,
+        refreshInBackground: true }, origin);
     }
     cityHeavenStoreRankingProgress = { active: true, percent: 5, stage: "取得を開始", updatedAt: new Date().toISOString() };
     const urls = ["https://www.cityheaven.net/hiroshima/shop-ranking-204976/",
@@ -1622,9 +1658,17 @@ const server = http.createServer(async (req, res) => {
   if (pathname === "/api/casts/multi-source-ranking" && req.method === "GET") {
     if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);
     const force = requestUrl.searchParams.get("refresh") === "1";
-    if (!force && cachedMultiSourceRanking && Date.now() - cachedMultiSourceRanking.cachedAtMs < CAST_RANKING_CACHE_TTL_MS) {
-      multiSourceProgress = { active: false, completed: 10, total: 10, percent: 100, stage: "キャッシュ済みデータを表示", updatedAt: new Date().toISOString() };
-      return send(res, 200, { ...cachedMultiSourceRanking.payload, cached: true }, origin);
+    if (!force && cachedMultiSourceRanking) {
+      const cacheAgeMs = Date.now() - cachedMultiSourceRanking.cachedAtMs;
+      if (cacheAgeMs < CAST_RANKING_CACHE_TTL_MS) {
+        multiSourceProgress = { active: false, completed: 10, total: 10, percent: 100, stage: "キャッシュ済みデータを表示", updatedAt: new Date().toISOString() };
+        return send(res, 200, { ...cachedMultiSourceRanking.payload, cached: true, cacheAgeMs }, origin);
+      }
+      if (!multiSourceProgress.active) {
+        scheduleBackgroundRefresh("multi-source-ranking", "/api/casts/multi-source-ranking?refresh=1");
+      }
+      return send(res, 200, { ...cachedMultiSourceRanking.payload, cached: true, stale: true, cacheAgeMs,
+        refreshInBackground: true }, origin);
     }
     if (multiSourceProgress.active && multiSourcePartialRanking) return send(res, 200, { ...multiSourcePartialRanking, cached: true }, origin);
     multiSourcePartialRanking = null;
