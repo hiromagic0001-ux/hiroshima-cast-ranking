@@ -26,7 +26,7 @@ jobs:
         run: brew install xcodegen
 
       - name: Generate Xcode project
-        run: xcodegen generate --spec ios/project.yml --project ios/HiroshimaCast.xcodeproj
+        run: xcodegen generate --spec ios/project.yml --project ios
 
       - name: Validate generated project
         run: plutil -lint ios/HiroshimaCast.xcodeproj/project.pbxproj
