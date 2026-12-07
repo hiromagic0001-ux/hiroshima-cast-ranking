@@ -3290,7 +3290,7 @@ const server = http.createServer(async (req, res) => {
           id: "manual:ares:yume", name: "ゆめ", industry: "deli",
           storeName: "Ares(アース)☆超恋人軍団☆広島最大級!!",
           storeVerification: "user_confirmed_store",
-          profile: null, profileImageUrl: null, age: null, body: null,
+          profile: "https://nsnn.jp/cast/69676804/", profileImageUrl: null, age: null, body: null,
           score: null, scoreEligible: false, scoreCoverage: 0,
           sourceCount: 0, evaluatedSourceCount: 0, sourceScores: [],
           reviewCount: null, discoverySources: ["user_candidate_registration"],
