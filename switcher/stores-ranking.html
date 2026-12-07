@@ -249,10 +249,22 @@
     const raspberryUrl="https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13635610/tp=2/#tab=0";
     if(!boardLinks.some(item=>item.url.split("#")[0]===raspberryUrl.split("#")[0]))boardLinks.unshift({url:raspberryUrl,label:"ラズベリー掲示板"});
    }
-   // Apply the final link list only after all store-specific fallbacks have been added.
-   // This ensures every visible fallback link is also checked for its 24-hour post count.
+   // Different Bakusai display-page paths (for example tp=1 and tp=2)
+   // can point to the same underlying thread. Deduplicate by thread identity
+   // before displaying links or adding 24-hour counts, otherwise one store
+   // can be counted twice from the same thread.
+   const uniqueBoardLinks=new Map();
+   for(const item of boardLinks){
+    const url=String(item.url||"").split("#")[0].split("?")[0];
+    if(!url)continue;
+    const match=url.match(/\\/thr_res\\/acode=(\\d+)\\/ctgid=(\\d+)\\/bid=(\\d+)\\/tid=(\\d+)(?:\\/|$)/);
+    const identity=match?"thread:"+match.slice(1).join(":"):"url:"+url;
+    if(!uniqueBoardLinks.has(identity))uniqueBoardLinks.set(identity,{...item,url});
+   }
+   boardLinks.splice(0,boardLinks.length,...uniqueBoardLinks.values());
+   // Apply the final deduplicated link list only after all store-specific fallbacks.
    if(boardLinks.length){
-    card.dataset.boardUrls=JSON.stringify([...new Set(boardLinks.map(item=>String(item.url||"").split("#")[0].split("?")[0]).filter(Boolean))]);
+    card.dataset.boardUrls=JSON.stringify(boardLinks.map(item=>item.url));
     card.dataset.boardUrl=JSON.parse(card.dataset.boardUrls)[0]||"";
     review.textContent="直近24時間の書き込み：確認待ち";
     latest.textContent="最新書き込み：確認待ち";
