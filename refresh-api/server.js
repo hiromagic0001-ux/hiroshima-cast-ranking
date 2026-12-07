@@ -3916,6 +3916,58 @@ const server = http.createServer(async (req, res) => {
             if (Number(existing.value?.savedAt) > Date.now()) {
               console.log(JSON.stringify({ event: "shared_cast_data_preserve_newer", existingSavedAt: existing.value.savedAt }));
             } else {
+              // Never erase a previously verified CityHeaven review total merely because
+              // the current refresh was blocked or returned an incomplete roster.
+              // Match by the official CityHeaven girlid, not by a possibly duplicated name.
+              const officialProfileKey = value => {
+                try {
+                  const url = new URL(String(value || ""));
+                  const id = url.pathname.match(/girlid-(\d+)/i)?.[1];
+                  return /(?:^|\.)cityheaven\.net$/i.test(url.hostname) && id ? "cityheaven:" + id : null;
+                } catch { return null; }
+              };
+              const previousOfficialCounts = new Map();
+              for (const prior of Array.isArray(existing.value?.records) ? existing.value.records : []) {
+                const source = prior?.sources?.cityheaven_shop_rosters;
+                const count = Number(source?.reviewCount);
+                const key = officialProfileKey(source?.href || prior?.profile);
+                if (key && source?.reviewCount !== null && source?.reviewCount !== undefined &&
+                    source?.reviewCount !== "" && Number.isFinite(count) && count >= 0) {
+                  previousOfficialCounts.set(key, {
+                    reviewCount: count,
+                    reviewCountHref: source.reviewCountHref || null,
+                    reviewCountLastVerifiedAt: source.reviewCountLastVerifiedAt ||
+                      existing.value?.checkedAt || (Number(existing.value?.savedAt) ? new Date(Number(existing.value.savedAt)).toISOString() : null)
+                  });
+                }
+              }
+              let preservedOfficialCountRecords = 0;
+              let currentOfficialCountRecords = 0;
+              for (const record of payload.records) {
+                const source = record?.sources?.cityheaven_shop_rosters;
+                if (!source) continue;
+                const count = Number(source.reviewCount);
+                const hasCurrentCount = source.reviewCount !== null && source.reviewCount !== undefined &&
+                  source.reviewCount !== "" && Number.isFinite(count) && count >= 0;
+                const key = officialProfileKey(source.href || record.profile);
+                if (hasCurrentCount) {
+                  source.reviewCount = count;
+                  source.reviewCountStale = false;
+                  source.reviewCountLastVerifiedAt = payload.checkedAt || new Date().toISOString();
+                  currentOfficialCountRecords++;
+                } else if (key && previousOfficialCounts.has(key)) {
+                  const prior = previousOfficialCounts.get(key);
+                  source.reviewCount = prior.reviewCount;
+                  source.reviewCountHref = prior.reviewCountHref || source.reviewCountHref || null;
+                  source.reviewCountLastVerifiedAt = prior.reviewCountLastVerifiedAt;
+                  source.reviewCountStale = true;
+                  preservedOfficialCountRecords++;
+                }
+              }
+              console.log(JSON.stringify({ event: "cityheaven_review_count_preservation",
+                currentVerifiedRecords: currentOfficialCountRecords,
+                preservedPreviousRecords: preservedOfficialCountRecords,
+                previousStoredRecords: previousOfficialCounts.size }));
               const sharedPayload = { schemaVersion: 1, savedAt: Date.now(), checkedAt: payload.checkedAt || new Date().toISOString(), records: payload.records, sourceStats: Array.isArray(payload.sourceStats) ? payload.sourceStats : [] };
               const saveResponse = await fetch(endpoint, { method: "PUT", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(sharedPayload), signal: AbortSignal.timeout(20000) });
               const saved = await saveResponse.json();
