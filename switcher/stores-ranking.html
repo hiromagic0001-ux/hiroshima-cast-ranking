@@ -61,10 +61,22 @@
  function popularFor(shop,casts){
   const unique=new Map();
   for(const cast of casts){
-   if(!castStoreMatches(cast,shop)||!/^https:\/\//i.test(String(cast.profile||"")))continue;
    const official=cast.sources?.cityheaven_shop_rosters;
    const count=official?.reviewCount;
    if(count===null||count===undefined||count===""||!Number.isFinite(Number(count))||Number(count)<0)continue;
+   const profileUrl=official?.href||cast.profile;
+   if(!/^https:\/\//i.test(String(profileUrl||"")))continue;
+   // Match using the exact CityHeaven shop slug in the official cast profile.
+   // Cast.profile may point to another publisher, so relying on it can hide
+   // valid official roster entries from the shop's top-three list.
+   let officialProfileMatchesShop=false;
+   try{
+    const shopUrl=new URL(shop.href),castUrl=new URL(profileUrl);
+    const shopPath=shopUrl.pathname.replace(/\/+$/,"");
+    officialProfileMatchesShop=castUrl.hostname.toLowerCase().replace(/^www\./,"")===shopUrl.hostname.toLowerCase().replace(/^www\./,"")&&
+     castUrl.pathname.startsWith(shopPath+"/girlid-")&&/\/girlid-\d+\/?$/i.test(castUrl.pathname);
+   }catch{}
+   if(official?.href ? !officialProfileMatchesShop : !castStoreMatches(cast,shop))continue;
    // Deduplicate by normalized cast name within each store, even when
    // duplicate roster rows point to different profile URLs.
    let identity=String(cast.name||"").normalize("NFKC").replace(/[^\p{L}\p{N}]/gu,"").toLocaleLowerCase("ja");
