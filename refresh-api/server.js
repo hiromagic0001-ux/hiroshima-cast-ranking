@@ -1658,6 +1658,56 @@ const server = http.createServer(async (req, res) => {
   if (pathname === "/api/casts/multi-source-ranking" && req.method === "GET") {
     if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);
     const force = requestUrl.searchParams.get("refresh") === "1";
+    // On a cold API process, hydrate the in-memory response cache from the durable D1 snapshot
+    // before considering any slow upstream scrape. Keep stale-but-recent snapshots visible
+    // while a single background refresh runs.
+    if (!force && !cachedMultiSourceRanking) {
+      const storageUrl = process.env.CAST_STORAGE_URL;
+      const storageToken = process.env.CAST_STORAGE_API_TOKEN;
+      if (storageUrl && storageToken) {
+        try {
+          const storedResponse = await fetch(new URL("/v1/data/casts", storageUrl), {
+            headers: { authorization: `Bearer ${storageToken}` },
+            signal: AbortSignal.timeout(10000)
+          });
+          if (storedResponse.ok) {
+            const stored = await storedResponse.json();
+            const snapshot = stored?.value;
+            const savedAt = Number(snapshot?.savedAt);
+            const cacheAgeMs = Date.now() - savedAt;
+            if (stored?.ok && stored?.found && Array.isArray(snapshot?.records) &&
+                snapshot.records.length > 0 && Number.isFinite(savedAt) &&
+                cacheAgeMs >= 0 && cacheAgeMs < 30 * 24 * 60 * 60 * 1000) {
+              const snapshotPayload = {
+                ok: true,
+                records: snapshot.records,
+                sourceStats: Array.isArray(snapshot.sourceStats) ? snapshot.sourceStats : [],
+                checkedAt: snapshot.checkedAt || new Date(savedAt).toISOString(),
+                sharedSnapshot: true
+              };
+              cachedMultiSourceRanking = { cachedAtMs: savedAt, payload: snapshotPayload };
+              console.log(JSON.stringify({ event: "multi_source_cache_hydrated_from_shared_storage",
+                recordCount: snapshot.records.length, cacheAgeMs, savedAt }));
+              if (cacheAgeMs < CAST_RANKING_CACHE_TTL_MS) {
+                multiSourceProgress = { active: false, completed: 10, total: 10, percent: 100,
+                  stage: "共有保存キャッシュを表示", updatedAt: new Date().toISOString() };
+                return send(res, 200, { ...snapshotPayload, cached: true, cacheAgeMs,
+                  cacheSource: "shared-d1" }, origin);
+              }
+              if (!multiSourceProgress.active) {
+                scheduleBackgroundRefresh("multi-source-ranking", "/api/casts/multi-source-ranking?refresh=1");
+              }
+              return send(res, 200, { ...snapshotPayload, cached: true, stale: true, cacheAgeMs,
+                cacheSource: "shared-d1", refreshInBackground: true }, origin);
+            }
+          } else {
+            console.log(JSON.stringify({ event: "multi_source_shared_cache_read_http_error", status: storedResponse.status }));
+          }
+        } catch (error) {
+          console.log(JSON.stringify({ event: "multi_source_shared_cache_read_failed", error: String(error?.message || error) }));
+        }
+      }
+    }
     if (!force && cachedMultiSourceRanking) {
       const cacheAgeMs = Date.now() - cachedMultiSourceRanking.cachedAtMs;
       if (cacheAgeMs < CAST_RANKING_CACHE_TTL_MS) {
