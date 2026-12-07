@@ -2304,9 +2304,9 @@ const server = http.createServer(async (req, res) => {
                   label: "CityHeaven店舗在籍一覧", url: shop.href, timeoutMs: 12000,
                   fallbackUrls: ["https://r.jina.ai/" + shop.href] });
                 const $shop = shopPage.$;
-                const shopBodyText = $shop("body").text().replace(/\\s+/g, " ").trim();
+                const shopBodyText = $shop("body").text().replace(/\s+/g, " ").trim();
                 const shopAnchorSamples = $shop("a[href]").toArray().slice(0, 12).map(element => ({
-                  text: $shop(element).text().replace(/\\s+/g, " ").trim().slice(0, 70),
+                  text: $shop(element).text().replace(/\s+/g, " ").trim().slice(0, 70),
                   href: String($shop(element).attr("href") || "").slice(0, 240)
                 }));
                 const girlidHrefSamples = $shop('a[href*="girlid-"]').toArray().slice(0, 8).map(element =>
@@ -2461,7 +2461,7 @@ const server = http.createServer(async (req, res) => {
           console.info(JSON.stringify({ event: "cityheaven_review_retry_started",
             rosterCount: uniqueStoreRoster.length, retryTargets: reviewRetryTargets.length,
             stores: [...new Set(reviewRetryTargets.map(record => record.store))].length }));
-          const reviewRetryAccessLimit = { blocked: false };
+          const reviewRetryAccessLimit = { blocked: cityHeavenRosterAccessLimited };
           const reviewRetryRows = await mapWithConcurrency(
             reviewRetryTargets,
             2,
@@ -2553,7 +2553,7 @@ const server = http.createServer(async (req, res) => {
             rows.sort((a, b) => Number(b.reviewCount) - Number(a.reviewCount));
             topThreePhotoTargets.push(...rows.slice(0, 3));
           }
-          const topPhotoRows = await mapWithConcurrency(topThreePhotoTargets, 2, async record => {
+          const topPhotoRows = reviewRetryAccessLimit.blocked ? [] : await mapWithConcurrency(topThreePhotoTargets.filter(record => !record.imageUrl), 2, async record => {
             await new Promise(resolve => setTimeout(resolve, 500));
             const girlId = String(record.href || "").match(/girlid-(\d+)/i)?.[1];
             if (!girlId) return { record, imageUrl: null, reason: "profile_id_missing" };
