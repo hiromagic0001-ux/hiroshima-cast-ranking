@@ -79,7 +79,7 @@
    try{
     const shopUrl=new URL(shop.href),castUrl=new URL(profileUrl);
     const shopPath=shopUrl.pathname.replace(/\/+$/,"");
-    officialProfileMatchesShop=castUrl.hostname.toLowerCase().replace(/^www\./,"")===shopUrl.hostname.toLowerCase().replace(/^www\\./,"")&&
+    officialProfileMatchesShop=castUrl.hostname.toLowerCase().replace(/^www\./,"")===shopUrl.hostname.toLowerCase().replace(/^www\./,"")&&
      castUrl.pathname.startsWith(shopPath+"/girlid-")&&/\/girlid-\d+\/?$/i.test(castUrl.pathname);
    }catch{}
    // Prefer exact official URL ownership. Fall back to the explicit official
