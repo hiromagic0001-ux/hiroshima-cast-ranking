@@ -362,7 +362,7 @@ async function refreshLateCastCards(cacheTask,generation,storeCards){
   };
   updateBoardProgress();
   let blocked=false;
-  const isAccessLimitError=value=>/(アクセスエラー|アクセス制限|一時停止|temporarily_blocked|HTTP\\s*403|HTTP\\s*429|forbidden|too many requests)/i.test(String(value||""));
+  const isAccessLimitError=value=>/(アクセスエラー|アクセス制限|一時停止|temporarily_blocked|HTTP\s*403|HTTP\s*429|forbidden|too many requests)/i.test(String(value||""));
   const stopForAccessLimit=()=>{blocked=true;for(const controller of activeBoardControllers)controller.abort();};
   const check=async (card,index)=>{
    if(generation!==renderGeneration)return false;
@@ -416,9 +416,10 @@ async function refreshLateCastCards(cacheTask,generation,storeCards){
       result={recent24Complete:data.recent24Complete===true,recent24Count:Number.isFinite(data.recent24Count)?data.recent24Count:null,latestPostAt:data.latestPostAt||null,cached:data.cached===true,cacheAgeMs:Number(data.cacheAgeMs)||0,error:null};writeBoardStatus(boardUrl,result);
      }catch(error){
       if(generation!==renderGeneration)return false;
-      const message=String(error?.message||"取得エラー");result={recent24Complete:false,recent24Count:null,latestPostAt:null,error:message};writeBoardStatus(boardUrl,result);
-      if(isAccessLimitError(message)){stopForAccessLimit();clearInterval(heartbeat);return false;}
+      const message=String(error?.message||"取得エラー");
       if(blocked){clearInterval(heartbeat);return false;}
+      if(response?.status===403||response?.status===429||isAccessLimitError(message)){stopForAccessLimit();writeBoardStatus(boardUrl,{recent24Complete:false,recent24Count:null,latestPostAt:null,error:"爆サイ側アクセス制限"});clearInterval(heartbeat);return false;}
+      result={recent24Complete:false,recent24Count:null,latestPostAt:null,error:message};writeBoardStatus(boardUrl,result);
      }finally{clearInterval(heartbeat);}
     }
     if(result)results.push(result);
