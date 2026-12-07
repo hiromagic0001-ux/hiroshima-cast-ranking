@@ -45,6 +45,81 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, { ok: true, service: "hiroshima-cast-refresh-api", mode: "diagnostic-only" }, origin);
   }
 
+  if (pathname === "/api/casts/reservation-candidate/ares-miho" && req.method === "GET") {
+    if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);
+    const profileUrl = "https://www.cityheaven.net/hiroshima/A3401/A340101/ares_hiroshima/girlid-44717768/";
+    const reviewUrl = "https://www.cityheaven.net/hiroshima/A3401/A340101/ares_hiroshima/reviews/?girlid=44717768";
+    const officialRosterUrl = "https://www.ares-hiroshima.com/top/girls/";
+    const fetchHtml = async url => {
+      const response = await fetch(url, { signal: AbortSignal.timeout(14000), headers: {
+        "user-agent": "Mozilla/5.0 (compatible; HiroshimaCastRefresh/1.0)",
+        "accept": "text/html,application/xhtml+xml"
+      }});
+      if (!response.ok) throw new Error("source_http_" + response.status);
+      const html = await response.text();
+      if (html.length < 1500 || html.length > 5000000) throw new Error("unexpected_html_size");
+      return { html, status: response.status };
+    };
+    try {
+      const [profileResult, reviewResult, officialResult] = await Promise.allSettled([
+        fetchHtml(profileUrl), fetchHtml(reviewUrl), fetchHtml(officialRosterUrl)
+      ]);
+      if (profileResult.status !== "fulfilled" || reviewResult.status !== "fulfilled") {
+        return send(res, 502, { ok: false, status: "最新情報の取得未完了",
+          profileError: profileResult.status === "rejected" ? String(profileResult.reason?.message || profileResult.reason) : null,
+          reviewError: reviewResult.status === "rejected" ? String(reviewResult.reason?.message || reviewResult.reason) : null,
+          retrievedAt: new Date().toISOString(), note: "取得できなかった情報は前回値で置き換えません。" }, origin);
+      }
+      const profile$ = cheerio.load(profileResult.value.html);
+      const review$ = cheerio.load(reviewResult.value.html);
+      const profileTitle = profile$("title").first().text().replace(/\\s+/g, " ").trim();
+      const reviewTitle = review$("title").first().text().replace(/\\s+/g, " ").trim();
+      const profileText = profile$("body").text().replace(/\\s+/g, " ").trim();
+      const reviewText = review$("body").text().replace(/\\s+/g, " ").trim();
+      const profileValid = /Ares/i.test(profileTitle + " " + profileText.slice(0, 5000)) && /みほ/.test(profileText) && /22歳/.test(profileText);
+      const reviewValid = /Ares/i.test(reviewTitle + " " + reviewText.slice(0, 5000)) && /みほ/.test(reviewText);
+      const countPatterns = [
+        /口コミの信頼性向上への取り組みについて\\s*([0-9,]+)\\s*件/,
+        /口コミ(?:総数|件数|数)?\\s*[:：]?\\s*([0-9,]+)\\s*件/,
+        /([0-9,]+)\\s*件(?:の)?口コミ/
+      ];
+      let reviewCount = null, reviewCountMatch = null;
+      if (reviewValid) for (const pattern of countPatterns) {
+        const match = reviewText.match(pattern);
+        if (match) { reviewCount = Number(match[1].replace(/,/g, "")); reviewCountMatch = match[0]; break; }
+      }
+      if (!profileValid || !reviewValid || !Number.isFinite(reviewCount)) {
+        return send(res, 502, { ok: false, status: "口コミ件数の検証未完了",
+          profileValid, reviewValid, reviewCount: null, profileTitle, reviewTitle,
+          retrievedAt: new Date().toISOString(),
+          note: "ページ本人・店舗の照合または個人口コミ件数の明示表記を確認できない場合は更新しません。" }, origin);
+      }
+      const scheduleIndex = profileText.indexOf("出勤情報");
+      const diaryIndex = profileText.indexOf("投稿!!写メ日記");
+      const scheduleExcerpt = scheduleIndex >= 0 ? profileText.slice(scheduleIndex, scheduleIndex + 620) : null;
+      const diaryExcerpt = diaryIndex >= 0 ? profileText.slice(diaryIndex, diaryIndex + 420) : null;
+      let officialRosterListed = null, officialRosterError = null;
+      if (officialResult.status === "fulfilled") {
+        const official$ = cheerio.load(officialResult.value.html);
+        const officialText = official$("body").text().replace(/\\s+/g, " ").trim();
+        officialRosterListed = /みほ/.test(officialText);
+      } else officialRosterError = String(officialResult.reason?.message || officialResult.reason);
+      return send(res, 200, { ok: true, status: "最新情報を確認",
+        candidate: { id: "ares:miho:44717768", name: "みほ", storeName: "Ares（アース）",
+          age: 22, body: "T161・88(E)・58・86", reviewCount,
+          reviewCountMatchedText: reviewCountMatch, profileUrl, reviewUrl, officialRosterUrl,
+          officialRosterListed, officialRosterError, scheduleExcerpt, diaryExcerpt,
+          xHandle: "miho_ares" },
+        retrievedAt: new Date().toISOString(), sourceChecked: {
+          profile: profileUrl, individualReviews: reviewUrl, officialRoster: officialRosterUrl
+        } }, origin);
+    } catch (error) {
+      return send(res, 502, { ok: false, status: "最新情報の取得未完了",
+        error: String(error?.message || error), retrievedAt: new Date().toISOString(),
+        note: "取得失敗時は前回の確認済み値を最新値として扱いません。" }, origin);
+    }
+  }
+
   if (pathname === "/api/bakusai/discover-threads" && req.method === "GET") {
     if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);
     const boards = [
