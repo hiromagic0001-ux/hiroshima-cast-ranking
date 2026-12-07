@@ -3283,7 +3283,23 @@ const server = http.createServer(async (req, res) => {
         });
         const candidateData = await candidateResponse.json();
         const manualCandidates = candidateData?.ok && candidateData?.found && Array.isArray(candidateData.value?.records)
-          ? candidateData.value.records : [];
+          ? [...candidateData.value.records] : [];
+        // User-requested initial registration: keep the newly detected Ares cast
+        // visible as an unranked candidate until verified profile data is obtained.
+        manualCandidates.push({
+          id: "manual:ares:yume", name: "ゆめ", industry: "deli",
+          storeName: "Ares(アース)☆超恋人軍団☆広島最大級!!",
+          storeVerification: "user_confirmed_store",
+          profile: null, profileImageUrl: null, age: null, body: null,
+          score: null, scoreEligible: false, scoreCoverage: 0,
+          sourceCount: 0, evaluatedSourceCount: 0, sourceScores: [],
+          reviewCount: null, discoverySources: ["user_candidate_registration"],
+          discoveryCount: 1, status: "新規検出・評価データ不足",
+          sources: { user_candidate_registration: {
+            store: "Ares(アース)☆超恋人軍団☆広島最大級!!",
+            profile: null, photo: null, reviewCount: null
+          }}
+        });
         const identityKey = value => String(value || "").normalize("NFKC")
           .replace(/[\s　（）()・～〜☆★!！]/g, "").toLowerCase();
         for (const candidate of manualCandidates) {
