@@ -94,7 +94,7 @@ const server = http.createServer(async (req, res) => {
           retrievedAt: new Date().toISOString(),
           note: "ページ本人・店舗の照合または個人口コミ件数の明示表記を確認できない場合は更新しません。" }, origin);
       }
-      const diaryIndex = profileText.indexOf("投稿!!写メ日記");
+      const diaryIndex = profileText.lastIndexOf("投稿!!写メ日記");
       const scheduleLimit = diaryIndex >= 0 ? diaryIndex : profileText.length;
       const scheduleIndex = profileText.lastIndexOf("出勤情報", scheduleLimit);
       const scheduleRaw = scheduleIndex >= 0 ? profileText.slice(scheduleIndex, scheduleLimit) : "";
