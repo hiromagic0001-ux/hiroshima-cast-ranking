@@ -449,5 +449,12 @@
  }
  button.addEventListener("click",()=>{forceBoardRefresh=true;load(true);});
  load(false);
+ // Recheck rolling 24-hour Bakusai counts while the page remains visible.
+ // The 10-minute per-thread cache prevents unnecessary repeated requests.
+ setInterval(()=>{
+  if(document.visibilityState!=="visible"||button.disabled)return;
+  forceBoardRefresh=false;
+  load(false);
+ },5*60*1000);
 })();
 </script></body></html>
