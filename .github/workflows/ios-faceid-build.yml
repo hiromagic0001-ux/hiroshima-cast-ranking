@@ -31,6 +31,17 @@ jobs:
       - name: Validate generated project
         run: plutil -lint ios/HiroshimaCast.xcodeproj/project.pbxproj
 
+      - name: Build for iOS device (unsigned)
+        run: |
+          xcodebuild \
+            -project ios/HiroshimaCast.xcodeproj \
+            -scheme HiroshimaCast \
+            -sdk iphoneos \
+            -configuration Debug \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
       - name: Build for iOS Simulator
         run: |
           xcodebuild \
