@@ -3024,24 +3024,44 @@ const server = http.createServer(async (req, res) => {
       if (!nameKey || nameKey.length < 2) return;
       const signature = identitySignature(record.context);
       const bodyKey = bodySignature(record.context);
+      // CityHeaven's girlid is a stable profile identifier across source names.
+      // Prefer it over display-name matching so aliases from separate publishers
+      // resolve to one candidate without merging same-name casts from other shops.
+      const profileUrls = [record.href, record.profile, record.url].filter(value => typeof value === "string");
+      const cityHeavenGirlId = profileUrls.map(value => value.match(/girlid-(\\d+)/i)?.[1]).find(Boolean) || null;
+      const profileMatches = cityHeavenGirlId
+        ? [...candidates.entries()].filter(([_, candidate]) => candidate.cityHeavenGirlId === cityHeavenGirlId && !candidate.sources[sourceId])
+        : [];
       const signatureIsUnique = signature && signatureCountsBySource[sourceId]?.get(signature) === 1;
       const bodyKeyIsUnique = bodyKey && bodySignatureCountsBySource[sourceId]?.get(bodyKey) === 1;
-      const signatureMatches = signatureIsUnique
+      const signatureMatches = !profileMatches.length && signatureIsUnique
         ? [...candidates.entries()].filter(([_, candidate]) => candidate.identitySignature === signature && !candidate.sources[sourceId])
         : [];
-      const bodyMatches = !signatureMatches.length && bodyKeyIsUnique
+      const bodyMatches = !profileMatches.length && !signatureMatches.length && bodyKeyIsUnique
         ? [...candidates.entries()].filter(([_, candidate]) => candidate.identityBodySignature === bodyKey && !candidate.sources[sourceId])
         : [];
-      const matchedBySignature = signatureMatches.length === 1;
-      const matchedByBody = !matchedBySignature && bodyMatches.length === 1;
-      const key = matchedBySignature ? signatureMatches[0][0] : matchedByBody ? bodyMatches[0][0] : nameKey;
+      const nameMatches = !profileMatches.length && !signatureMatches.length && !bodyMatches.length
+        ? [...candidates.entries()].filter(([_, candidate]) => normalizeName(candidate.name) === nameKey && !candidate.sources[sourceId])
+        : [];
+      const matchedByProfile = profileMatches.length === 1;
+      const matchedBySignature = !matchedByProfile && signatureMatches.length === 1;
+      const matchedByBody = !matchedByProfile && !matchedBySignature && bodyMatches.length === 1;
+      const matchedByName = !matchedByProfile && !matchedBySignature && !matchedByBody && nameMatches.length === 1;
+      const key = matchedByProfile ? profileMatches[0][0]
+        : matchedBySignature ? signatureMatches[0][0]
+        : matchedByBody ? bodyMatches[0][0]
+        : matchedByName ? nameMatches[0][0]
+        : cityHeavenGirlId ? "cityheaven:" + cityHeavenGirlId
+        : nameKey;
       let item = candidates.get(key);
       if (!item) {
         item = { name: cleanDisplayName(record.name), sources: {}, roster: false, profile: null, age: null, body: null, reviewCount: null,
-          identitySignature: signature || null, identityBodySignature: bodyKey || null, identityMatchMethods: [] };
+          cityHeavenGirlId, identitySignature: signature || null, identityBodySignature: bodyKey || null, identityMatchMethods: [] };
         candidates.set(key, item);
       }
-      const matchMethod = matchedBySignature ? "exact_age_body_signature" : matchedByBody ? "unique_full_measurement_signature" : "normalized_name";
+      if (!item.cityHeavenGirlId && cityHeavenGirlId) item.cityHeavenGirlId = cityHeavenGirlId;
+      const matchMethod = matchedByProfile ? "cityheaven_girlid" : matchedBySignature ? "exact_age_body_signature"
+        : matchedByBody ? "unique_full_measurement_signature" : matchedByName ? "normalized_name" : "new_identity";
       if (!item.identityMatchMethods.includes(matchMethod)) item.identityMatchMethods.push(matchMethod);
       if (!item.identitySignature && signature) item.identitySignature = signature;
       if (!item.identityBodySignature && bodyKey) item.identityBodySignature = bodyKey;
