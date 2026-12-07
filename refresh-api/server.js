@@ -3135,9 +3135,20 @@ const server = http.createServer(async (req, res) => {
       const identity = normalizeRosterIdentity(roster.name);
       const storeIdentity = normalizeRosterStore(roster.store);
       if (!identity || !storeIdentity) continue;
-      const existing = output.find(item =>
-        normalizeRosterIdentity(item.name) === identity &&
-        normalizeRosterStore(item.storeName || item.store || "") === storeIdentity);
+      const rosterGirlId = String(roster.href).match(/girlid-(\d+)/i)?.[1] || null;
+      const existing = output.find(item => {
+        if (normalizeRosterIdentity(item.name) !== identity) return false;
+        const itemStoreIdentity = normalizeRosterStore(item.storeName || item.store || "");
+        const sameVerifiedStore = itemStoreIdentity && itemStoreIdentity === storeIdentity;
+        const itemProfileUrls = [
+          item.profile,
+          ...Object.values(item.sources || {}).flatMap(source =>
+            [source?.href, source?.profile, source?.url].filter(value => typeof value === "string"))
+        ].filter(value => typeof value === "string");
+        const sameCityHeavenProfile = rosterGirlId && itemProfileUrls.some(value =>
+          new RegExp("girlid-" + rosterGirlId + "(?:/|$|[?#])", "i").test(value));
+        return sameVerifiedStore || sameCityHeavenProfile;
+      });
       if (existing) {
         if (!existing.profile && roster.href) existing.profile = roster.href;
         if (!existing.profileImageUrl && roster.imageUrl) {
