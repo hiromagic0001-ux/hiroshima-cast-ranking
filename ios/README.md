@@ -15,7 +15,7 @@ GitHub Actions successfully generated the Xcode project and compiled both:
 - an unsigned iPhone device build (`iphoneos`)
 - an iOS Simulator build (`iphonesimulator`)
 
-The workflow publishes the unsigned iPhone app bundle as a short-lived build artifact. This artifact is useful for later signing, but **cannot be installed directly on an iPhone**.
+The workflow publishes the unsigned iPhone app bundle as a short-lived build artifact. This artifact is useful for later signing, but **cannot be installed directly on an iPhone**. The artifact upload path is configured from the workflow's dedicated `ios-build` derived-data directory.
 
 ## What is still required
 
