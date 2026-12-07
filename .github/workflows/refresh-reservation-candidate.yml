@@ -1,0 +1,21 @@
+name: Refresh Ares reservation candidate
+on:
+  schedule:
+    - cron: '0 */6 * * *' # Every six hours
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify latest Ares cast profile, schedule and individual review total
+        shell: bash
+        run: |
+          set -euo pipefail
+          API="https://hiroshima-cast-refresh-api.onrender.com/api/casts/reservation-candidate/ares-miho"
+          body="$(curl --fail --silent --show-error --max-time 50 --retry 2 --retry-all-errors "${API}?refresh=$(date +%s)")"
+          echo "${body}" | jq .
+          echo "${body}" | jq -e '.ok == true and .candidate.name == "みほ" and (.candidate.reviewCount | type == "number" and . > 0)' >/dev/null
+          echo "Verified current candidate data at $(date -u +%FT%TZ)"
