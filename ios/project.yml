@@ -1,0 +1,21 @@
+name: HiroshimaCast
+options:
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    PRODUCT_BUNDLE_IDENTIFIER: jp.hiromagic.hiroshimacast
+    TARGETED_DEVICE_FAMILY: "1,2"
+targets:
+  HiroshimaCast:
+    type: application
+    platform: iOS
+    sources:
+      - HiroshimaCastApp.swift
+    settings:
+      base:
+        INFOPLIST_KEY_CFBundleDisplayName: "広島キャスト"
+        INFOPLIST_KEY_NSFaceIDUsageDescription: "広島キャストのロック解除にFace IDを使用します。"
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGNING_ALLOWED: NO
