@@ -24,7 +24,10 @@ let bakusaiSettingsLoadPromise = null;
 let bakusaiSettingsWriteChain = Promise.resolve();
 
 async function loadBakusaiSettings(storageUrl, storageHeaders) {
-  if (bakusaiSettingsSnapshot && Date.now() - bakusaiSettingsSnapshotAt < 45000) {
+  // Keep one process-local copy for an entire 15-store scan; all writes below
+  // refresh this snapshot. If D1 briefly times out, prefer the last known copy
+  // over failing every store request (raw snapshots remain separately age-checked).
+  if (bakusaiSettingsSnapshot && Date.now() - bakusaiSettingsSnapshotAt < 10 * 60 * 1000) {
     return { ok: true, value: bakusaiSettingsSnapshot, source: "process-cache" };
   }
   if (bakusaiSettingsLoadPromise) return bakusaiSettingsLoadPromise;
@@ -39,7 +42,9 @@ async function loadBakusaiSettings(storageUrl, storageHeaders) {
     bakusaiSettingsSnapshot = value;
     bakusaiSettingsSnapshotAt = Date.now();
     return { ok: true, value, source: "d1" };
-  })().catch(error => ({ ok: false, error: String(error?.message || error) }))
+  })().catch(error => bakusaiSettingsSnapshot
+    ? { ok: true, value: bakusaiSettingsSnapshot, source: "stale-process-cache", refreshError: String(error?.message || error) }
+    : { ok: false, error: String(error?.message || error) })
     .finally(() => { bakusaiSettingsLoadPromise = null; });
   return bakusaiSettingsLoadPromise;
 }
