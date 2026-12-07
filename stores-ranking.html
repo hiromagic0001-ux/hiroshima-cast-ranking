@@ -361,13 +361,16 @@ async function refreshLateCastCards(cacheTask,generation,storeCards){
    showProgress({percent,stage:stage+"："+processed+"/"+total+"店舗処理済み｜有効件数確認："+verified+"店舗｜リンク未設定："+noBoardLinkCount+"店舗"});
   };
   updateBoardProgress();
+  let blocked=false;
+  const isAccessLimitError=value=>/(アクセスエラー|アクセス制限|一時停止|temporarily_blocked|HTTP\\s*403|HTTP\\s*429|forbidden|too many requests)/i.test(String(value||""));
+  const stopForAccessLimit=()=>{blocked=true;for(const controller of activeBoardControllers)controller.abort();};
   const check=async (card,index)=>{
    if(generation!==renderGeneration)return false;
    const count=card.querySelector(".bakusai-count"),latest=card.querySelector(".bakusai-latest"),state=card.querySelector(".bakusai-state");
    let boardUrls=[];try{boardUrls=JSON.parse(card.dataset.boardUrls||"[]");}catch{}if(!boardUrls.length&&card.dataset.boardUrl)boardUrls=[card.dataset.boardUrl];
    const storeName=card.querySelector(".storetitle")?.textContent||"店舗",startedAt=Date.now(),results=[];
    for(let n=0;n<boardUrls.length;n++){
-    const boardUrl=boardUrls[n];let result=!force?readBoardStatus(boardUrl):null;if(result)result={...result,localCacheHit:true};
+    const boardUrl=boardUrls[n];let result=readBoardStatus(boardUrl);if(force&&result?.recent24Complete===true)result=null;if(result)result={...result,localCacheHit:true};
     if(!result){
      const storePosition=allCards.indexOf(card)+1;
      state.textContent="掲示板確認："+storePosition+"/"+total+"店舗目・掲示板"+(n+1)+"/"+boardUrls.length+"を確認中";
@@ -414,7 +417,8 @@ async function refreshLateCastCards(cacheTask,generation,storeCards){
      }catch(error){
       if(generation!==renderGeneration)return false;
       const message=String(error?.message||"取得エラー");result={recent24Complete:false,recent24Count:null,latestPostAt:null,error:message};writeBoardStatus(boardUrl,result);
-      if(/アクセスエラー|アクセス制限|一時停止/.test(message)){clearInterval(heartbeat);return false;}
+      if(isAccessLimitError(message)){stopForAccessLimit();clearInterval(heartbeat);return false;}
+      if(blocked){clearInterval(heartbeat);return false;}
      }finally{clearInterval(heartbeat);}
     }
     if(result)results.push(result);
@@ -442,16 +446,18 @@ async function refreshLateCastCards(cacheTask,generation,storeCards){
   }else{
    status.textContent="爆サイ24時間件数を確認中："+cachedCount+"/"+total+"店舗は保存済み";
   }
-  let blocked=false,nextCardIndex=0;
+  let nextCardIndex=0;
   const worker=async()=>{
    while(generation===renderGeneration&&!blocked){
     const i=nextCardIndex++;if(i>=cards.length)return;
     const ok=await check(cards[i],i);
-    if(!ok){blocked=true;return;}
+    if(!ok){if(!blocked)blocked=true;return;}
+    if(nextCardIndex<cards.length)await new Promise(resolve=>setTimeout(resolve,1800));
    }
   };
-  // Two workers shorten the full refresh while keeping upstream request pressure modest.
-  await Promise.all(Array.from({length:Math.min(2,cards.length)},()=>worker()));
+  // One store at a time. If access is limited, the shared circuit breaker
+  // aborts in-flight requests and prevents any remaining store from starting.
+  await worker();
   if(generation!==renderGeneration)return;
   if(blocked){for(const card of cards){const state=card.querySelector(".bakusai-state");if(state?.textContent.includes("順番待ち")){const count=card.querySelector(".bakusai-count"),latest=card.querySelector(".bakusai-latest");count.textContent="直近24時間の書き込み：未確認（爆サイ側アクセス制限）";latest.textContent="最新書き込み：未確認";state.textContent="掲示板確認：未確認（アクセス制限で中断）";}}}
 
