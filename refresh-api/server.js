@@ -2,6 +2,10 @@ import http from "node:http";
 import * as cheerio from "cheerio";
 
 const PORT = Number(process.env.PORT || 10000);
+// External pages change slowly; keep verified results shared between visitors.
+const SHARED_BAKUSAI_RESPONSE_CACHE_TTL_MS = 15 * 60 * 1000;
+const CAST_RANKING_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const CITYHEAVEN_STORE_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const SOURCE_URL = "https://estama.jp/etc/ranking/therapist/3401/";
 const ALLOWED_ORIGIN = "https://hiroshima-cast-portal.onrender.com";
 const ALLOWED_ORIGINS = new Set([ALLOWED_ORIGIN, "https://hiroshima-cast-ranking.onrender.com", "https://hiroshima-mens-esthe.onrender.com", "https://hiroshima-soapland.onrender.com"]);
@@ -342,7 +346,7 @@ const server = http.createServer(async (req, res) => {
           if (!forceBakusaiRefresh && persistentCacheSaved?.responsePayload &&
               persistentCacheSaved.responsePayload.recent24Complete === true &&
               Number.isFinite(persistentCacheSaved.responsePayload.recent24Count) &&
-              responseCacheAge >= 0 && responseCacheAge < 3 * 60 * 1000) {
+              responseCacheAge >= 0 && responseCacheAge < SHARED_BAKUSAI_RESPONSE_CACHE_TTL_MS) {
             return send(res, 200, {
               ...persistentCacheSaved.responsePayload,
               cached: true,
@@ -1511,7 +1515,7 @@ const server = http.createServer(async (req, res) => {
   if (pathname === "/api/stores/cityheaven-ranking" && req.method === "GET") {
     if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);
     const force = requestUrl.searchParams.get("refresh") === "1";
-    if (!force && cachedCityHeavenStoreRanking && Date.now() - cachedCityHeavenStoreRanking.cachedAtMs < 15 * 60 * 1000) {
+    if (!force && cachedCityHeavenStoreRanking && Date.now() - cachedCityHeavenStoreRanking.cachedAtMs < CITYHEAVEN_STORE_CACHE_TTL_MS) {
       cityHeavenStoreRankingProgress = { active: false, percent: 100, stage: "APIキャッシュから表示", updatedAt: new Date().toISOString() };
       return send(res, 200, { ...cachedCityHeavenStoreRanking.payload, cached: true }, origin);
     }
@@ -1618,7 +1622,7 @@ const server = http.createServer(async (req, res) => {
   if (pathname === "/api/casts/multi-source-ranking" && req.method === "GET") {
     if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);
     const force = requestUrl.searchParams.get("refresh") === "1";
-    if (!force && cachedMultiSourceRanking && Date.now() - cachedMultiSourceRanking.cachedAtMs < 15 * 60 * 1000) {
+    if (!force && cachedMultiSourceRanking && Date.now() - cachedMultiSourceRanking.cachedAtMs < CAST_RANKING_CACHE_TTL_MS) {
       multiSourceProgress = { active: false, completed: 10, total: 10, percent: 100, stage: "キャッシュ済みデータを表示", updatedAt: new Date().toISOString() };
       return send(res, 200, { ...cachedMultiSourceRanking.payload, cached: true }, origin);
     }
