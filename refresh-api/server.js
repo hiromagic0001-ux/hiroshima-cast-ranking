@@ -2001,6 +2001,23 @@ const server = http.createServer(async (req, res) => {
                   label: "CityHeaven店舗在籍一覧", url: shop.href, timeoutMs: 6500,
                   fallbackUrls: ["https://r.jina.ai/" + shop.href] });
                 const $shop = shopPage.$;
+                const shopBodyText = $shop("body").text().replace(/\\s+/g, " ").trim();
+                const shopAnchorSamples = $shop("a[href]").toArray().slice(0, 12).map(element => ({
+                  text: $shop(element).text().replace(/\\s+/g, " ").trim().slice(0, 70),
+                  href: String($shop(element).attr("href") || "").slice(0, 240)
+                }));
+                const girlidHrefSamples = $shop('a[href*="girlid-"]').toArray().slice(0, 8).map(element =>
+                  String($shop(element).attr("href") || "").slice(0, 240));
+                const shopFetchDiagnostics = {
+                  sourceUrl: shopPage.url || shop.href,
+                  htmlBytes: Buffer.byteLength(shopPage.html || ""),
+                  bodyTextLength: shopBodyText.length,
+                  anchorCount: $shop("a[href]").length,
+                  girlidAnchorCount: $shop('a[href*="girlid-"]').length,
+                  bodyTextSample: shopBodyText.slice(0, 360),
+                  anchorSamples: shopAnchorSamples,
+                  girlidHrefSamples
+                };
                 const found = [];
                 $shop("a[href]").each((_, element) => {
                   const a = $shop(element), rawHref = a.attr("href") || "";
@@ -2100,7 +2117,10 @@ const server = http.createServer(async (req, res) => {
                 });
                 const photoDebug = found.filter(x => x.__photoDebug).slice(0, 8);
                 const records = found.filter(x => !x.__photoDebug);
-                return { shop: shop.name, ok: true, title: shopPage.title, count: records.length,
+                return { shop: shop.name, ok: records.length > 0,
+                  title: shopPage.title, count: records.length,
+                  error: records.length ? null : "no_verified_profile_links",
+                  ...shopFetchDiagnostics,
                   profileLinks: records.slice(0, 4).map(x => ({ name: x.name, href: x.href })),
                   photoDebug, records };
               } catch (error) {
@@ -2109,8 +2129,13 @@ const server = http.createServer(async (req, res) => {
             }));
             for (const result of batches) {
               storeRosterAudit.push({ shop: result.shop, ok: result.ok, title: result.title || null,
-                count: result.count, error: result.error || null, profileLinks: result.profileLinks || [],
-                photoDebug: result.photoDebug || [] });
+                count: result.count, error: result.error || null,
+                sourceUrl: result.sourceUrl || null, htmlBytes: result.htmlBytes ?? null,
+                bodyTextLength: result.bodyTextLength ?? null, anchorCount: result.anchorCount ?? null,
+                girlidAnchorCount: result.girlidAnchorCount ?? null,
+                bodyTextSample: result.bodyTextSample || null,
+                anchorSamples: result.anchorSamples || [], girlidHrefSamples: result.girlidHrefSamples || [],
+                profileLinks: result.profileLinks || [], photoDebug: result.photoDebug || [] });
               storeRosterRecords.push(...result.records);
             }
             console.info(JSON.stringify({ event: "cityheaven_shop_roster_batch_finished",
