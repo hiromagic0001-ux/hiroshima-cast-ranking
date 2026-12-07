@@ -11,7 +11,7 @@ This prototype is intentionally kept on the `native-faceid-prototype` branch. It
 
 ## Xcode setup required
 
-This source is not yet a signed/installable iOS app. On a Mac with Xcode:
+The Xcode project is included. Open `HiroshimaCast.xcodeproj` on a Mac with Xcode:
 
 1. Create a new iOS App project named `HiroshimaCast` using SwiftUI.
 2. Set the deployment target to iOS 17 or later.
