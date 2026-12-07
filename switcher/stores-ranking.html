@@ -257,8 +257,13 @@
    for(const item of boardLinks){
     const url=String(item.url||"").split("#")[0].split("?")[0];
     if(!url)continue;
-    const match=url.match(/\\/thr_res\\/acode=(\\d+)\\/ctgid=(\\d+)\\/bid=(\\d+)\\/tid=(\\d+)(?:\\/|$)/);
-    const identity=match?"thread:"+match.slice(1).join(":"):"url:"+url;
+    let identity="url:"+url;
+    try{
+     const segments=new URL(url).pathname.split("/");
+     const part=key=>segments.find(value=>value.startsWith(key+"="))?.slice(key.length+1)||"";
+     const acode=part("acode"),ctgid=part("ctgid"),bid=part("bid"),tid=part("tid");
+     if(acode&&ctgid&&bid&&tid)identity=["thread",acode,ctgid,bid,tid].join(":");
+    }catch{}
     if(!uniqueBoardLinks.has(identity))uniqueBoardLinks.set(identity,{...item,url});
    }
    boardLinks.splice(0,boardLinks.length,...uniqueBoardLinks.values());
