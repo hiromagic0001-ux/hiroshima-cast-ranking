@@ -4458,7 +4458,8 @@ server.listen(PORT, "0.0.0.0", () => {
             stage: "起動時に共有キャッシュを復元", updatedAt: new Date().toISOString() };
           console.log(JSON.stringify({ event: "startup_cast_cache_hydrated_from_shared_snapshot",
             recordCount, ageMs, savedAt, stale: ageMs >= 6 * 60 * 60 * 1000 }));
-          if (ageMs < 6 * 60 * 60 * 1000) return;
+          // One-time operator-requested refresh: keep the saved snapshot visible,
+          // then refresh all official source data in the background.
           if (!multiSourceProgress.active) {
             scheduleBackgroundRefresh("multi-source-ranking", "/api/casts/multi-source-ranking?refresh=1");
           }
