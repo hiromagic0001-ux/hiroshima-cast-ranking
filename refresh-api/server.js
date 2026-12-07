@@ -3518,7 +3518,7 @@ const server = http.createServer(async (req, res) => {
         return uniqueImages.length === 1 ? uniqueImages[0] : null;
       })();
       const cityHeavenRosterImage = cityHeavenRosterImages.length === 1 ? cityHeavenRosterImages[0] : null;
-      if (item.storeName && item.storeVerification !== "conflicting_sources" &&
+      if (item.storeVerification !== "conflicting_sources" &&
           (matchedCastPhoto || cityHeavenRosterImage)) {
         try {
           const photoUrl = new URL(matchedCastPhoto?.imageUrl || cityHeavenRosterImage);
@@ -3550,7 +3550,7 @@ const server = http.createServer(async (req, res) => {
         }
         item.profileReasons = cached.profileReasons || [];
         item.profilePageTitle = cached.pageTitle || null;
-        if (cached.imageUrl && item.storeName && item.storeVerification !== "conflicting_sources") {
+        if (cached.imageUrl && item.storeVerification !== "conflicting_sources") {
           item.profileImageUrl = cached.imageUrl;
           item.profileImageSource = profileUrl;
         }
