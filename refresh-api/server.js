@@ -23,6 +23,31 @@ let bakusaiSettingsSnapshotAt = 0;
 let bakusaiSettingsLoadPromise = null;
 let bakusaiSettingsWriteChain = Promise.resolve();
 
+// Serialize outbound Bakusai page requests across simultaneous store checks.
+// A short spacing reduces bursts while keeping the 15-store scan practical.
+let bakusaiFetchQueue = Promise.resolve();
+let bakusaiLastFetchStartedAt = 0;
+async function fetchBakusaiPage(url, headers, timeoutMs) {
+  const request = bakusaiFetchQueue.then(async () => {
+    const waitMs = Math.max(0, 500 - (Date.now() - bakusaiLastFetchStartedAt));
+    if (waitMs > 0) await new Promise(resolve => setTimeout(resolve, waitMs));
+    bakusaiLastFetchStartedAt = Date.now();
+    let response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), headers });
+    if (response.status === 429) {
+      const retryAfter = Number(response.headers.get("retry-after"));
+      const backoffMs = Number.isFinite(retryAfter) && retryAfter > 0
+        ? Math.min(12000, Math.max(3000, retryAfter * 1000)) : 5000;
+      console.warn(JSON.stringify({ event: "bakusai_http_429_backoff", backoffMs }));
+      await new Promise(resolve => setTimeout(resolve, backoffMs));
+      bakusaiLastFetchStartedAt = Date.now();
+      response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), headers });
+    }
+    return response;
+  });
+  bakusaiFetchQueue = request.then(() => undefined, () => undefined);
+  return request;
+}
+
 async function loadBakusaiSettings(storageUrl, storageHeaders) {
   // Keep one process-local copy for an entire 15-store scan; all writes below
   // refresh this snapshot. If D1 briefly times out, prefer the last known copy
@@ -348,10 +373,7 @@ const server = http.createServer(async (req, res) => {
       // Retry only network timeouts once; never retry HTTP errors or access blocks.
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
-          response = await fetch(url, {
-            signal: AbortSignal.timeout(attempt === 0 ? timeoutMs : Math.max(timeoutMs, 20000)),
-            headers
-          });
+          response = await fetchBakusaiPage(url, headers, attempt === 0 ? timeoutMs : Math.max(timeoutMs, 20000));
           break;
         } catch (error) {
           lastError = error;
