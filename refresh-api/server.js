@@ -2893,7 +2893,13 @@ const server = http.createServer(async (req, res) => {
     const verifiedUserProvidedProfiles = [
       { name: "きあら♡広島NO.1", store: "cocoro ♡素人専門♡",
         href: "https://www.cityheaven.net/hiroshima/A3401/A340101/cocoro_hiroshima/girlid-42611441/",
-        reviewCount: null, context: "ユーザー提供のCityHeaven公式個人プロフィールURL。氏名・所属店舗を確認済み。" }
+        reviewCount: null, context: "ユーザー提供のCityHeaven公式個人プロフィールURL。氏名・所属店舗を確認済み。" },
+      { name: "ーツグミー", store: "RUSH (RUSH ラッシュグループ)｜広島・流川のデリヘル",
+        href: null, age: 22, body: "B82(C) W54 H79", reviewCount: null,
+        context: "ユーザー確認済みの氏名・所属店舗。公式プロフィールURL・口コミ件数は未確認。" },
+      { name: "あい", store: "ELEGANCE｜広島・流川のデリヘル",
+        href: null, age: 39, body: "B86(E) W59 H88", reviewCount: null,
+        context: "ユーザー確認済みの氏名・所属店舗。公式プロフィールURL・口コミ件数は未確認。" }
     ];
     for (const verified of verifiedUserProvidedProfiles) {
       const exists = cityHeavenShopRosterRecords.some(record =>
@@ -3205,15 +3211,16 @@ const server = http.createServer(async (req, res) => {
     const rosterRecords = sourceById.cityheaven_shop_rosters?.records || [];
     let rosterAddedCount = 0, rosterPhotoAddedCount = 0;
     for (const roster of rosterRecords) {
-      if (!roster?.name || !roster?.store || !roster?.href) continue;
+      if (!roster?.name || !roster?.store) continue;
       const identity = normalizeRosterIdentity(roster.name);
       const storeIdentity = normalizeRosterStore(roster.store);
       if (!identity || !storeIdentity) continue;
-      const rosterGirlId = String(roster.href).match(/girlid-(\d+)/i)?.[1] || null;
-      const existing = output.find(item => {
-        if (normalizeRosterIdentity(item.name) !== identity) return false;
+      const rosterGirlId = String(roster.href || "").match(/girlid-(\d+)/i)?.[1] || null;
+      const sameNameItems = output.filter(item => normalizeRosterIdentity(item.name) === identity);
+      const existing = sameNameItems.find(item => {
         const itemStoreIdentity = normalizeRosterStore(item.storeName || item.store || "");
         const sameVerifiedStore = itemStoreIdentity && itemStoreIdentity === storeIdentity;
+        const uniqueUnassignedName = sameNameItems.length === 1 && !itemStoreIdentity;
         const itemProfileUrls = [
           item.profile,
           ...Object.values(item.sources || {}).flatMap(source =>
@@ -3221,7 +3228,7 @@ const server = http.createServer(async (req, res) => {
         ].filter(value => typeof value === "string");
         const sameCityHeavenProfile = rosterGirlId && itemProfileUrls.some(value =>
           new RegExp("girlid-" + rosterGirlId + "(?:/|$|[?#])", "i").test(value));
-        return sameVerifiedStore || sameCityHeavenProfile;
+        return sameVerifiedStore || sameCityHeavenProfile || uniqueUnassignedName;
       });
       if (existing) {
         if (!existing.profile && roster.href) existing.profile = roster.href;
@@ -3240,8 +3247,8 @@ const server = http.createServer(async (req, res) => {
       }
       output.push({
         name: roster.name, industry: "deli", storeName: roster.store,
-        storeVerification: "official_store_roster", profile: roster.href,
-        profileImageUrl: roster.imageUrl || null, age: null,
+        storeVerification: "user_confirmed_store", profile: roster.href || null,
+        profileImageUrl: roster.imageUrl || null, age: roster.age ?? null, body: roster.body || null,
         score: null, scoreEligible: false, scoreCoverage: 0, sourceCount: 0,
         evaluatedSourceCount: 0, sourceScores: [], discoverySources: ["cityheaven_shop_rosters"],
         discoveryCount: 1, status: "公式在籍確認・評価データ不足",
