@@ -3247,15 +3247,7 @@ const server = http.createServer(async (req, res) => {
       const item = output[i];
       const castName = String(item?.name || "").trim();
       const storeName = String(item?.storeName || item?.store || item?.shopName || "").trim();
-      const normalizedCandidateName = castName.normalize("NFKC").replace(/[\s　]/g, "").toLowerCase();
-      const hasVerifiedReviewCount = item?.reviewCount !== null && item?.reviewCount !== undefined &&
-        item?.reviewCount !== "" && Number.isFinite(Number(item.reviewCount));
-      const isTemporarilySuppressedUnverifiedCandidate =
-        ["ーツグミー", "あい"].includes(normalizedCandidateName) &&
-        item?.scoreEligible !== true && Number(item?.sourceCount || 0) === 0 &&
-        !item?.profileImageUrl && !hasVerifiedReviewCount;
-      if (!castName || !storeName || /^(?:不明|未確認|店舗名未確認|所属未確認)$/i.test(storeName) ||
-          isTemporarilySuppressedUnverifiedCandidate) output.splice(i, 1);
+      if (!castName || !storeName || /^(?:不明|未確認|店舗名未確認|所属未確認)$/i.test(storeName)) output.splice(i, 1);
     }
     console.info(JSON.stringify({ event: "unidentified_cast_candidates_hidden", before: beforeIdentityFilterCount, visible: output.length, hidden: beforeIdentityFilterCount - output.length }));
     output.sort((a,b) => { const ac=a.reviewCount!==null&&a.reviewCount!==undefined&&a.reviewCount!==""&&Number.isFinite(Number(a.reviewCount))?Number(a.reviewCount):-1; const bc=b.reviewCount!==null&&b.reviewCount!==undefined&&b.reviewCount!==""&&Number.isFinite(Number(b.reviewCount))?Number(b.reviewCount):-1; return bc-ac || String(a.name||"").localeCompare(String(b.name||""),"ja"); });
