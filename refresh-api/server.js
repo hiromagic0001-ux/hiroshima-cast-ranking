@@ -113,7 +113,7 @@ const server = http.createServer(async (req, res) => {
   let pathname = decodeURIComponent(requestUrl.pathname);
   for (const invisible of ["\u200B", "\u200C", "\u200D", "\u2060", "\uFEFF"]) pathname = pathname.split(invisible).join("");
   while (pathname.length > 1 && pathname.endsWith("/")) pathname = pathname.slice(0, -1);
-  console.log(JSON.stringify({ event: "request", method: req.method, path: pathname, origin: origin || null }));
+  console.log(JSON.stringify({ event: "request", method: req.method, path: pathname, query: requestUrl.search || "", origin: origin || null }));
   if (req.method === "OPTIONS") {
     res.writeHead(204, {
       "access-control-allow-origin": ALLOWED_ORIGINS.has(origin) ? origin : ALLOWED_ORIGIN,
@@ -1661,7 +1661,7 @@ const server = http.createServer(async (req, res) => {
     // On a cold API process, hydrate the in-memory response cache from the durable D1 snapshot
     // before considering any slow upstream scrape. Keep stale-but-recent snapshots visible
     // while a single background refresh runs.
-    if (!force && !cachedMultiSourceRanking) {
+    if (!cachedMultiSourceRanking) {
       const storageUrl = process.env.CAST_STORAGE_URL;
       const storageToken = process.env.CAST_STORAGE_API_TOKEN;
       if (storageUrl && storageToken) {
@@ -1688,17 +1688,19 @@ const server = http.createServer(async (req, res) => {
               cachedMultiSourceRanking = { cachedAtMs: savedAt, payload: snapshotPayload };
               console.log(JSON.stringify({ event: "multi_source_cache_hydrated_from_shared_storage",
                 recordCount: snapshot.records.length, cacheAgeMs, savedAt }));
-              if (cacheAgeMs < CAST_RANKING_CACHE_TTL_MS) {
+              if (cacheAgeMs < CAST_RANKING_CACHE_TTL_MS && !force) {
                 multiSourceProgress = { active: false, completed: 10, total: 10, percent: 100,
                   stage: "共有保存キャッシュを表示", updatedAt: new Date().toISOString() };
                 return send(res, 200, { ...snapshotPayload, cached: true, cacheAgeMs,
                   cacheSource: "shared-d1" }, origin);
               }
-              if (!multiSourceProgress.active) {
-                scheduleBackgroundRefresh("multi-source-ranking", "/api/casts/multi-source-ranking?refresh=1");
+              if (!force) {
+                if (!multiSourceProgress.active) {
+                  scheduleBackgroundRefresh("multi-source-ranking", "/api/casts/multi-source-ranking?refresh=1");
+                }
+                return send(res, 200, { ...snapshotPayload, cached: true, stale: true, cacheAgeMs,
+                  cacheSource: "shared-d1", refreshInBackground: true }, origin);
               }
-              return send(res, 200, { ...snapshotPayload, cached: true, stale: true, cacheAgeMs,
-                cacheSource: "shared-d1", refreshInBackground: true }, origin);
             }
           } else {
             console.log(JSON.stringify({ event: "multi_source_shared_cache_read_http_error", status: storedResponse.status }));
@@ -1720,7 +1722,15 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { ...cachedMultiSourceRanking.payload, cached: true, stale: true, cacheAgeMs,
         refreshInBackground: true }, origin);
     }
-    if (multiSourceProgress.active && multiSourcePartialRanking) return send(res, 200, { ...multiSourcePartialRanking, cached: true }, origin);
+    if (multiSourceProgress.active) {
+      const inFlightPayload = multiSourcePartialRanking || cachedMultiSourceRanking?.payload;
+      if (inFlightPayload) {
+        console.log(JSON.stringify({ event: "multi_source_refresh_already_active_served_cache",
+          recordCount: Array.isArray(inFlightPayload.records) ? inFlightPayload.records.length : 0,
+          forceRequested: force }));
+        return send(res, 200, { ...inFlightPayload, cached: true, refreshInProgress: true }, origin);
+      }
+    }
     multiSourcePartialRanking = null;
     const sources = [
       { id: "delicon", label: "デリヘルリスト・直近7日人気", url: "https://delicon.jp/hiroshima-city/ranking/" },
