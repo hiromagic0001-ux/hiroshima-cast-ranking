@@ -91,6 +91,9 @@ footer{text-align:center;color:#8fa398;font-size:11px;margin-top:24px;line-heigh
    return b64(bits);
  }
  async function init(){
+   // Native iOS wrapper only creates this handler after LocalAuthentication succeeds.
+   // Safari does not expose this bridge, so its existing password/passkey lock remains unchanged.
+   if(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.faceIDReady){unlock();return}
    if(!window.isSecureContext||!crypto.subtle){$("lockText").textContent="この環境では安全な認証機能を利用できません。";show("setupArea");say("HTTPSのページを開いてください。");return}
    const data=read();
    if(!data||!data.passwordHash){$("lockText").textContent="初回設定です。まず、この端末で使うパスワードを決めてください。";show("setupArea");return}
