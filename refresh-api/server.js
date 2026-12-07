@@ -295,10 +295,30 @@ const server = http.createServer(async (req, res) => {
       }
     }
     const fetchHtml = async (url, timeoutMs = 12000) => {
-      const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), headers: {
+      const headers = {
         "user-agent": "Mozilla/5.0 (compatible; HiroshimaCastRefresh/1.0)",
         "accept": "text/html,application/xhtml+xml"
-      }});
+      };
+      let response;
+      let lastError = null;
+      // Bakusai occasionally stalls for longer than the first request window.
+      // Retry only network timeouts once; never retry HTTP errors or access blocks.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          response = await fetch(url, {
+            signal: AbortSignal.timeout(attempt === 0 ? timeoutMs : Math.max(timeoutMs, 20000)),
+            headers
+          });
+          break;
+        } catch (error) {
+          lastError = error;
+          const message = String(error?.name || "") + " " + String(error?.message || error);
+          const timedOut = /timeout|abort/i.test(message);
+          if (!timedOut || attempt === 1) throw error;
+          console.warn(JSON.stringify({ event: "bakusai_fetch_timeout_retry", url, firstTimeoutMs: timeoutMs }));
+        }
+      }
+      if (!response) throw lastError || new Error("source_fetch_failed");
       if (!response.ok) throw new Error("source_http_" + response.status);
       const html = await response.text();
       if (html.length < 1000 || html.length > 5000000) throw new Error("unexpected_html_size");
