@@ -68,12 +68,24 @@
    // secondary-source affiliation must not hide an explicitly verified shop roster.
    const officialStore=String(official?.store||"").trim();
    const officialStoreMatch=[...storeAliases(officialStore)].some(alias=>shopAliases.has(alias));
-   // If the official roster supplies its own store label, that label is the
-   // authoritative affiliation. Never fall back to a conflicting secondary
-   // storeName/profile path, which can leak a cast into another shop's top three.
-   if(officialStore ? !officialStoreMatch : !castStoreMatches(cast,shop))continue;
    const profileUrl=official?.href||cast.profile;
    if(!/^https:\/\//i.test(String(profileUrl||"")))continue;
+   // CityHeaven's displayed store labels can differ from the directory card
+   // (especially group/branch naming). The official profile URL's shop slug
+   // is the strongest affiliation key: require the cast profile to sit directly
+   // below this exact shop URL path. This avoids both false omissions and
+   // cross-branch leakage when group names overlap.
+   let officialProfileMatchesShop=false;
+   try{
+    const shopUrl=new URL(shop.href),castUrl=new URL(profileUrl);
+    const shopPath=shopUrl.pathname.replace(/\\/+$/,"");
+    officialProfileMatchesShop=castUrl.hostname.toLowerCase().replace(/^www\\./,"")===shopUrl.hostname.toLowerCase().replace(/^www\\./,"")&&
+     castUrl.pathname.startsWith(shopPath+"/girlid-")&&/\\/girlid-\\d+\\/?$/i.test(castUrl.pathname);
+   }catch{}
+   // Prefer exact official URL ownership. Fall back to the explicit official
+   // store label only when a shop URL cannot be compared; never use a conflicting
+   // secondary-source affiliation to override an available official profile URL.
+   if(official?.href ? !officialProfileMatchesShop : (officialStore ? !officialStoreMatch : !castStoreMatches(cast,shop)))continue;
    let identity=String(cast.name||"").normalize("NFKC").replace(/[^\p{L}\p{N}]/gu,"").toLocaleLowerCase("ja");
    if(!identity){
     try{const parsed=new URL(profileUrl);parsed.hash="";parsed.search="";identity=parsed.origin+parsed.pathname.replace(/\/+$/,"");}catch{}
