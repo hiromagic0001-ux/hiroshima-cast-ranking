@@ -22,6 +22,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Validate Xcode project file
+        run: plutil -lint ios/HiroshimaCast.xcodeproj/project.pbxproj
+
       - name: Show Xcode version
         run: xcodebuild -version
 
