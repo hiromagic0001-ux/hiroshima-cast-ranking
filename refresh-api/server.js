@@ -98,7 +98,7 @@ const server = http.createServer(async (req, res) => {
       const scheduleLimit = diaryIndex >= 0 ? diaryIndex : profileText.length;
       const scheduleIndex = profileText.lastIndexOf("出勤情報", scheduleLimit);
       const scheduleRaw = scheduleIndex >= 0 ? profileText.slice(scheduleIndex, scheduleLimit) : "";
-      const firstScheduleDate = scheduleRaw.match(/\\d{1,2}\\/\\d{1,2}\\s*[（(][^)）]{1,6}[)）]/);
+      const firstScheduleDate = scheduleRaw.match(/\d{1,2}\/\d{1,2}\s*[（(][^)）]{1,6}[)）]/);
       const scheduleExcerpt = scheduleRaw
         ? (firstScheduleDate ? scheduleRaw.slice(firstScheduleDate.index, firstScheduleDate.index + 520) : scheduleRaw.slice(-520))
         : null;
