@@ -408,7 +408,7 @@ async function refreshLateCastCards(cacheTask,generation,storeCards){
         }
         throw fetchError;
        }
-       }finally{clearTimeout(timeout);activeBoardControllers.delete(controller);}
+       finally{clearTimeout(timeout);activeBoardControllers.delete(controller);}
       }
       if(!response)throw lastFetchError||new Error("通信に失敗しました");
       if(generation!==renderGeneration){clearInterval(heartbeat);return false;}
