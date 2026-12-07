@@ -23,7 +23,7 @@
  const progressStage=document.getElementById("progress-stage"),progressPercent=document.getElementById("progress-percent"),progressFill=document.getElementById("progress-fill");
  let forceBoardRefresh=false,boardCheckStarted=false,renderGeneration=0;const activeBoardControllers=new Set()
  const BOARD_STATUS_KEY="hiroshima-cast-ranking:bakusai-24h-status:v1";
- const BOARD_STATUS_TTL=150*1000; // Keep browser cache shorter than the 3-minute shared server cache.
+ const BOARD_STATUS_TTL=14*60*1000; // Reuse the 15-minute shared server cache without repeated board requests.
  function readBoardStatus(url){try{const all=JSON.parse(localStorage.getItem(BOARD_STATUS_KEY)||"{}");const item=all[url];if(!item||!Number.isFinite(item.savedAt))return null;const age=Date.now()-item.savedAt;if(age<0)return null;const valid=item.recent24Complete===true&&Number.isFinite(item.recent24Count);const blocked=/アクセスエラー|アクセス制限|一時停止|temporarily_blocked/i.test(String(item.error||""));const ttl=valid?BOARD_STATUS_TTL:blocked?10*60*1000:30*1000;return age<ttl?item:null;}catch{return null;}}
  function writeBoardStatus(url,item){try{const all=JSON.parse(localStorage.getItem(BOARD_STATUS_KEY)||"{}");all[url]={...item,savedAt:Date.now()};localStorage.setItem(BOARD_STATUS_KEY,JSON.stringify(all));}catch{}}
  function showProgress(p){let n=Math.max(0,Math.min(100,Number(p?.percent)||0));let stage=p?.stage||"取得中";if(!String(stage).startsWith("爆サイ確認完了："))n=Math.min(95,n);progressStage.textContent=stage;progressPercent.textContent=n+"%";progressFill.style.width=n+"%";}
@@ -367,7 +367,7 @@ async function refreshLateCastCards(cacheTask,generation,storeCards){
    let boardUrls=[];try{boardUrls=JSON.parse(card.dataset.boardUrls||"[]");}catch{}if(!boardUrls.length&&card.dataset.boardUrl)boardUrls=[card.dataset.boardUrl];
    const storeName=card.querySelector(".storetitle")?.textContent||"店舗",startedAt=Date.now(),results=[];
    for(let n=0;n<boardUrls.length;n++){
-    const boardUrl=boardUrls[n];let result=!force?readBoardStatus(boardUrl):null;
+    const boardUrl=boardUrls[n];let result=!force?readBoardStatus(boardUrl):null;if(result)result={...result,localCacheHit:true};
     if(!result){
      const storePosition=allCards.indexOf(card)+1;
      state.textContent="掲示板確認："+storePosition+"/"+total+"店舗目・掲示板"+(n+1)+"/"+boardUrls.length+"を確認中";
@@ -382,7 +382,7 @@ async function refreshLateCastCards(cacheTask,generation,storeCards){
       for(let attempt=0;attempt<2;attempt++){
        const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),120000);activeBoardControllers.add(controller);
        try{
-        response=await fetch(BAKUSAI_API+"?window=24h&url="+encodeURIComponent(boardUrl),{cache:"no-store",mode:"cors",signal:controller.signal});
+        response=await fetch(BAKUSAI_API+"?window=24h&url="+encodeURIComponent(boardUrl)+(force?"&refresh=1":""),{cache:"no-store",mode:"cors",signal:controller.signal});
         data=await response.json().catch(()=>null);
         if(!response.ok||!data?.ok){
          const failure=new Error(data?.detail||data?.error||("HTTP "+response.status));
@@ -410,7 +410,7 @@ async function refreshLateCastCards(cacheTask,generation,storeCards){
       }
       if(!response)throw lastFetchError||new Error("通信に失敗しました");
       if(generation!==renderGeneration){clearInterval(heartbeat);return false;}
-      result={recent24Complete:data.recent24Complete===true,recent24Count:Number.isFinite(data.recent24Count)?data.recent24Count:null,latestPostAt:data.latestPostAt||null,error:null};writeBoardStatus(boardUrl,result);
+      result={recent24Complete:data.recent24Complete===true,recent24Count:Number.isFinite(data.recent24Count)?data.recent24Count:null,latestPostAt:data.latestPostAt||null,cached:data.cached===true,cacheAgeMs:Number(data.cacheAgeMs)||0,error:null};writeBoardStatus(boardUrl,result);
      }catch(error){
       if(generation!==renderGeneration)return false;
       const message=String(error?.message||"取得エラー");result={recent24Complete:false,recent24Count:null,latestPostAt:null,error:message};writeBoardStatus(boardUrl,result);
@@ -427,7 +427,7 @@ async function refreshLateCastCards(cacheTask,generation,storeCards){
    count.dataset.verified=allVerified?"1":"0";count.dataset.count=allVerified?String(totalCount):"";
    count.textContent="直近24時間の書き込み："+(allVerified?totalCount+"件":error?"取得失敗（"+String(error).slice(0,60)+"）":"未確認（日時データ不足・全掲示板未確認）");
    latest.textContent="最新書き込み："+(newest?new Date(newest).toLocaleString("ja-JP",{timeZone:"Asia/Tokyo"}):"日時未取得");
-   state.textContent="掲示板確認："+(allVerified?"完了（"+boardUrls.length+"掲示板合算）":error?"一部取得失敗":"取得完了・日時データ不足");
+   const reused=results.some(v=>v?.localCacheHit||v?.cached);const cacheMinutes=Math.max(1,Math.floor(Math.max(0,...results.map(v=>Number(v?.cacheAgeMs)||0))/60000));state.textContent="掲示板確認："+(allVerified?"完了（"+boardUrls.length+"掲示板合算"+(reused?"・保存データ利用":"")+"）":error?"一部取得失敗":"取得完了・日時データ不足");
    if(generation!==renderGeneration)return false;
    processedCards.add(card);
    if(allVerified)verifiedCards.add(card);
