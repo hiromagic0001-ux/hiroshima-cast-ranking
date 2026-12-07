@@ -72,16 +72,16 @@ const server = http.createServer(async (req, res) => {
       }
       const profile$ = cheerio.load(profileResult.value.html);
       const review$ = cheerio.load(reviewResult.value.html);
-      const profileTitle = profile$("title").first().text().replace(/\\s+/g, " ").trim();
-      const reviewTitle = review$("title").first().text().replace(/\\s+/g, " ").trim();
-      const profileText = profile$("body").text().replace(/\\s+/g, " ").trim();
-      const reviewText = review$("body").text().replace(/\\s+/g, " ").trim();
+      const profileTitle = profile$("title").first().text().replace(/\s+/g, " ").trim();
+      const reviewTitle = review$("title").first().text().replace(/\s+/g, " ").trim();
+      const profileText = profile$("body").text().replace(/\s+/g, " ").trim();
+      const reviewText = review$("body").text().replace(/\s+/g, " ").trim();
       const profileValid = /Ares/i.test(profileTitle + " " + profileText.slice(0, 5000)) && /みほ/.test(profileText) && /22歳/.test(profileText);
       const reviewValid = /Ares/i.test(reviewTitle + " " + reviewText.slice(0, 5000)) && /みほ/.test(reviewText);
       const countPatterns = [
-        /口コミの信頼性向上への取り組みについて\\s*([0-9,]+)\\s*件/,
-        /口コミ(?:総数|件数|数)?\\s*[:：]?\\s*([0-9,]+)\\s*件/,
-        /([0-9,]+)\\s*件(?:の)?口コミ/
+        /口コミの信頼性向上への取り組みについて\s*([0-9,]+)\s*件/,
+        /口コミ(?:総数|件数|数)?\s*[:：]?\s*([0-9,]+)\s*件/,
+        /([0-9,]+)\s*件(?:の)?口コミ/
       ];
       let reviewCount = null, reviewCountMatch = null;
       if (reviewValid) for (const pattern of countPatterns) {
@@ -101,7 +101,7 @@ const server = http.createServer(async (req, res) => {
       let officialRosterListed = null, officialRosterError = null;
       if (officialResult.status === "fulfilled") {
         const official$ = cheerio.load(officialResult.value.html);
-        const officialText = official$("body").text().replace(/\\s+/g, " ").trim();
+        const officialText = official$("body").text().replace(/\s+/g, " ").trim();
         officialRosterListed = /みほ/.test(officialText);
       } else officialRosterError = String(officialResult.reason?.message || officialResult.reason);
       return send(res, 200, { ok: true, status: "最新情報を確認",
