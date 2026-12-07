@@ -76,7 +76,10 @@
     officialProfileMatchesShop=castUrl.hostname.toLowerCase().replace(/^www\./,"")===shopUrl.hostname.toLowerCase().replace(/^www\./,"")&&
      castUrl.pathname.startsWith(shopPath+"/girlid-")&&/\/girlid-\d+\/?$/i.test(castUrl.pathname);
    }catch{}
-   if(official?.href ? !officialProfileMatchesShop : !castStoreMatches(cast,shop))continue;
+   const officialStoreMatch=official?.store
+    ? [...storeAliases(official.store)].some(alias=>storeAliases(shop.name).has(alias))
+    : false;
+   if(official?.store ? !officialStoreMatch : !officialProfileMatchesShop&&!castStoreMatches(cast,shop))continue;
    // Deduplicate by normalized cast name within each store, even when
    // duplicate roster rows point to different profile URLs.
    let identity=String(cast.name||"").normalize("NFKC").replace(/[^\p{L}\p{N}]/gu,"").toLocaleLowerCase("ja");
@@ -307,7 +310,8 @@
      if(c.profileImageUrl){const img=document.createElement("img");img.src=c.profileImageUrl;img.alt=c.name+"のプロフィール写真";img.loading="lazy";img.referrerPolicy="no-referrer";img.onerror=()=>img.remove();row.append(img);}
      else{const placeholder=document.createElement("div");placeholder.className="cast-photo-missing";placeholder.textContent="写真未取得";row.append(placeholder);}
      const info=document.createElement("div");info.className="castinfo";
-     const profile=document.createElement("a");profile.href=c.profile;profile.target="_blank";profile.rel="noopener noreferrer";profile.textContent=(i+1)+"位 "+c.name;
+     const officialProfile=c.sources?.cityheaven_shop_rosters?.href||c.profile;
+     const profile=document.createElement("a");profile.href=officialProfile;profile.target="_blank";profile.rel="noopener noreferrer";profile.textContent=(i+1)+"位 "+c.name;
      const details=document.createElement("div");details.className="sub";details.textContent=[c.age?c.age+"歳":"",c.body||c.measurements||c.size||""].filter(Boolean).join("｜");
      const score=document.createElement("div");score.className="sub";score.textContent="公式HP口コミ："+entry.reviewCount+"件";
      info.append(profile,details,score);row.append(info);card.append(row);
