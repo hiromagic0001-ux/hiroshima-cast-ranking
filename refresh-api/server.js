@@ -3285,7 +3285,7 @@ const server = http.createServer(async (req, res) => {
         const manualCandidates = candidateData?.ok && candidateData?.found && Array.isArray(candidateData.value?.records)
           ? candidateData.value.records : [];
         const identityKey = value => String(value || "").normalize("NFKC")
-          .replace(/[\\s　（）()・～〜☆★!！]/g, "").toLowerCase();
+          .replace(/[\s　（）()・～〜☆★!！]/g, "").toLowerCase();
         for (const candidate of manualCandidates) {
           const candidateName = String(candidate?.name || "").trim();
           const candidateStore = String(candidate?.storeName || "").trim();
@@ -4433,7 +4433,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 400, { ok: false, error: "cast_name_and_store_required" }, origin);
     }
     const identityKey = value => String(value || "").normalize("NFKC")
-      .replace(/[\\s　（）()・～〜☆★!！]/g, "").toLowerCase();
+      .replace(/[\s　（）()・～〜☆★!！]/g, "").toLowerCase();
     const registeredAt = new Date().toISOString();
     const candidate = {
       id: "manual:" + identityKey(storeName) + ":" + identityKey(name),
