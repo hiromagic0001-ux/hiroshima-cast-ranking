@@ -932,6 +932,12 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { ...responsePayload, cached: usePersistentRawCache, cacheAgeMs: usePersistentRawCache ? Date.now() - cachedRawSavedAt : null }, origin);
     } catch (error) {
       const detail = String(error?.message || error);
+      const sourceAccessDenied = /source_http_(?:403|429)/i.test(detail);
+      if (sourceAccessDenied) {
+        bakusaiAccessBlockedUntil = Date.now() + 10 * 60 * 1000;
+        console.warn(JSON.stringify({ event: "bakusai_source_access_denied", cacheId: persistentCacheId, url: target.toString(), detail, cooldownUntil: new Date(bakusaiAccessBlockedUntil).toISOString() }));
+        return send(res, 503, { ok: false, error: "bakusai_temporarily_blocked", detail: "爆サイ側が取得元サーバーからのアクセスを拒否しました。保存済み結果を保持し、10分間は自動再取得を停止します。", retryAfterSeconds: 600 }, origin);
+      }
       console.warn(JSON.stringify({ event: "bakusai_fetch_failed", cacheId: persistentCacheId, url: target.toString(), detail }));
       return send(res, 502, { ok: false, error: "bakusai_fetch_failed", detail }, origin);
     }
