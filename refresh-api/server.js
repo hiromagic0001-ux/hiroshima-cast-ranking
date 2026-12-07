@@ -3229,6 +3229,15 @@ const server = http.createServer(async (req, res) => {
       officialRosterCount: rosterRecords.length, addedCount: rosterAddedCount,
       photoAddedToExistingCount: rosterPhotoAddedCount,
       formalRankingEligible: 0 }));
+    // Hide unidentifiable discovery records: every displayed cast must have both a name and a verified store name. Keep the source records untouched for future matching; this is a presentation/ranking-output filter only.
+    const beforeIdentityFilterCount = output.length;
+    for (let i = output.length - 1; i >= 0; i--) {
+      const item = output[i];
+      const castName = String(item?.name || "").trim();
+      const storeName = String(item?.storeName || item?.store || item?.shopName || "").trim();
+      if (!castName || !storeName || /^(?:不明|未確認|店舗名未確認|所属未確認)$/i.test(storeName)) output.splice(i, 1);
+    }
+    console.info(JSON.stringify({ event: "unidentified_cast_candidates_hidden", before: beforeIdentityFilterCount, visible: output.length, hidden: beforeIdentityFilterCount - output.length }));
     output.sort((a,b) => { const ac=a.reviewCount!==null&&a.reviewCount!==undefined&&a.reviewCount!==""&&Number.isFinite(Number(a.reviewCount))?Number(a.reviewCount):-1; const bc=b.reviewCount!==null&&b.reviewCount!==undefined&&b.reviewCount!==""&&Number.isFinite(Number(b.reviewCount))?Number(b.reviewCount):-1; return bc-ac || String(a.name||"").localeCompare(String(b.name||""),"ja"); });
     console.info(JSON.stringify({ event: "multi_source_ranking_eligibility_audit", candidateCount: output.length,
       eligibleCount: output.filter(item => item.scoreEligible).length,
