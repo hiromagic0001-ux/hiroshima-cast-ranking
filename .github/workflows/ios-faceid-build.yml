@@ -38,6 +38,7 @@ jobs:
             -scheme HiroshimaCast \
             -sdk iphoneos \
             -configuration Debug \
+            -derivedDataPath ios-build \
             -destination 'generic/platform=iOS' \
             CODE_SIGNING_ALLOWED=NO \
             build
@@ -49,6 +50,7 @@ jobs:
             -scheme HiroshimaCast \
             -sdk iphonesimulator \
             -configuration Debug \
+            -derivedDataPath ios-build \
             -destination 'generic/platform=iOS Simulator' \
             CODE_SIGNING_ALLOWED=NO \
             build
