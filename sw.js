@@ -1,4 +1,4 @@
-const CACHE='hiroshima-cast-v10-reservation-picks-20261207';
+const CACHE='hiroshima-cast-v11-live-candidate-20261207';
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(['/manifest.json'])).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',event=>{
