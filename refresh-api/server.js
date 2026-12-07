@@ -15,6 +15,35 @@ let cityHeavenStoreRankingProgress = { active: false, percent: 0, stage: "未開
 let multiSourcePartialRanking = null;
 let multiSourceProgress = { active: false, completed: 0, total: 9, percent: 0, stage: "未開始", updatedAt: new Date().toISOString() };
 
+// Coalesce concurrent Bakusai requests onto one D1 settings read. The shared
+// settings document contains all thread snapshots; reading it once per store
+// caused avoidable contention and occasional 8-second timeouts.
+let bakusaiSettingsSnapshot = null;
+let bakusaiSettingsSnapshotAt = 0;
+let bakusaiSettingsLoadPromise = null;
+let bakusaiSettingsWriteChain = Promise.resolve();
+
+async function loadBakusaiSettings(storageUrl, storageHeaders) {
+  if (bakusaiSettingsSnapshot && Date.now() - bakusaiSettingsSnapshotAt < 45000) {
+    return { ok: true, value: bakusaiSettingsSnapshot, source: "process-cache" };
+  }
+  if (bakusaiSettingsLoadPromise) return bakusaiSettingsLoadPromise;
+  bakusaiSettingsLoadPromise = (async () => {
+    const response = await fetch(new URL("/v1/data/settings", storageUrl), {
+      headers: storageHeaders, signal: AbortSignal.timeout(8000)
+    });
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.error || ("storage_http_" + response.status));
+    const value = data.found && data.value && typeof data.value === "object" && !Array.isArray(data.value)
+      ? data.value : {};
+    bakusaiSettingsSnapshot = value;
+    bakusaiSettingsSnapshotAt = Date.now();
+    return { ok: true, value, source: "d1" };
+  })().catch(error => ({ ok: false, error: String(error?.message || error) }))
+    .finally(() => { bakusaiSettingsLoadPromise = null; });
+  return bakusaiSettingsLoadPromise;
+}
+
 function send(res, status, body, origin) {
   res.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
@@ -270,21 +299,15 @@ const server = http.createServer(async (req, res) => {
         // The storage bridge only permits established top-level keys. Keep this
         // cache namespaced inside the existing settings object without replacing
         // or discarding any other settings.
-        const cacheResponse = await fetch(new URL("/v1/data/settings", storageUrl), {
-          headers: storageHeaders, signal: AbortSignal.timeout(8000)
-        });
-        const cacheData = await cacheResponse.json();
-        if (cacheResponse.ok && cacheData.ok) {
-          persistentSettingsValue = cacheData.found && cacheData.value && typeof cacheData.value === "object" && !Array.isArray(cacheData.value)
-            ? cacheData.value : {};
+        const cacheLoad = await loadBakusaiSettings(storageUrl, storageHeaders);
+        if (cacheLoad.ok) {
+          persistentSettingsValue = cacheLoad.value;
           persistentCacheValue = persistentSettingsValue.__bakusaiRawCacheV1 && typeof persistentSettingsValue.__bakusaiRawCacheV1 === "object"
             ? persistentSettingsValue.__bakusaiRawCacheV1 : { schemaVersion: 1, entries: {} };
           if (!persistentCacheValue.entries || typeof persistentCacheValue.entries !== "object") persistentCacheValue.entries = {};
           persistentCacheReady = true;
           persistentCacheSaved = persistentCacheValue.entries[persistentCacheId] || null;
           persistentCacheAge = Date.now() - Number(persistentCacheSaved?.savedAt || 0);
-          // Serve a recently verified complete result directly from shared server storage.
-          // This avoids downloading the same Bakusai pages for every visitor/device.
           const responseCacheAge = Date.now() - Number(persistentCacheSaved?.responseSavedAt || 0);
           if (!forceBakusaiRefresh && persistentCacheSaved?.responsePayload &&
               persistentCacheSaved.responsePayload.recent24Complete === true &&
@@ -297,8 +320,9 @@ const server = http.createServer(async (req, res) => {
               cacheSource: "shared-server-cache"
             }, origin);
           }
+          console.log(JSON.stringify({ event: "bakusai_server_cache_read", source: cacheLoad.source, cacheHit: Boolean(persistentCacheSaved?.responsePayload) }));
         } else {
-          console.log(JSON.stringify({ event: "bakusai_server_cache_read_failed", status: cacheResponse.status, error: cacheData?.error || null }));
+          console.log(JSON.stringify({ event: "bakusai_server_cache_read_failed", error: cacheLoad.error || null }));
         }
       } catch (cacheError) {
         console.log(JSON.stringify({ event: "bakusai_server_cache_read_failed", error: String(cacheError?.message || cacheError) }));
@@ -825,10 +849,24 @@ const server = http.createServer(async (req, res) => {
         const keys = Object.keys(entries);
         for (const key of keys.sort((a,b) => Number(entries[a]?.savedAt || 0) - Number(entries[b]?.savedAt || 0)).slice(0, Math.max(0, keys.length - 100))) delete entries[key];
         try {
-          const nextSettings = { ...persistentSettingsValue, __bakusaiRawCacheV1: { schemaVersion: 1, entries } };
-          const saveResponse = await fetch(new URL("/v1/data/settings", storageUrl), { method: "PUT", headers: { ...storageHeaders, "content-type": "application/json" }, body: JSON.stringify(nextSettings), signal: AbortSignal.timeout(10000) });
-          const saved = await saveResponse.json();
-          if (!saveResponse.ok || !saved.ok) throw new Error(saved.error || ("storage_http_" + saveResponse.status));
+          // Serialize full-settings writes and merge against the newest in-process
+          // snapshot so simultaneous thread completions cannot overwrite each other.
+          const saveOperation = bakusaiSettingsWriteChain.then(async () => {
+            const baseSettings = bakusaiSettingsSnapshot || persistentSettingsValue;
+            const baseCache = baseSettings.__bakusaiRawCacheV1 && typeof baseSettings.__bakusaiRawCacheV1 === "object"
+              ? baseSettings.__bakusaiRawCacheV1 : { schemaVersion: 1, entries: {} };
+            const mergedEntries = { ...(baseCache.entries || {}), [persistentCacheId]: cacheEntry };
+            const mergedKeys = Object.keys(mergedEntries);
+            for (const key of mergedKeys.sort((a,b) => Number(mergedEntries[a]?.savedAt || 0) - Number(mergedEntries[b]?.savedAt || 0)).slice(0, Math.max(0, mergedKeys.length - 100))) delete mergedEntries[key];
+            const nextSettings = { ...baseSettings, __bakusaiRawCacheV1: { schemaVersion: 1, entries: mergedEntries } };
+            const saveResponse = await fetch(new URL("/v1/data/settings", storageUrl), { method: "PUT", headers: { ...storageHeaders, "content-type": "application/json" }, body: JSON.stringify(nextSettings), signal: AbortSignal.timeout(10000) });
+            const saved = await saveResponse.json();
+            if (!saveResponse.ok || !saved.ok) throw new Error(saved.error || ("storage_http_" + saveResponse.status));
+            bakusaiSettingsSnapshot = nextSettings;
+            bakusaiSettingsSnapshotAt = Date.now();
+          });
+          bakusaiSettingsWriteChain = saveOperation.catch(() => {});
+          await saveOperation;
           console.log(JSON.stringify({ event: "bakusai_server_raw_cache_saved", cacheId: persistentCacheId, rawPostCount: rawCachePosts.length, replyCount }));
         } catch (cacheError) { console.log(JSON.stringify({ event: "bakusai_server_cache_save_failed", cacheId: persistentCacheId, error: String(cacheError?.message || cacheError) })); }
       }
