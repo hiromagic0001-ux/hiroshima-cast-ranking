@@ -313,7 +313,7 @@
      const officialProfile=c.sources?.cityheaven_shop_rosters?.href||c.profile;
      const profile=document.createElement("a");profile.href=officialProfile;profile.target="_blank";profile.rel="noopener noreferrer";profile.textContent=(i+1)+"位 "+c.name;
      const details=document.createElement("div");details.className="sub";details.textContent=[c.age?c.age+"歳":"",c.body||c.measurements||c.size||""].filter(Boolean).join("｜");
-     const score=document.createElement("div");score.className="sub";score.textContent="公式HP口コミ："+entry.reviewCount+"件";
+     const score=document.createElement("div");score.className="sub";score.textContent="公式HP口コミ："+entry.reviewCount+"件"+(c.sources?.cityheaven_shop_rosters?.reviewCountStale?"（前回取得値・再確認待ち）":"");
      info.append(profile,details,score);row.append(info);card.append(row);
     });
    }else{
