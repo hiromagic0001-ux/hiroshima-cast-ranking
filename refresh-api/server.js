@@ -4202,11 +4202,33 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, "0.0.0.0", () => {
   console.log("Hiroshima cast refresh API listening on " + PORT);
-  // Bootstrap shared cast data once after startup so the store portal does not
-  // depend on a visitor opening the cast-ranking page first.
-  setTimeout(() => {
-    fetch("http://127.0.0.1:" + PORT + "/api/casts/multi-source-ranking")
-      .then(response => console.log(JSON.stringify({ event: "startup_cast_refresh_finished", status: response.status })))
-      .catch(error => console.log(JSON.stringify({ event: "startup_cast_refresh_failed", error: String(error?.message || error) })));
+  // Reuse the shared cast snapshot after deploys/restarts. Only bootstrap a
+  // full multi-source scrape when the shared snapshot is missing or older
+  // than six hours; otherwise startup would repeatedly hit upstream sites.
+  setTimeout(async () => {
+    try {
+      const storageUrl = process.env.CAST_STORAGE_URL;
+      const storageToken = process.env.CAST_STORAGE_API_TOKEN;
+      if (storageUrl && storageToken) {
+        const storedResponse = await fetch(new URL("/v1/data/casts", storageUrl), {
+          headers: { authorization: `Bearer ${storageToken}` },
+          signal: AbortSignal.timeout(10000)
+        });
+        const stored = await storedResponse.json();
+        const savedAt = Number(stored?.value?.savedAt);
+        const recordCount = Array.isArray(stored?.value?.records) ? stored.value.records.length : 0;
+        const ageMs = Date.now() - savedAt;
+        if (storedResponse.ok && stored?.ok && stored?.found && recordCount > 0 &&
+            Number.isFinite(savedAt) && ageMs >= 0 && ageMs < 6 * 60 * 60 * 1000) {
+          console.log(JSON.stringify({ event: "startup_cast_refresh_skipped_fresh_shared_snapshot",
+            recordCount, ageMs, savedAt }));
+          return;
+        }
+      }
+      const response = await fetch("http://127.0.0.1:" + PORT + "/api/casts/multi-source-ranking");
+      console.log(JSON.stringify({ event: "startup_cast_refresh_finished", status: response.status }));
+    } catch (error) {
+      console.log(JSON.stringify({ event: "startup_cast_refresh_failed", error: String(error?.message || error) }));
+    }
   }, 5000);
 });
