@@ -3271,6 +3271,39 @@ const server = http.createServer(async (req, res) => {
       if (!castName || !storeName || /^(?:不明|未確認|店舗名未確認|所属未確認)$/i.test(storeName)) output.splice(i, 1);
     }
     console.info(JSON.stringify({ event: "unidentified_cast_candidates_hidden", before: beforeIdentityFilterCount, visible: output.length, hidden: beforeIdentityFilterCount - output.length }));
+    // Persisted user-confirmed discovery candidates are shown as unranked records.
+    // They never contribute to source scores or formal ranking eligibility.
+    try {
+      const candidateStorageUrl = process.env.CAST_STORAGE_URL;
+      const candidateStorageToken = process.env.CAST_STORAGE_API_TOKEN;
+      if (candidateStorageUrl && candidateStorageToken) {
+        const candidateResponse = await fetch(new URL("/v1/data/cast_candidates", candidateStorageUrl), {
+          headers: { authorization: `Bearer ${candidateStorageToken}` },
+          signal: AbortSignal.timeout(10000)
+        });
+        const candidateData = await candidateResponse.json();
+        const manualCandidates = candidateData?.ok && candidateData?.found && Array.isArray(candidateData.value?.records)
+          ? candidateData.value.records : [];
+        const identityKey = value => String(value || "").normalize("NFKC")
+          .replace(/[\\s　（）()・～〜☆★!！]/g, "").toLowerCase();
+        for (const candidate of manualCandidates) {
+          const candidateName = String(candidate?.name || "").trim();
+          const candidateStore = String(candidate?.storeName || "").trim();
+          if (!candidateName || !candidateStore || /^(?:不明|未確認|店舗名未確認|所属未確認)$/i.test(candidateStore)) continue;
+          const duplicate = output.some(item =>
+            identityKey(item?.name) === identityKey(candidateName) &&
+            identityKey(item?.storeName || item?.store || item?.shopName) === identityKey(candidateStore));
+          if (!duplicate) output.push({
+            ...candidate, score: null, scoreEligible: false, scoreCoverage: 0,
+            sourceCount: 0, evaluatedSourceCount: 0, sourceScores: [],
+            reviewCount: null, status: "新規検出・評価データ不足"
+          });
+        }
+      }
+    } catch (candidateMergeError) {
+      console.warn(JSON.stringify({ event: "manual_cast_candidates_merge_failed",
+        error: String(candidateMergeError?.message || candidateMergeError) }));
+    }
     output.sort((a,b) => { const ac=a.reviewCount!==null&&a.reviewCount!==undefined&&a.reviewCount!==""&&Number.isFinite(Number(a.reviewCount))?Number(a.reviewCount):-1; const bc=b.reviewCount!==null&&b.reviewCount!==undefined&&b.reviewCount!==""&&Number.isFinite(Number(b.reviewCount))?Number(b.reviewCount):-1; return bc-ac || String(a.name||"").localeCompare(String(b.name||""),"ja"); });
     console.info(JSON.stringify({ event: "multi_source_ranking_eligibility_audit", candidateCount: output.length,
       eligibleCount: output.filter(item => item.scoreEligible).length,
@@ -4379,13 +4412,104 @@ const server = http.createServer(async (req, res) => {
     })();
     return send(res, 202, { ok: true, mode: "read-only", status: "started", startedAt: rankingLinkAuditJob.startedAt, note: "検査を開始しました。画面を閉じても構いません。同じURLを後で再読み込みすると結果を表示します。保存データは変更しません。" }, origin);
   }
+  // Register a newly detected cast as an unranked candidate without fabricating
+  // profile, photo, age, measurements, or review-count data.
+  if (pathname === "/api/casts/register-candidate" && req.method === "POST") {
+    if (origin !== ALLOWED_ORIGIN) return send(res, 403, { ok: false, error: "allowed_app_origin_required" }, origin);
+    const storageUrl = process.env.CAST_STORAGE_URL;
+    const storageToken = process.env.CAST_STORAGE_API_TOKEN;
+    if (!storageUrl || !storageToken) return send(res, 503, { ok: false, error: "storage_not_configured" }, origin);
+    let raw = "";
+    for await (const chunk of req) {
+      raw += chunk;
+      if (raw.length > 20000) return send(res, 413, { ok: false, error: "payload_too_large" }, origin);
+    }
+    let input;
+    try { input = JSON.parse(raw); } catch { return send(res, 400, { ok: false, error: "invalid_json" }, origin); }
+    const name = String(input?.name || "").trim();
+    const storeName = String(input?.storeName || "").trim();
+    if (!name || !storeName || name.length > 60 || storeName.length > 160 ||
+        /^(?:不明|未確認|店舗名未確認|所属未確認)$/i.test(storeName)) {
+      return send(res, 400, { ok: false, error: "cast_name_and_store_required" }, origin);
+    }
+    const identityKey = value => String(value || "").normalize("NFKC")
+      .replace(/[\\s　（）()・～〜☆★!！]/g, "").toLowerCase();
+    const registeredAt = new Date().toISOString();
+    const candidate = {
+      id: "manual:" + identityKey(storeName) + ":" + identityKey(name),
+      name, industry: "deli", storeName, storeVerification: "user_confirmed_store",
+      profile: null, profileImageUrl: null, age: null, body: null,
+      score: null, scoreEligible: false, scoreCoverage: 0, sourceCount: 0,
+      evaluatedSourceCount: 0, sourceScores: [], reviewCount: null,
+      discoverySources: ["user_candidate_registration"], discoveryCount: 1,
+      status: "新規検出・評価データ不足",
+      sources: { user_candidate_registration: {
+        store: storeName, registeredAt, profile: null, photo: null, reviewCount: null
+      }}
+    };
+    try {
+      const headers = { authorization: `Bearer ${storageToken}` };
+      const baseUrl = storageUrl;
+      const [castsResponse, candidatesResponse] = await Promise.all([
+        fetch(new URL("/v1/data/casts", baseUrl), { headers, signal: AbortSignal.timeout(12000) }),
+        fetch(new URL("/v1/data/cast_candidates", baseUrl), { headers, signal: AbortSignal.timeout(12000) })
+      ]);
+      const castsData = await castsResponse.json();
+      const candidatesData = await candidatesResponse.json();
+      if (!castsResponse.ok || !castsData.ok || !castsData.found || !Array.isArray(castsData.value?.records)) {
+        return send(res, 409, { ok: false, error: "cast_snapshot_unavailable_or_invalid" }, origin);
+      }
+      const currentCandidates = candidatesData?.ok && candidatesData?.found && Array.isArray(candidatesData.value?.records)
+        ? candidatesData.value.records : [];
+      const sameIdentity = item => identityKey(item?.name) === identityKey(name) &&
+        identityKey(item?.storeName || item?.store || item?.shopName) === identityKey(storeName);
+      const existing = castsData.value.records.find(sameIdentity);
+      const existingCandidate = currentCandidates.find(sameIdentity);
+      if (existing || existingCandidate) {
+        return send(res, 200, { ok: true, registered: false, alreadyExists: true,
+          record: existing || existingCandidate,
+          note: "同じキャスト名・店舗名のレコードが既にあるため、重複登録しませんでした。" }, origin);
+      }
+      const nextCandidates = { records: [...currentCandidates, candidate], updatedAt: registeredAt };
+      const candidateWriteResponse = await fetch(new URL("/v1/data/cast_candidates", baseUrl), {
+        method: "PUT", headers: { ...headers, "content-type": "application/json" },
+        body: JSON.stringify(nextCandidates), signal: AbortSignal.timeout(15000)
+      });
+      const candidateWrite = await candidateWriteResponse.json();
+      if (!candidateWriteResponse.ok || !candidateWrite.ok) {
+        return send(res, 502, { ok: false, error: "candidate_list_write_failed" }, origin);
+      }
+      const nextCasts = { ...castsData.value, records: [...castsData.value.records, candidate],
+        savedAt: Date.now(), checkedAt: castsData.value.checkedAt || registeredAt };
+      const castsWriteResponse = await fetch(new URL("/v1/data/casts", baseUrl), {
+        method: "PUT", headers: { ...headers, "content-type": "application/json" },
+        body: JSON.stringify(nextCasts), signal: AbortSignal.timeout(15000)
+      });
+      const castsWrite = await castsWriteResponse.json();
+      if (!castsWriteResponse.ok || !castsWrite.ok) {
+        return send(res, 502, { ok: false, error: "cast_snapshot_write_failed",
+          candidateListSaved: true, note: "候補一覧には保存済みです。次回ランキング更新時に統合されます。" }, origin);
+      }
+      if (cachedMultiSourceRanking?.payload && Array.isArray(cachedMultiSourceRanking.payload.records)) {
+        cachedMultiSourceRanking.payload.records.push(candidate);
+        cachedMultiSourceRanking.payload.candidateCount = cachedMultiSourceRanking.payload.records.length;
+      }
+      return send(res, 200, { ok: true, registered: true, alreadyExists: false,
+        record: candidate, savedAt: castsWrite.updatedAt || registeredAt,
+        note: "評価データ不足の候補として保存しました。総合順位には加算していません。" }, origin);
+    } catch (error) {
+      return send(res, 502, { ok: false, error: "candidate_registration_failed",
+        detail: String(error?.message || error) }, origin);
+    }
+  }
+
   // Read/write app datasets through the server-side secret. Browser never receives the D1 token.
   const storageDataPrefix = "/api/storage/data/";
   const storageDataMatch = pathname.startsWith(storageDataPrefix) ? pathname.slice(storageDataPrefix.length).match(/^([a-z_]+)$/) : null;
   if (storageDataMatch && ["GET", "PUT"].includes(req.method)) {
     if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);
     const key = storageDataMatch[1];
-    const allowedKeys = new Set(["stores", "casts", "source_status", "ranking_state", "refresh_status", "settings", "x_account_links", "bakusai_cache"]);
+    const allowedKeys = new Set(["stores", "casts", "cast_candidates", "source_status", "ranking_state", "refresh_status", "settings", "x_account_links", "bakusai_cache"]);
     if (!allowedKeys.has(key)) return send(res, 400, { ok: false, error: "invalid_key" }, origin);
     const storageUrl = process.env.CAST_STORAGE_URL;
     const storageToken = process.env.CAST_STORAGE_API_TOKEN;
