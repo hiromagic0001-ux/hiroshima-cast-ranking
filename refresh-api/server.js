@@ -1991,6 +1991,21 @@ const server = http.createServer(async (req, res) => {
           return false;
         } catch { return false; }
       };
+      const normalizePhotoIdentity = value => String(value || "").normalize("NFKC")
+        .toLowerCase().replace(/[【】〖〗「」『』\s　]/g, "").replace(/[^\p{L}\p{N}]/gu, "");
+      const normalizePhotoStore = value => normalizePhotoIdentity(value)
+        .replace(/(?:広島店|広島|本店|公式|グループ)$/g, "");
+      const isSafeAlternatePortrait = (value, pageHost = "") => {
+        try {
+          const url = new URL(value);
+          if (url.protocol !== "https:" || /\.(?:svg|gif)$/i.test(url.pathname)) return false;
+          const path = url.pathname.toLowerCase();
+          if (/(?:logo|icon|badge|rank|movie|banner|noimage|dummy|shop)/i.test(path)) return false;
+          if (!/\.(?:jpe?g|png|webp|avif)$/i.test(path)) return false;
+          return !pageHost || url.hostname === pageHost ||
+            /(?:img|image|photo|cdn|static|media)/i.test(url.hostname);
+        } catch { return false; }
+      };
       const endpoint = new URL("/v1/data/casts", storageUrl);
       const response = await fetch(endpoint, { headers, signal: AbortSignal.timeout(15000) });
       if (!response.ok) throw new Error("cast_snapshot_read_http_" + response.status);
@@ -2127,10 +2142,70 @@ const server = http.createServer(async (req, res) => {
               target.source.imageUrl = imageUrl;
               target.source.imageSource = "cityheaven_top_three_individual_profile_exact_id";
               matched++;
+              continue;
             }
           } catch (error) {
             console.warn(JSON.stringify({ event: "cityheaven_top_three_photo_profile_failed",
               girlId, error: String(error?.message || error).slice(0, 220) }));
+          }
+
+          // CityHeaven failed: try an already identity-matched profile from another
+          // publisher. Require the exact cast name AND exact store on that source
+          // record before accepting its image; never search by a common name alone.
+          const expectedName = normalizePhotoIdentity(target.record.name);
+          const expectedStore = normalizePhotoStore(target.store || target.record.storeName || target.record.store);
+          const alternateEntries = Object.entries(target.record.sources || {})
+            .filter(([sourceId, sourceRecord]) => sourceId !== "cityheaven_shop_rosters" &&
+              sourceRecord && typeof sourceRecord === "object" &&
+              normalizePhotoIdentity(sourceRecord.name) === expectedName &&
+              expectedStore && normalizePhotoStore(sourceRecord.store || sourceRecord.storeName || sourceRecord.shopName) === expectedStore &&
+              typeof sourceRecord.href === "string" && /^https:\/\//i.test(sourceRecord.href));
+          for (const [sourceId, sourceRecord] of alternateEntries.slice(0, 3)) {
+            try {
+              const profileUrl = new URL(sourceRecord.href);
+              const directImage = String(sourceRecord.imageUrl || "").trim();
+              if (directImage && isSafeAlternatePortrait(directImage)) {
+                target.record.profileImageUrl = new URL(directImage).href;
+                target.source.imageUrl = target.record.profileImageUrl;
+                target.source.imageSource = "verified_alternate_source:" + sourceId;
+                target.source.alternatePhotoSource = profileUrl.href;
+                matched++;
+                break;
+              }
+              const alternatePage = await fetchPage({ id: "alternate_cast_profile_photo",
+                label: "別サイト本人プロフィール写真", url: profileUrl.href, timeoutMs: 10000,
+                fallbackUrls: ["https://r.jina.ai/" + profileUrl.href] });
+              const pageText = alternatePage.$("body").text().replace(/\s+/g, " ");
+              if (!pageText.includes(String(sourceRecord.name).trim())) continue;
+              const candidates = [];
+              const addAlternate = value => {
+                const raw = String(value || "").trim();
+                if (!raw) return;
+                const entries = /srcset/i.test(raw) ? raw.split(",").map(part => part.trim().split(/\s+/)[0]) : [raw];
+                for (const entry of entries) {
+                  try { candidates.push(new URL(entry, alternatePage.url || profileUrl.href).href); } catch {}
+                }
+              };
+              for (const key of ["og:image","twitter:image","twitter:image:src"])
+                addAlternate(alternatePage.$(\`meta[property="\${key}"],meta[name="\${key}"]\`).first().attr("content"));
+              alternatePage.$("img,source").each((_, el) => {
+                const node = alternatePage.$(el);
+                for (const attr of ["src","data-src","data-lazy-src","data-original","data-image","srcset"])
+                  addAlternate(node.attr(attr));
+              });
+              const alternateImage = [...new Set(candidates)].find(value =>
+                isSafeAlternatePortrait(value, profileUrl.hostname));
+              if (!alternateImage) continue;
+              target.record.profileImageUrl = alternateImage;
+              target.source.imageUrl = alternateImage;
+              target.source.imageSource = "verified_alternate_profile:" + sourceId;
+              target.source.alternatePhotoSource = profileUrl.href;
+              matched++;
+              break;
+            } catch (error) {
+              console.warn(JSON.stringify({ event: "alternate_cast_photo_source_failed",
+                girlId, sourceId, error: String(error?.message || error).slice(0, 180) }));
+            }
           }
         }
       });
