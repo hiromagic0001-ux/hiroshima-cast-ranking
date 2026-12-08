@@ -1703,7 +1703,7 @@ const server = http.createServer(async (req, res) => {
         const profileUrl = "https://www.cityheaven.net/hiroshima/A3401/A340101/rush/girlid-" + candidate.girlId + "/";
         const alreadySaved = snapshot.records.some(record => {
           const profile = getCityHeavenProfile(record);
-          return profile?.url.pathname.match(/girlid-(\\d+)/i)?.[1] === candidate.girlId;
+          return profile?.url.pathname.match(/girlid-(\d+)/i)?.[1] === candidate.girlId;
         });
         if (alreadySaved) continue;
         snapshot.records.push({
@@ -1735,7 +1735,7 @@ const server = http.createServer(async (req, res) => {
         const profileUrl = "https://www.cityheaven.net/hiroshima/A3401/A340101/poporon/girlid-" + candidate.girlId + "/";
         const alreadySaved = snapshot.records.some(record => {
           const profile = getCityHeavenProfile(record);
-          return profile?.url.pathname.match(/girlid-(\\d+)/i)?.[1] === candidate.girlId;
+          return profile?.url.pathname.match(/girlid-(\d+)/i)?.[1] === candidate.girlId;
         });
         if (alreadySaved) continue;
         snapshot.records.push({
@@ -3715,7 +3715,7 @@ const server = http.createServer(async (req, res) => {
       // Prefer it over display-name matching so aliases from separate publishers
       // resolve to one candidate without merging same-name casts from other shops.
       const profileUrls = [record.href, record.profile, record.url].filter(value => typeof value === "string");
-      const cityHeavenGirlId = profileUrls.map(value => value.match(/girlid-(\\d+)/i)?.[1]).find(Boolean) || null;
+      const cityHeavenGirlId = profileUrls.map(value => value.match(/girlid-(\d+)/i)?.[1]).find(Boolean) || null;
       const profileMatches = cityHeavenGirlId
         ? [...candidates.entries()].filter(([_, candidate]) => candidate.cityHeavenGirlId === cityHeavenGirlId && !candidate.sources[sourceId])
         : [];
