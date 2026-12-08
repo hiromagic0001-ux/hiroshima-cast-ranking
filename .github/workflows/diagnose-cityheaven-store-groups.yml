@@ -1,0 +1,34 @@
+name: Diagnose CityHeaven store review grouping
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/diagnose-cityheaven-store-groups.yml"
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inspect shared cast snapshot grouping (counts only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --show-error --silent --location --max-time 60 \
+            "https://hiroshima-cast-refresh-api.onrender.com/api/storage/data/casts" -o casts.json
+          jq '{
+            totalRecords: (.value.records | length),
+            verifiedReviewRecords: ([.value.records[] | select(.sources.cityheaven_shop_rosters.reviewCount != null)] | length),
+            stores: ([.value.records[]
+              | select(.sources.cityheaven_shop_rosters.reviewCount != null)
+              | {
+                  store: (.sources.cityheaven_shop_rosters.store // .storeName // .store // "STORE_MISSING"),
+                  count: .sources.cityheaven_shop_rosters.reviewCount,
+                  name: .name,
+                  href: .sources.cityheaven_shop_rosters.href
+                }]
+              | group_by(.store)
+              | map({store: .[0].store, records: length,
+                     examples: (map({name, count, href}) | .[:3])})
+              | sort_by(-.records))
+          }' casts.json
