@@ -1556,6 +1556,158 @@ const server = http.createServer(async (req, res) => {
       note: "診断専用。既存ランキングの公開・上書きは行いません。" }, origin);
   }
 
+  // Dedicated CityHeaven cast-review refresh. This route reads the already-saved
+  // cast roster and updates only official CityHeaven review-count fields; it never
+  // calls or modifies the Bakusai store-ranking pipeline.
+  if (pathname === "/api/casts/cityheaven-review-counts" && req.method === "GET") {
+    if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);
+    const storageUrl = process.env.CAST_STORAGE_URL;
+    const storageToken = process.env.CAST_STORAGE_API_TOKEN;
+    if (!storageUrl || !storageToken) return send(res, 503, { ok: false, error: "cast_storage_not_configured" }, origin);
+    const headers = { authorization: "Bearer " + storageToken };
+    try {
+      const castsEndpoint = new URL("/v1/data/casts", storageUrl);
+      const ledgerEndpoint = new URL("/v1/data/cityheaven_review_counts", storageUrl);
+      const [castsResponse, ledgerResponse] = await Promise.all([
+        fetch(castsEndpoint, { headers, signal: AbortSignal.timeout(15000) }),
+        fetch(ledgerEndpoint, { headers, signal: AbortSignal.timeout(12000) })
+      ]);
+      if (!castsResponse.ok) throw new Error("cast_snapshot_http_" + castsResponse.status);
+      const castsResult = await castsResponse.json();
+      const snapshot = castsResult?.value;
+      if (!castsResult?.ok || !castsResult?.found || !Array.isArray(snapshot?.records)) {
+        return send(res, 409, { ok: false, error: "saved_cast_snapshot_missing", note: "既存の保存済みキャスト一覧が確認できないため、変更せず終了しました。" }, origin);
+      }
+      const ledger = new Map();
+      if (ledgerResponse.ok) {
+        const priorLedger = await ledgerResponse.json();
+        for (const row of Array.isArray(priorLedger.value?.records) ? priorLedger.value.records : []) {
+          if (row?.profileKey && Number.isFinite(Number(row.reviewCount)) && Number(row.reviewCount) >= 0) {
+            ledger.set(String(row.profileKey), { reviewCount: Number(row.reviewCount),
+              reviewCountHref: row.reviewCountHref || null,
+              reviewCountLastVerifiedAt: row.reviewCountLastVerifiedAt || null });
+          }
+        }
+      }
+      const getCityHeavenProfile = record => {
+        const source = record?.sources?.cityheaven_shop_rosters;
+        const candidates = [source?.href, source?.profile, record?.profile].filter(Boolean);
+        for (const raw of candidates) {
+          try {
+            const u = new URL(raw);
+            if (/^(?:www\.)?cityheaven\.net$/i.test(u.hostname) && /girlid-\d+/i.test(u.pathname)) return { url: u, source };
+          } catch {}
+        }
+        return null;
+      };
+      const targetsById = new Map();
+      for (const record of snapshot.records) {
+        const match = getCityHeavenProfile(record);
+        if (!match) continue;
+        const girlId = match.url.pathname.match(/girlid-(\d+)/i)?.[1];
+        if (girlId && !targetsById.has(girlId)) targetsById.set(girlId, { girlId, record, source: match.source, profileUrl: match.url.href });
+      }
+      const targets = [...targetsById.values()];
+      if (!targets.length) return send(res, 409, { ok: false, error: "cityheaven_roster_profiles_missing",
+        snapshotRecords: snapshot.records.length,
+        note: "保存済み一覧からCityHeaven公式プロフィールURLを特定できませんでした。既存データは変更していません。" }, origin);
+      console.info(JSON.stringify({ event: "cityheaven_dedicated_review_refresh_started", targets: targets.length }));
+      const rows = [];
+      let nextIndex = 0;
+      const workers = Array.from({ length: Math.min(2, targets.length) }, async () => {
+        while (true) {
+          const index = nextIndex++;
+          if (index >= targets.length) return;
+          const target = targets[index];
+          const reviewUrl = new URL(target.profileUrl);
+          reviewUrl.pathname = reviewUrl.pathname.replace(/girlid-\d+\/?$/i, "reviews/");
+          reviewUrl.search = "";
+          reviewUrl.searchParams.set("girlid", target.girlId);
+          let failure = null, count = null;
+          for (const candidate of [reviewUrl.href, "https://r.jina.ai/" + reviewUrl.href]) {
+            try {
+              const response = await fetch(candidate, { signal: AbortSignal.timeout(18000), redirect: "follow",
+                headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+                  "accept": "text/html,application/xhtml+xml,text/plain,*/*", "accept-language": "ja-JP,ja;q=0.9" } });
+              if (!response.ok) throw new Error("source_http_" + response.status);
+              const body = await response.text();
+              if (body.length < 100 || /403 Forbidden|Sorry, you have been blocked|Performing security verification|Just a moment\./i.test(body)) {
+                throw new Error("source_access_blocked_or_empty");
+              }
+              const $page = cheerio.load(body);
+              const textBody = $page("body").text().replace(/\s+/g, " ").trim() + " " + body.replace(/\s+/g, " ");
+              const patterns = [
+                /口コミの信頼性向上への取り組みについて\s*([0-9,]+)\s*件/,
+                /口コミ(?:総数|件数|数)?\s*[:：]?\s*([0-9,]+)\s*件/,
+                /([0-9,]+)\s*件(?:の)?口コミ/
+              ];
+              for (const pattern of patterns) {
+                const found = textBody.match(pattern);
+                if (found) { count = Number(found[1].replace(/,/g, "")); break; }
+              }
+              if (count === null || !Number.isFinite(count) || count < 0) throw new Error("official_review_total_not_found");
+              break;
+            } catch (error) { failure = String(error?.message || error); }
+          }
+          if (count !== null) {
+            const verifiedAt = new Date().toISOString();
+            const key = "cityheaven:" + target.girlId;
+            ledger.set(key, { reviewCount: count, reviewCountHref: reviewUrl.href, reviewCountLastVerifiedAt: verifiedAt });
+            target.source.reviewCount = count;
+            target.source.reviewCountHref = reviewUrl.href;
+            target.source.reviewCountLastVerifiedAt = verifiedAt;
+            target.source.reviewCountStale = false;
+            rows.push({ girlId: target.girlId, name: target.record.name, store: target.record.storeName || target.record.store || target.source.store || null,
+              reviewCount: count, ok: true });
+          } else {
+            rows.push({ girlId: target.girlId, name: target.record.name, store: target.record.storeName || target.record.store || target.source.store || null,
+              ok: false, reason: String(failure || "review_count_unverified").slice(0, 120) });
+          }
+        }
+      });
+      await Promise.all(workers);
+      const verified = rows.filter(row => row.ok);
+      if (verified.length) {
+        const savedAt = Date.now();
+        const ledgerPayload = { schemaVersion: 1, savedAt,
+          records: [...ledger.entries()].map(([profileKey, value]) => ({ profileKey, ...value })) };
+        const ledgerWrite = await fetch(ledgerEndpoint, { method: "PUT",
+          headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(ledgerPayload),
+          signal: AbortSignal.timeout(15000) });
+        const ledgerWriteResult = await ledgerWrite.json();
+        if (!ledgerWrite.ok || !ledgerWriteResult.ok) throw new Error("cityheaven_review_ledger_write_failed");
+        const snapshotPayload = { ...snapshot, savedAt, checkedAt: new Date().toISOString(), records: snapshot.records };
+        const snapshotWrite = await fetch(castsEndpoint, { method: "PUT",
+          headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(snapshotPayload),
+          signal: AbortSignal.timeout(20000) });
+        const snapshotWriteResult = await snapshotWrite.json();
+        if (!snapshotWrite.ok || !snapshotWriteResult.ok) throw new Error("cast_snapshot_review_update_failed");
+      }
+      const grouped = new Map();
+      for (const row of verified) {
+        const key = String(row.store || "").normalize("NFKC").trim();
+        if (!key) continue;
+        if (!grouped.has(key)) grouped.set(key, []);
+        grouped.get(key).push(row);
+      }
+      const topThreeByStore = [...grouped.entries()].map(([store, values]) => ({
+        store, topThree: values.sort((a,b) => b.reviewCount - a.reviewCount).slice(0,3)
+      }));
+      console.info(JSON.stringify({ event: "cityheaven_dedicated_review_refresh_finished",
+        attempted: targets.length, verified: verified.length, failed: rows.length - verified.length,
+        storesWithVerifiedCounts: grouped.size }));
+      return send(res, verified.length ? 200 : 502, { ok: verified.length > 0,
+        mode: "cityheaven-official-review-counts-only", attempted: targets.length,
+        verified: verified.length, unverified: rows.length - verified.length,
+        topThreeByStore, rows: rows.slice(0, 100),
+        note: "CityHeaven公式キャスト別口コミ件数のみを更新。未確認は0件扱いせず、爆サイ店舗ランキングにはアクセス・変更しません。" }, origin);
+    } catch (error) {
+      console.error(JSON.stringify({ event: "cityheaven_dedicated_review_refresh_failed", error: String(error?.message || error) }));
+      return send(res, 502, { ok: false, error: "cityheaven_review_refresh_failed",
+        detail: String(error?.message || error), note: "既存データを保持し、口コミ数を未確認のままにしています。" }, origin);
+    }
+  }
+
   if (pathname === "/api/casts/multi-source-ranking/progress" && req.method === "GET") {
     if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);
     return send(res, 200, { ok: true, ...multiSourceProgress }, origin);
