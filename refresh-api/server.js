@@ -1779,6 +1779,48 @@ const server = http.createServer(async (req, res) => {
     const storageToken = process.env.CAST_STORAGE_API_TOKEN;
     if (!storageUrl || !storageToken) return send(res, 503, { ok: false, error: "cast_storage_not_configured" }, origin);
     const headers = { authorization: "Bearer " + storageToken };
+    // This route owns its fetcher; the fetchPage in the multi-source route
+    // is block-scoped and is not visible here.
+    const fetchPage = async source => {
+      const urls = [source.url, ...(source.fallbackUrls || [])].filter(Boolean);
+      const errors = [];
+      for (const url of [...new Set(urls)]) {
+        try {
+          const response = await fetch(url, {
+            signal: AbortSignal.timeout(source.timeoutMs || 15000),
+            redirect: "follow",
+            headers: {
+              "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+              "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+              "accept-language": "ja-JP,ja;q=0.9,en-US;q=0.7,en;q=0.6",
+              "cache-control": "no-cache",
+              "referer": new URL(url).origin + "/"
+            }
+          });
+          if (!response.ok) throw new Error("source_http_" + response.status);
+          const body = await response.text();
+          if (/Performing security verification|Just a moment\.\.\.|challenges\.cloudflare\.com/i.test(body))
+            throw new Error("source_anti_bot_challenge");
+          if (body.length < 300 || body.length > 5000000) throw new Error("unexpected_html_size");
+          const isJina = new URL(url).hostname === "r.jina.ai";
+          if (isJina && /(?:^|\n)\s*(?:Title:\s*)?403 Forbidden|Sorry, you have been blocked|You are unable to access/i.test(body))
+            throw new Error("source_access_blocked");
+          const originalUrl = isJina ? url.slice("https://r.jina.ai/".length) : url;
+          const html = isJina
+            ? body.split(/\r?\n/).map(line =>
+                "<p>" + line.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)(?:\s+[^)]*)?\)/g, '<a href="$2">$1</a>') + "</p>"
+              ).join("\n")
+            : body;
+          const $ = cheerio.load(html);
+          return { html, $, url: isJina ? originalUrl : (response.url || url),
+            markdown: isJina ? body : null,
+            title: $("title").first().text().replace(/\s+/g, " ").trim() };
+        } catch (error) {
+          errors.push(String(error?.message || error));
+        }
+      }
+      throw new Error(errors.join("|") || "source_fetch_failed");
+    };
     try {
       // Keep the photo-route validator local: the similarly named helper used by
       // multi-source ranking is scoped to that route and is not visible here.
@@ -1909,7 +1951,10 @@ const server = http.createServer(async (req, res) => {
               target.source.imageSource = "cityheaven_top_three_individual_profile_exact_id";
               matched++;
             }
-          } catch {}
+          } catch (error) {
+            console.warn(JSON.stringify({ event: "cityheaven_top_three_photo_profile_failed",
+              girlId, error: String(error?.message || error).slice(0, 220) }));
+          }
         }
       });
       await Promise.all(workers);
