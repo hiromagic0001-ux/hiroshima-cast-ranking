@@ -377,8 +377,9 @@ async function refreshLateCastCards(cacheTask,generation,storeCards){
      status.textContent="爆サイ24時間件数を確認中："+storePosition+"/"+total+"店舗目｜処理済み："+processedCards.size+"/"+total+"店舗｜"+storeName+"（掲示板"+(n+1)+"/"+boardUrls.length+"）";
      count.textContent="直近24時間の書き込み：確認中（通信中）";latest.textContent="最新書き込み：取得中";
      const heartbeat=setInterval(()=>{const sec=Math.floor((Date.now()-startedAt)/1000);state.textContent="掲示板確認："+(index+1)+"/"+cards.length+"店舗・通信中（"+sec+"秒）";},1000);
+     let response=null;
      try{
-      let response=null,data=null,lastFetchError=null;
+      let data=null,lastFetchError=null;
       // The API retries individual Bakusai pages server-side. If the browser
       // connection itself drops, retry the same request once; a completed first
       // attempt is served cheaply from the shared cache.
