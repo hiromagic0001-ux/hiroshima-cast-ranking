@@ -231,6 +231,11 @@
   if(key.includes("ラズベリー")||key.includes("raspberry")){
    matched.push({url:"https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13635610/tp=2/#tab=0",label:"ラズベリー"});
   }
+  // Explicit fallbacks for the four user-verified store threads; the manifest may only contain cast threads.
+  if(key.includes("煌き")||key.includes("kirameki"))matched.push({url:"https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13486778/p=3/#tab=0",label:"煌き101"});
+  if(key.includes("アース")||key.includes("ares"))matched.push({url:"https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13611600/p=3/#tab=0",label:"アース"});
+  if(key.includes("natural"))matched.push({url:"https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13643509/p=5/#tab=0",label:"NATURAL"});
+  if(!key.includes("フルフル")&&(key.includes("ラッシュ")||key.includes("rush")))matched.push({url:"https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13382984/p=5/#tab=0",label:"RUSH"});
   return [...new Map(matched.map(v=>{const clean=String(v.url||"").split("#")[0].split("?")[0];const tid=(clean.match(/tid=([0-9]+)/)||[])[1];return [tid||clean,v];})).values()];
  }
  const EXCLUDED_STORE_NAMES=["ぽっちゃりmateマシュマロ"];
@@ -406,7 +411,7 @@
      }catch(error){
       if(generation!==renderGeneration)return false;
       const message=String(error?.message||"取得エラー");result={recent24Complete:false,recent24Count:null,latestPostAt:null,error:message};writeBoardStatus(boardUrl,result);
-      if(/アクセスエラー|アクセス制限|一時停止/.test(message)){clearInterval(heartbeat);return false;}
+      if(/アクセスエラー|アクセス制限|一時停止|temporarily_blocked|source_http_403|source_http_429/i.test(message)){count.textContent="直近24時間の書き込み：未確認（爆サイ側アクセス制限）";latest.textContent="最新書き込み：未確認";state.textContent="掲示板確認：アクセス制限で中断";clearInterval(heartbeat);return false;}
      }finally{clearInterval(heartbeat);}
     }
     if(result)results.push(result);
@@ -444,7 +449,7 @@
   // intermittent iOS "Load failed" errors against the same API.
   await Promise.all(Array.from({length:Math.min(1,cards.length)},()=>worker()));
   if(generation!==renderGeneration)return;
-  if(blocked){for(const card of cards){const state=card.querySelector(".bakusai-state");if(state?.textContent.includes("順番待ち")){const count=card.querySelector(".bakusai-count"),latest=card.querySelector(".bakusai-latest");count.textContent="直近24時間の書き込み：未確認（爆サイ側アクセス制限）";latest.textContent="最新書き込み：未確認";state.textContent="掲示板確認：未確認（アクセス制限で中断）";}}}
+  if(blocked){for(const card of cards){const state=card.querySelector(".bakusai-state");if(state?.textContent.includes("順番待ち")){const count=card.querySelector(".bakusai-count"),latest=card.querySelector(".bakusai-latest");count.textContent="直近24時間の書き込み：未確認（アクセス制限で未取得）";latest.textContent="最新書き込み：未確認";state.textContent="掲示板確認：アクセス制限で中断";}}status.textContent="爆サイ側のアクセス制限を検知。確認済み件数だけを保持し、未取得店舗は順位対象外として残りの確認を中断しました。";}
 
   if(generation!==renderGeneration)return;
   const countOf=card=>{
