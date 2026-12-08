@@ -2321,12 +2321,19 @@ const server = http.createServer(async (req, res) => {
       await Promise.all(workers);
       if (matched > 0 || promoted > 0) {
         const savedAt = Date.now();
+        const updatedSnapshot = { ...snapshot, savedAt, checkedAt: new Date().toISOString(), records: snapshot.records };
         const save = await fetch(endpoint, { method: "PUT",
           headers: { ...headers, "content-type": "application/json" },
-          body: JSON.stringify({ ...snapshot, savedAt, checkedAt: new Date().toISOString(), records: snapshot.records }),
+          body: JSON.stringify(updatedSnapshot),
           signal: AbortSignal.timeout(20000) });
         const result = await save.json();
         if (!save.ok || !result.ok) throw new Error("cast_snapshot_photo_write_failed");
+        // Keep this API instance's in-memory response aligned with the updated durable snapshot.
+        if (cachedMultiSourceRanking?.payload && Array.isArray(cachedMultiSourceRanking.payload.records)) {
+          cachedMultiSourceRanking.payload = { ...cachedMultiSourceRanking.payload,
+            records: snapshot.records, checkedAt: updatedSnapshot.checkedAt, savedAt };
+          cachedMultiSourceRanking.cachedAtMs = savedAt;
+        }
       }
       const resultGroups = topThreeByStore.map(group => ({
         store: group.store,
