@@ -2187,7 +2187,7 @@ const server = http.createServer(async (req, res) => {
                 }
               };
               for (const key of ["og:image","twitter:image","twitter:image:src"])
-                addAlternate(alternatePage.$(\`meta[property="\${key}"],meta[name="\${key}"]\`).first().attr("content"));
+                addAlternate(alternatePage.$('meta[property="' + key + '"],meta[name="' + key + '"]').first().attr("content"));
               alternatePage.$("img,source").each((_, el) => {
                 const node = alternatePage.$(el);
                 for (const attr of ["src","data-src","data-lazy-src","data-original","data-image","srcset"])
