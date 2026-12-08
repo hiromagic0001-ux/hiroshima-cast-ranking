@@ -2499,7 +2499,9 @@ const server = http.createServer(async (req, res) => {
           console.info(JSON.stringify({ event: "cityheaven_review_retry_started",
             rosterCount: uniqueStoreRoster.length, retryTargets: reviewRetryTargets.length,
             stores: [...new Set(reviewRetryTargets.map(record => record.store))].length }));
-          const reviewRetryAccessLimit = { blocked: cityHeavenRosterAccessLimited };
+          // Review-page access is independent of shop-roster access. A blocked roster page
+          // must never suppress direct checks of known individual cast review pages.
+          const reviewRetryAccessLimit = { blocked: false };
           const reviewRetryRows = await mapWithConcurrency(
             reviewRetryTargets,
             2,
