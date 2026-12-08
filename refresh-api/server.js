@@ -1865,6 +1865,9 @@ const server = http.createServer(async (req, res) => {
       }
       // Recover photos for every verified CityHeaven roster profile, not only each store's top three.
       // Identity is the official profile URL / girlid, never the display name.
+      // Keep pagination stable across batches: the stored snapshot is rewritten
+      // after each batch, so filtering out already-recovered photos here would
+      // shrink the list and make the next offset skip profiles.
       const allPhotoTargets = snapshot.records.map(record => ({
         record,
         source: record?.sources?.cityheaven_shop_rosters,
@@ -1873,8 +1876,7 @@ const server = http.createServer(async (req, res) => {
         if (!target.source || !/^https:\/\/(?:www\.)?cityheaven\.net\//i.test(target.href)) return false;
         let profilePath = "";
         try { profilePath = new URL(target.href).pathname; } catch { return false; }
-        return /\/girlid-\d+\/?$/i.test(profilePath) &&
-          !(isVerifiedImageAsset(target.record.profileImageUrl) || isVerifiedImageAsset(target.source.imageUrl));
+        return /\/girlid-\d+\/?$/i.test(profilePath);
       });
       const offset = Math.max(0, Number(requestUrl.searchParams.get("offset")) || 0);
       const limit = Math.min(20, Math.max(1, Number(requestUrl.searchParams.get("limit")) || 20));
@@ -1888,6 +1890,9 @@ const server = http.createServer(async (req, res) => {
           const target = photoTargets[index];
           const girlId = target.href.match(/girlid-(\d+)/i)?.[1];
           if (!girlId) continue;
+          // Keep stable offsets while avoiding unnecessary network requests for
+          // profiles that already have a verified official portrait.
+          if (isVerifiedImageAsset(target.record.profileImageUrl) || isVerifiedImageAsset(target.source?.imageUrl)) continue;
           // A roster-card image is already tied to this exact profile href by the
           // official CityHeaven roster parser. Prefer that verified association
           // before scraping the detail page (which may hide lazy-loaded images).
