@@ -1,5 +1,5 @@
 name: Deploy Hiroshima Cast Storage Worker
-# Trigger worker deployment after storage allowlist updates
+# Trigger worker deployment after storage allowlist updates (CityHeaven review ledger)
 
 on:
   workflow_dispatch:
