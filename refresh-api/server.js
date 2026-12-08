@@ -1723,6 +1723,38 @@ const server = http.createServer(async (req, res) => {
         console.info(JSON.stringify({ event: "cityheaven_official_profile_seed_added",
           store: "RUSH (RUSH ラッシュグループ)", name: candidate.name, girlId: candidate.girlId }));
       }
+      // Poporon profiles independently identified from publicly indexed CityHeaven profile IDs.
+      // Keep these records in the dedicated official-review snapshot only; never alter score/ranking inputs.
+      const poporonOfficialReviewCandidates = [
+        { girlId: "69723622", name: "みさき" },
+        { girlId: "62579576", name: "まお" },
+        { girlId: "69759690", name: "るい" },
+        { girlId: "69670661", name: "りお" }
+      ];
+      for (const candidate of poporonOfficialReviewCandidates) {
+        const profileUrl = "https://www.cityheaven.net/hiroshima/A3401/A340101/poporon/girlid-" + candidate.girlId + "/";
+        const alreadySaved = snapshot.records.some(record => {
+          const profile = getCityHeavenProfile(record);
+          return profile?.url.pathname.match(/girlid-(\\d+)/i)?.[1] === candidate.girlId;
+        });
+        if (alreadySaved) continue;
+        snapshot.records.push({
+          id: "manual:poporon:" + candidate.girlId, name: candidate.name,
+          industry: "deli", storeName: "ポポロン☆広島",
+          storeVerification: "official_cityheaven_profile", profile: profileUrl,
+          age: null, body: null,
+          score: null, scoreEligible: false, scoreCoverage: 0, sourceCount: 0,
+          evaluatedSourceCount: 0, sourceScores: [], reviewCount: null,
+          discoverySources: ["cityheaven_official_profile"], discoveryCount: 1,
+          status: "公式プロフィール確認・口コミ件数を確認中",
+          sources: { cityheaven_shop_rosters: {
+            href: profileUrl, store: "ポポロン☆広島",
+            reviewCount: null, context: "公開情報で確認できたCityHeaven本人プロフィールID。公式口コミ件数は個別ページから検証"
+          } }
+        });
+        console.info(JSON.stringify({ event: "cityheaven_official_profile_seed_added",
+          store: "ポポロン☆広島", name: candidate.name, girlId: candidate.girlId }));
+      }
       const targetsById = new Map();
       for (const record of snapshot.records) {
         const match = getCityHeavenProfile(record);
