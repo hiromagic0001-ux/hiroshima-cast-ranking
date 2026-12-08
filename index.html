@@ -388,9 +388,12 @@ function renderMultiSource(){
     const isMaiNatural=String(x.name||"").normalize("NFKC").replace(/[♡♥\\s　・]/g,"")==="まい"&&[x.storeName,x.shopName,x.store,...Object.values(x.sources||{}).flatMap(v=>[v?.storeName,v?.shopName,v?.store])].some(v=>typeof v==="string"&&/natural/i.test(v.normalize("NFKC")));
     const isMizukiNatural=String(x.name||"").normalize("NFKC").replace(/[♡♥\\s　・]/g,"")==="みずき"&&[x.storeName,x.shopName,x.store,...Object.values(x.sources||{}).flatMap(v=>[v?.storeName,v?.shopName,v?.store])].some(v=>typeof v==="string"&&/natural/i.test(v.normalize("NFKC")));
     const isVerifiedFucolleRei=x.name==="れい"&&photoStoreName.trim()==="ときめき☆アイドル部 広島店";
-    // NATURAL みずきは日記画像をプロフィール写真として流用しない。CityHeaven公式の人物写真パスのみ許可する。
-    const officialMizukiPortrait=[x.profileImageUrl,x.sources?.cityheaven_shop_rosters?.imageUrl]
-      .find(value=>{try{const u=new URL(value);return u.protocol==="https:"&&/^(?:img|img2)\.cityheaven\.net$/i.test(u.hostname)&&/^\/img\/girls?\//i.test(u.pathname)&&!/(?:diary|blog|movie|banner|shop|noimage|dummy)/i.test(u.pathname);}catch{return false;}})||"";
+    // みずき♡はCityHeavenの本人プロフィールID 64650973 に紐づく公式在籍一覧の写真だけを使用する。日記画像は参照しない。
+    const mizukiOfficialProfile=[x.profile,x.sources?.cityheaven_shop_rosters?.href]
+      .some(value=>typeof value==="string"&&/\/girlid-64650973(?:\/|$|[?#])/i.test(value));
+    const officialMizukiPortrait=mizukiOfficialProfile&&typeof x.sources?.cityheaven_shop_rosters?.imageUrl==="string"
+      &&/^https:\/\//i.test(x.sources.cityheaven_shop_rosters.imageUrl)
+      ?x.sources.cityheaven_shop_rosters.imageUrl:"";
     // Keep existing verified image behavior for other profiles.
     const photoUrl=isMizukiNatural?officialMizukiPortrait:(isMaiNatural?"https://www.fucolle.com/photo/girl/597735/1.jpg":(typeof x.profileImageUrl==="string"&&/^https:\/\//.test(x.profileImageUrl)?x.profileImageUrl:(isVerifiedFucolleRei?"https://www.fucolle.com/photo/girl/1012859/1.jpg":"")));
     if(photoUrl){const photo=document.createElement("img");photo.className="cast-photo";photo.loading="eager";photo.decoding="async";photo.referrerPolicy="no-referrer";photo.src=photoUrl;photo.alt=x.name+"の掲載プロフィール写真";photo.onerror=()=>{const missing=document.createElement("div");missing.className="cast-photo-missing";missing.textContent="写真を\n表示できません";photo.replaceWith(missing);};el.append(photo);}
