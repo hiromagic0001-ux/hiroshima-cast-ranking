@@ -568,8 +568,8 @@
   }finally{
    if(cityProgressTimer)clearInterval(cityProgressTimer);
    officialProgressFill.classList.remove("indeterminate");
-   const completed=officialReviewRefreshStatus.textContent.includes("写真照合処理完了")||officialReviewRefreshStatus.textContent.includes("再取得完了");
-   officialProgressStage.textContent=completed?"CityHeaven公式口コミ・写真の取得完了":"CityHeaven公式口コミ・写真の取得終了（未確認あり）";if(completed){officialProgressPercent.textContent="100%";officialProgressFill.style.width="100%";}officialProgressFill.parentElement.setAttribute("aria-valuenow",completed?"100":"0");
+   const completed=officialReviewRefreshStatus.textContent.includes("写真照合処理完了（未取得0名）")||officialReviewRefreshStatus.textContent.includes("再取得完了");
+   officialProgressStage.textContent=completed?"CityHeaven公式口コミ・写真の取得完了":"CityHeaven公式口コミ・写真の取得終了（未取得・未確認あり）";if(completed){officialProgressPercent.textContent="100%";officialProgressFill.style.width="100%";}officialProgressFill.parentElement.setAttribute("aria-valuenow",completed?"100":"0");
    officialReviewButton.disabled=false;
    officialReviewButton.textContent="CityHeaven公式口コミ数・写真を手動更新";
   }
