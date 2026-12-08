@@ -1590,8 +1590,10 @@ const server = http.createServer(async (req, res) => {
         }
       }
       const getCityHeavenProfile = record => {
-        const source = record?.sources?.cityheaven_shop_rosters;
-        const candidates = [source?.href, source?.profile, record?.profile].filter(Boolean);
+        const sources = record.sources && typeof record.sources === "object" ? record.sources : (record.sources = {});
+        const source = sources.cityheaven_shop_rosters && typeof sources.cityheaven_shop_rosters === "object"
+          ? sources.cityheaven_shop_rosters : (sources.cityheaven_shop_rosters = {});
+        const candidates = [source.href, source.profile, record.profile].filter(Boolean);
         for (const raw of candidates) {
           try {
             const u = new URL(raw);
