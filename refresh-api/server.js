@@ -2516,7 +2516,10 @@ const server = http.createServer(async (req, res) => {
               for (let attempt = 0; attempt < 2; attempt++) {
                 try {
                   const reviewPage = await fetchPage({ id: "cityheaven_cast_review_total_retry",
-                    label: "CityHeaven公式キャスト別口コミ件数再確認", url: profileUrl.href, timeoutMs: 12000 });
+                    label: "CityHeaven公式キャスト別口コミ件数再確認", url: profileUrl.href, timeoutMs: 15000,
+                    // CityHeaven may block the Render origin after repeated profile reads.
+                    // Retry the same official review URL through Jina Reader before marking it unverified.
+                    fallbackUrls: ["https://r.jina.ai/" + profileUrl.href] });
                   const reviewText = reviewPage.$("body").text().replace(/\s+/g, " ").trim();
                   const patterns = [
                     /口コミの信頼性向上への取り組みについて\s*([0-9,]+)\s*件/,
