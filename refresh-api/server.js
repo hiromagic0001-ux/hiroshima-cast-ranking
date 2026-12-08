@@ -1638,16 +1638,30 @@ const server = http.createServer(async (req, res) => {
               }
               const $page = cheerio.load(body);
               const textBody = $page("body").text().replace(/\s+/g, " ").trim() + " " + body.replace(/\s+/g, " ");
+              // Prefer CityHeaven's explicit review-total element when present.
+              const reviewTotalText = $page(".review-total").first().text().replace(/\s+/g, " ").trim();
+              const reviewTotalMatch = reviewTotalText.match(/([0-9,]+)\s*件/);
+              if (reviewTotalMatch) count = Number(reviewTotalMatch[1].replace(/,/g, ""));
               const patterns = [
-                /口コミの信頼性向上への取り組みについて\s*([0-9,]+)\s*件/,
-                /口コミ(?:総数|件数|数)?\s*[:：]?\s*([0-9,]+)\s*件/,
-                /([0-9,]+)\s*件(?:の)?口コミ/
+                /口コミ(?:件数|数)?\s*[:：]?\s*([0-9,]+)\s*件/g,
+                /([0-9,]+)\s*件(?:の)?(?:口コミ|レビュー|投稿)/g,
+                /レビュー(?:件数|数)?\s*[:：]?\s*([0-9,]+)\s*件/g,
+                /口コミの信頼性向上への取り組みについて\s*([0-9,]+)\s*件/g
               ];
-              for (const pattern of patterns) {
-                const found = textBody.match(pattern);
-                if (found) { count = Number(found[1].replace(/,/g, "")); break; }
+              if (count === null) {
+                const candidates = [];
+                for (const pattern of patterns) {
+                  for (const found of textBody.matchAll(pattern)) {
+                    const value = Number(found[1].replace(/,/g, ""));
+                    if (Number.isFinite(value) && value >= 0) candidates.push(value);
+                  }
+                }
+                if (candidates.length) count = candidates[0];
               }
-              if (count === null || !Number.isFinite(count) || count < 0) throw new Error("official_review_total_not_found");
+              if (count === null || !Number.isFinite(count) || count < 0) {
+                throw new Error("official_review_total_not_found" +
+                  (reviewTotalText ? ":review_total=" + reviewTotalText.slice(0, 80) : ""));
+              }
               break;
             } catch (error) { failure = String(error?.message || error); }
           }
