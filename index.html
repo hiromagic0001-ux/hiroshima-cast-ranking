@@ -386,6 +386,7 @@ function renderMultiSource(){
     const profileUrl=typeof x.profile==="string"?x.profile:"";
     const photoStoreName=[x.storeName,x.shopName,x.store,...Object.values(x.sources||{}).map(v=>v?.storeName||v?.shopName||v?.store)].find(v=>typeof v==="string"&&v.trim()&&v.trim()!=="店舗名未確認")||"";
     const isMaiNatural=String(x.name||"").normalize("NFKC").replace(/[♡♥\\s　・]/g,"")==="まい"&&[x.storeName,x.shopName,x.store,...Object.values(x.sources||{}).flatMap(v=>[v?.storeName,v?.shopName,v?.store])].some(v=>typeof v==="string"&&/natural/i.test(v.normalize("NFKC")));
+    const isMizukiNatural=String(x.name||"").normalize("NFKC").replace(/[♡♥\\s　・]/g,"")==="みずき"&&[x.storeName,x.shopName,x.store,...Object.values(x.sources||{}).flatMap(v=>[v?.storeName,v?.shopName,v?.store])].some(v=>typeof v==="string"&&/natural/i.test(v.normalize("NFKC")));
     const isVerifiedFucolleRei=x.name==="れい"&&photoStoreName.trim()==="ときめき☆アイドル部 広島店";
     // Keep an already verified API image; otherwise use the exact Fucolle profile photo matched by cast name, store, age and measurements.
     const photoUrl=isMaiNatural?"https://www.fucolle.com/photo/girl/597735/1.jpg":(typeof x.profileImageUrl==="string"&&/^https:\/\//.test(x.profileImageUrl)?x.profileImageUrl:(isVerifiedFucolleRei?"https://www.fucolle.com/photo/girl/1012859/1.jpg":""));
@@ -411,7 +412,7 @@ function renderMultiSource(){
     info.append(name);
     if(store)info.append(store);
     info.append(sub,details,signals,coverage,reasonLabel);
-    if(isMaiNatural){const decoration=document.createElement("span");decoration.textContent="🐜";decoration.setAttribute("aria-label","飾り");decoration.style.cssText="display:inline-block;margin-top:7px;padding:5px 9px;border-radius:999px;background:#fff2a8;border:1px solid #d6a800;font-size:22px;line-height:1.2;box-shadow:0 1px 4px rgba(0,0,0,.25)";info.append(decoration);}
+    if(isMaiNatural||isMizukiNatural){const decoration=document.createElement("span");decoration.textContent="🐜";decoration.setAttribute("aria-label","飾り");decoration.style.cssText="display:inline-block;margin-top:7px;padding:5px 9px;border-radius:999px;background:#fff2a8;border:1px solid #d6a800;font-size:22px;line-height:1.2;box-shadow:0 1px 4px rgba(0,0,0,.25)";info.append(decoration);}
     const popularity=findPopularityEvidence(x);
     if(popularity){
       const panel=document.createElement("div");panel.style.cssText="margin-top:8px;padding:9px 10px;border:1px solid #526b5e;border-radius:9px;background:#13231d";
