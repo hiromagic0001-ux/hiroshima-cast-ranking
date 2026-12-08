@@ -522,7 +522,7 @@ async function refreshLateCastCards(cacheTask,generation,storeCards){
    await render(saved);
    // render() owns the final progress/status after all board checks finish.
    // Do not overwrite a blocked or incomplete 24-hour check with a false 100%.
-  }catch(error){if(boardCheckStarted){status.textContent="店舗データ取得に失敗しました。表示中の爆サイ確認結果を保持しています。";}else{const saved=cached(STORE_KEY);if(saved){try{await render(saved);status.textContent="最新取得に失敗。保存済み店舗データを表示中："+String(error.message||error);}catch(renderError){showProgress({percent:2,stage:"保存データ表示エラー"});status.textContent="店舗データは保存済みですが、画面表示に失敗："+String(renderError.message||renderError);}}else{showProgress({percent:0,stage:"取得失敗"});status.textContent="取得失敗："+String(error.message||error);}}}
+  }catch(error){if(boardCheckStarted){const detail=String(error?.message||error||"不明なエラー").slice(0,220);status.textContent="店舗データは取得済みです。爆サイ24時間確認中にエラーが発生しました。保存済み確認結果は保持しています。原因："+detail;const currentPercent=Math.max(0,Math.min(95,Number.parseInt(progressPercent.textContent,10)||0));showProgress({percent:currentPercent,stage:"爆サイ確認中にエラー（保存済み結果を保持）"});}else{const saved=cached(STORE_KEY);if(saved){try{await render(saved);status.textContent="最新取得に失敗。保存済み店舗データを表示中："+String(error.message||error);}catch(renderError){showProgress({percent:2,stage:"保存データ表示エラー"});status.textContent="店舗データは保存済みですが、画面表示に失敗："+String(renderError.message||renderError);}}else{showProgress({percent:0,stage:"取得失敗"});status.textContent="取得失敗："+String(error.message||error);}}}
   finally{if(pollTimer)clearInterval(pollTimer);button.disabled=false;button.textContent="店舗ランキングを手動更新";}
  }
  button.addEventListener("click",()=>{forceBoardRefresh=true;load(true);});
