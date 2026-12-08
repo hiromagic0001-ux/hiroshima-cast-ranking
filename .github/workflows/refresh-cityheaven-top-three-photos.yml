@@ -1,0 +1,23 @@
+name: Refresh CityHeaven top-three profile photos
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/refresh-cityheaven-top-three-photos.yml"
+permissions:
+  contents: read
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Wait for API deploy and fetch top-three profile photos
+        shell: bash
+        run: |
+          set -euo pipefail
+          sleep 60
+          curl --fail --show-error --silent --location --max-time 300 \
+            "https://hiroshima-cast-refresh-api.onrender.com/api/casts/cityheaven-top-three-photos?refresh=1" \
+            -o photo-result.json
+          jq '{stores, attempted, matched, failed,
+               topThreeByStore: [.topThreeByStore[] | {store, topThree: [.topThree[] | {name, reviewCount, hasPhoto: (.profileImageUrl != null)}]}]}' photo-result.json
