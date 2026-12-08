@@ -514,7 +514,7 @@
    officialReviewRefreshStatus.textContent="CityHeaven公式口コミの再取得に失敗："+String(error?.name==="AbortError"?"APIの応答待ちがタイムアウトしました":error?.message||error)+"。爆サイ側の処理には影響せず、保存済みデータを保持しています。";
   }finally{
    officialReviewButton.disabled=false;
-   officialReviewButton.textContent="公式口コミ・キャスト情報を手動再取得";
+   officialReviewButton.textContent="CityHeaven公式口コミ数・TOP3を手動更新";
   }
  }
  async function load(force=false){
