@@ -4382,6 +4382,76 @@ const server = http.createServer(async (req, res) => {
                   return /(?:^|\.)cityheaven\.net$/i.test(url.hostname) && id ? "cityheaven:" + id : null;
                 } catch { return null; }
               };
+              // Preserve previously verified cast portraits when a later source refresh
+              // returns incomplete image metadata. Match only by the exact official
+              // profile URL / CityHeaven girl ID; never match by display name alone.
+              const photoProfileKey = value => {
+                try {
+                  const url = new URL(String(value || ""));
+                  if (url.protocol !== "https:") return null;
+                  const path = url.pathname.replace(/\\/movie\\/?$/i, "").replace(/\\/+$/, "") || "/";
+                  return url.hostname.toLowerCase() + "|" + path;
+                } catch { return null; }
+              };
+              const previousPhotos = new Map();
+              const previousSourcePhotos = new Map();
+              const addPreviousPhoto = (key, photo) => {
+                if (!key || typeof photo !== "string" || !isVerifiedImageAsset(photo)) return;
+                if (!previousPhotos.has(key)) previousPhotos.set(key, photo);
+                else if (previousPhotos.get(key) !== photo) previousPhotos.set(key, null);
+              };
+              for (const prior of Array.isArray(existing.value?.records) ? existing.value.records : []) {
+                const priorSources = prior?.sources && typeof prior.sources === "object" ? prior.sources : {};
+                const profileKeys = [
+                  officialProfileKey(prior?.profile),
+                  officialProfileKey(priorSources?.cityheaven_shop_rosters?.href),
+                  photoProfileKey(prior?.profile),
+                  ...Object.values(priorSources).map(source => photoProfileKey(source?.href || source?.profile))
+                ].filter(Boolean);
+                for (const key of profileKeys) addPreviousPhoto(key, prior?.profileImageUrl);
+                for (const [sourceId, source] of Object.entries(priorSources)) {
+                  const key = photoProfileKey(source?.href || source?.profile);
+                  if (key && typeof source?.imageUrl === "string" && isVerifiedImageAsset(source.imageUrl)) {
+                    previousSourcePhotos.set(sourceId + "|" + key, source.imageUrl);
+                  }
+                }
+              }
+              let preservedProfileImageRecords = 0;
+              let preservedSourceImageRecords = 0;
+              for (const record of payload.records) {
+                const sources = record?.sources && typeof record.sources === "object" ? record.sources : {};
+                if (!record.profileImageUrl) {
+                  const keys = [
+                    officialProfileKey(record?.profile),
+                    officialProfileKey(sources?.cityheaven_shop_rosters?.href),
+                    photoProfileKey(record?.profile),
+                    ...Object.values(sources).map(source => photoProfileKey(source?.href || source?.profile))
+                  ].filter(Boolean);
+                  const candidates = [...new Set(keys.map(key => previousPhotos.get(key)).filter(Boolean))];
+                  if (candidates.length === 1) {
+                    record.profileImageUrl = candidates[0];
+                    const priorSource = (Array.isArray(existing.value?.records) ? existing.value.records : [])
+                      .find(prior => prior?.profileImageUrl === candidates[0] &&
+                        [officialProfileKey(prior?.profile), photoProfileKey(prior?.profile),
+                         officialProfileKey(prior?.sources?.cityheaven_shop_rosters?.href),
+                         ...Object.values(prior?.sources || {}).map(source => photoProfileKey(source?.href || source?.profile))]
+                          .filter(Boolean).some(key => keys.includes(key)));
+                    if (priorSource?.profileImageSource) record.profileImageSource = priorSource.profileImageSource;
+                    preservedProfileImageRecords++;
+                  }
+                }
+                for (const [sourceId, source] of Object.entries(sources)) {
+                  if (source?.imageUrl || typeof source?.href !== "string") continue;
+                  const key = photoProfileKey(source.href);
+                  const priorImage = key ? previousSourcePhotos.get(sourceId + "|" + key) : null;
+                  if (priorImage) {
+                    source.imageUrl = priorImage;
+                    preservedSourceImageRecords++;
+                  }
+                }
+              }
+              console.info(JSON.stringify({ event: "verified_cast_photos_preserved",
+                preservedProfileImageRecords, preservedSourceImageRecords }));
               const previousOfficialCounts = new Map(separatelyStoredOfficialCounts);
               for (const prior of Array.isArray(existing.value?.records) ? existing.value.records : []) {
                 const source = prior?.sources?.cityheaven_shop_rosters;
