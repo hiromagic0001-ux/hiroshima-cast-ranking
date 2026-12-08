@@ -86,7 +86,7 @@
     const normalizedShopName=String(shop.name||"").normalize("NFKC").replace(/[\s　・☆★【】［］\[\]（）()]/g,"").toLowerCase();
     const knownCityHeavenSlug=normalizedShopName.includes("ラブマシーン")?"lovemachine":null;
     const castPath=castUrl.pathname.replace(/\/+$/,"");
-    const cityHeavenHost=/(?:^|\\.)cityheaven\\.net$/i.test(castUrl.hostname);
+    const cityHeavenHost=/(?:^|\.)cityheaven\.net$/i.test(castUrl.hostname);
     const exactShopPath=castPath.startsWith(shopPath+"/girlid-");
     const verifiedKnownSlug=Boolean(knownCityHeavenSlug&&castPath.includes("/"+knownCityHeavenSlug+"/girlid-"));
     officialProfileMatchesShop=cityHeavenHost&&(exactShopPath||verifiedKnownSlug)&&/\/girlid-\d+\/?$/i.test(castUrl.pathname);
