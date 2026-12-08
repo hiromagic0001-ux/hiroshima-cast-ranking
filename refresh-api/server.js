@@ -1763,11 +1763,11 @@ const server = http.createServer(async (req, res) => {
           const index = nextIndex++;
           if (index >= photoTargets.length) return;
           const target = photoTargets[index];
-          const girlId = target.href.match(/girlid-(\\d+)/i)?.[1];
+          const girlId = target.href.match(/girlid-(\d+)/i)?.[1];
           if (!girlId) continue;
           try {
             const profileUrl = new URL(target.href);
-            profileUrl.pathname = profileUrl.pathname.replace(/(girlid-\\d+)(?:\\/movie)?\\/?$/i, "$1/");
+            profileUrl.pathname = profileUrl.pathname.replace(/(girlid-\d+)(?:\/movie)?\/?$/i, "$1/");
             profileUrl.search = "";
             profileUrl.hash = "";
             const detail = await fetchPage({ id: "cityheaven_top_three_profile_photo",
@@ -1777,7 +1777,7 @@ const server = http.createServer(async (req, res) => {
             const addRaw = value => {
               const raw = String(value || "").trim();
               if (!raw) return;
-              const entries = /srcset/i.test(raw) ? raw.split(",").map(part => part.trim().split(/\\s+/)[0]) : [raw];
+              const entries = /srcset/i.test(raw) ? raw.split(",").map(part => part.trim().split(/\s+/)[0]) : [raw];
               for (const entry of entries) { try { rawImages.push(new URL(entry, detail.url || profileUrl.href).href); } catch {} }
             };
             detail.$("img,source").each((_, el) => {
@@ -1789,9 +1789,9 @@ const server = http.createServer(async (req, res) => {
             const imageUrl = [...new Set(rawImages)].find(value => {
               try {
                 const url = new URL(value), filename = url.pathname.split("/").pop() || "";
-                const filenameId = filename.match(/^gr(?:dr|pe|pb)0*(\\d+)/i)?.[1] || null;
+                const filenameId = filename.match(/^gr(?:dr|pe|pb)0*(\d+)/i)?.[1] || null;
                 return isVerifiedImageAsset(url.href) &&
-                  /^(?:img|img2)\\.cityheaven\\.net$/i.test(url.hostname) &&
+                  /^(?:img|img2)\.cityheaven\.net$/i.test(url.hostname) &&
                   (url.pathname.toLowerCase().includes("/img/girls/") || url.pathname.toLowerCase().includes("/img/girl/")) &&
                   filenameId === girlId;
               } catch { return false; }
