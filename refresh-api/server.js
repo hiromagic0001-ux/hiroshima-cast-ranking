@@ -2039,7 +2039,16 @@ const server = http.createServer(async (req, res) => {
       });
       const offset = Math.max(0, Number(requestUrl.searchParams.get("offset")) || 0);
       const limit = Math.min(20, Math.max(1, Number(requestUrl.searchParams.get("limit")) || 20));
-      const photoTargets = allPhotoTargets.slice(offset, offset + limit);
+      // Allow a manual, identity-safe recovery pass for specific official profiles.
+      // This avoids the normal first-page batch overlooking newly added profiles at the end of the roster.
+      const requestedGirlIds = new Set(String(requestUrl.searchParams.get("girlids") || "")
+        .split(",").map(value => value.trim()).filter(value => /^\d+$/.test(value)));
+      const selectedPhotoTargets = requestedGirlIds.size
+        ? allPhotoTargets.filter(target => requestedGirlIds.has(target.href.match(/girlid-(\d+)/i)?.[1] || ""))
+        : allPhotoTargets;
+      const photoTargets = requestedGirlIds.size
+        ? selectedPhotoTargets
+        : allPhotoTargets.slice(offset, offset + limit);
       let nextIndex = 0;
       let matched = 0;
       let alreadyPresent = 0;
