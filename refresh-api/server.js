@@ -1613,14 +1613,33 @@ const server = http.createServer(async (req, res) => {
       if (!targets.length) return send(res, 409, { ok: false, error: "cityheaven_roster_profiles_missing",
         snapshotRecords: snapshot.records.length,
         note: "保存済み一覧からCityHeaven公式プロフィールURLを特定できませんでした。既存データは変更していません。" }, origin);
-      console.info(JSON.stringify({ event: "cityheaven_dedicated_review_refresh_started", targets: targets.length }));
+      // Reuse recently verified official counts and re-fetch only missing or stale rows.
+      const freshnessMs = 24 * 60 * 60 * 1000;
       const rows = [];
+      const pendingTargets = [];
+      for (const target of targets) {
+        const key = "cityheaven:" + target.girlId;
+        const prior = ledger.get(key);
+        const verifiedAt = Date.parse(prior?.reviewCountLastVerifiedAt || "");
+        if (prior && Number.isFinite(Number(prior.reviewCount)) && Number.isFinite(verifiedAt) &&
+            Date.now() - verifiedAt >= 0 && Date.now() - verifiedAt < freshnessMs) {
+          target.source.reviewCount = Number(prior.reviewCount);
+          target.source.reviewCountHref = prior.reviewCountHref || null;
+          target.source.reviewCountLastVerifiedAt = prior.reviewCountLastVerifiedAt;
+          target.source.reviewCountStale = false;
+          rows.push({ girlId: target.girlId, name: target.record.name,
+            store: target.record.storeName || target.record.store || target.source.store || null,
+            reviewCount: Number(prior.reviewCount), ok: true, reused: true });
+        } else pendingTargets.push(target);
+      }
+      console.info(JSON.stringify({ event: "cityheaven_dedicated_review_refresh_started",
+        targets: targets.length, pending: pendingTargets.length, reused: rows.length }));
       let nextIndex = 0;
-      const workers = Array.from({ length: Math.min(4, targets.length) }, async () => {
+      const workers = Array.from({ length: Math.min(12, pendingTargets.length) }, async () => {
         while (true) {
           const index = nextIndex++;
-          if (index >= targets.length) return;
-          const target = targets[index];
+          if (index >= pendingTargets.length) return;
+          const target = pendingTargets[index];
           const reviewUrl = new URL(target.profileUrl);
           reviewUrl.pathname = reviewUrl.pathname.replace(/girlid-\d+\/?$/i, "reviews/");
           reviewUrl.search = "";
@@ -1710,10 +1729,11 @@ const server = http.createServer(async (req, res) => {
         store, topThree: values.sort((a,b) => b.reviewCount - a.reviewCount).slice(0,3)
       }));
       console.info(JSON.stringify({ event: "cityheaven_dedicated_review_refresh_finished",
-        attempted: targets.length, verified: verified.length, failed: rows.length - verified.length,
-        storesWithVerifiedCounts: grouped.size }));
+        attempted: targets.length, newlyChecked: pendingTargets.length, reused: targets.length - pendingTargets.length,
+        verified: verified.length, failed: rows.length - verified.length, storesWithVerifiedCounts: grouped.size }));
       return send(res, verified.length ? 200 : 502, { ok: verified.length > 0,
         mode: "cityheaven-official-review-counts-only", attempted: targets.length,
+        newlyChecked: pendingTargets.length, reused: targets.length - pendingTargets.length,
         verified: verified.length, unverified: rows.length - verified.length,
         topThreeByStore, rows: rows.slice(0, 100),
         note: "CityHeaven公式キャスト別口コミ件数のみを更新。未確認は0件扱いせず、爆サイ店舗ランキングにはアクセス・変更しません。" }, origin);
