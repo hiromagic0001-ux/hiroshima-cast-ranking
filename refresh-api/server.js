@@ -1661,6 +1661,37 @@ const server = http.createServer(async (req, res) => {
         console.info(JSON.stringify({ event: "cityheaven_official_profile_seed_added",
           store: "Ares(アース)☆超恋人軍団☆広島最大級！！", name: "めるる", girlId: aresMeruruGirlId }));
       }
+      // Additional Ares casts matched between the official store roster and CityHeaven profiles.
+      // These records enter only the dedicated official-review snapshot, never score/ranking inputs.
+      const aresOfficialReviewCandidates = [
+        { girlId: "66895628", name: "さくらこ〖地元完全未経験〗", age: 19, body: "T157・87(F)・55・84" },
+        { girlId: "70169218", name: "うい〖超絶可愛い天使降臨〗", age: 19, body: "T162・90(F)・54・83" },
+        { girlId: "70281942", name: "りず〖童顔巨乳元看護師〗", age: 24, body: "T160・88(F)・55・89" }
+      ];
+      for (const candidate of aresOfficialReviewCandidates) {
+        const profileUrl = "https://www.cityheaven.net/hiroshima/A3401/A340101/ares_hiroshima/girlid-" + candidate.girlId + "/";
+        const alreadySaved = snapshot.records.some(record => {
+          const profile = getCityHeavenProfile(record);
+          return profile?.url.pathname.match(/girlid-(\d+)/i)?.[1] === candidate.girlId;
+        });
+        if (alreadySaved) continue;
+        snapshot.records.push({
+          id: "manual:ares:" + candidate.girlId, name: candidate.name,
+          industry: "deli", storeName: "Ares(アース)☆超恋人軍団☆広島最大級！！",
+          storeVerification: "official_cityheaven_profile", profile: profileUrl,
+          age: candidate.age, body: candidate.body,
+          score: null, scoreEligible: false, scoreCoverage: 0, sourceCount: 0,
+          evaluatedSourceCount: 0, sourceScores: [], reviewCount: null,
+          discoverySources: ["cityheaven_official_profile"], discoveryCount: 1,
+          status: "公式プロフィール確認・口コミ件数を確認中",
+          sources: { cityheaven_shop_rosters: {
+            href: profileUrl, store: "Ares(アース)☆超恋人軍団☆広島最大級！！",
+            reviewCount: null, context: "Ares公式在籍一覧とCityHeaven本人プロフィールを照合"
+          } }
+        });
+        console.info(JSON.stringify({ event: "cityheaven_official_profile_seed_added",
+          store: "Ares(アース)☆超恋人軍団☆広島最大級！！", name: candidate.name, girlId: candidate.girlId }));
+      }
       const targetsById = new Map();
       for (const record of snapshot.records) {
         const match = getCityHeavenProfile(record);
