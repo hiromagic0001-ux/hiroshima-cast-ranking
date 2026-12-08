@@ -320,7 +320,8 @@
     const label=document.createElement("div");label.className="castheading";label.textContent="公式HP口コミ TOP "+tops.length;card.append(label);
     tops.forEach((entry,i)=>{
      const c=entry.cast,row=document.createElement("div");row.className="cast";
-     if(c.profileImageUrl){const img=document.createElement("img");img.src=c.profileImageUrl;img.alt=c.name+"のプロフィール写真";img.loading="lazy";img.referrerPolicy="no-referrer";img.onerror=()=>img.remove();row.append(img);}
+     const photoUrl=c.profileImageUrl||c.sources?.cityheaven_shop_rosters?.imageUrl;
+     if(photoUrl){const img=document.createElement("img");img.src=photoUrl;img.alt=c.name+"のプロフィール写真";img.loading="lazy";img.referrerPolicy="no-referrer";img.onerror=()=>img.remove();row.append(img);}
      else{const placeholder=document.createElement("div");placeholder.className="cast-photo-missing";placeholder.textContent="写真未取得";row.append(placeholder);}
      const info=document.createElement("div");info.className="castinfo";
      const officialProfile=c.sources?.cityheaven_shop_rosters?.href||c.profile;
@@ -479,7 +480,8 @@
    const heading=document.createElement("div");heading.className="castheading";heading.textContent="公式HP口コミ TOP "+tops.length;card.append(heading);
    tops.forEach((entry,index)=>{
     const cast=entry.cast,row=document.createElement("div");row.className="cast";
-    if(cast.profileImageUrl){const img=document.createElement("img");img.src=cast.profileImageUrl;img.alt=cast.name+"のプロフィール写真";img.loading="lazy";img.referrerPolicy="no-referrer";img.onerror=()=>img.remove();row.append(img);}
+    const photoUrl=cast.profileImageUrl||cast.sources?.cityheaven_shop_rosters?.imageUrl;
+    if(photoUrl){const img=document.createElement("img");img.src=photoUrl;img.alt=cast.name+"のプロフィール写真";img.loading="lazy";img.referrerPolicy="no-referrer";img.onerror=()=>img.remove();row.append(img);}
     else{const photo=document.createElement("div");photo.className="cast-photo-missing";photo.textContent="写真未取得";row.append(photo);}
     const info=document.createElement("div");info.className="castinfo";
     const profile=document.createElement("a");profile.href=cast.sources?.cityheaven_shop_rosters?.href||cast.profile;profile.target="_blank";profile.rel="noopener noreferrer";profile.textContent=(index+1)+"位 "+cast.name;
