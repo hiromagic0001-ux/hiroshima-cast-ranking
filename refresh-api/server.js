@@ -1755,6 +1755,91 @@ const server = http.createServer(async (req, res) => {
         console.info(JSON.stringify({ event: "cityheaven_official_profile_seed_added",
           store: "ポポロン☆広島", name: candidate.name, girlId: candidate.girlId }));
       }
+      // You:More official CityHeaven roster was missing from the saved cast snapshot.
+      // Discover its public roster page and seed only exact official girlid profiles.
+      // The later worker fetches each individual official reviews page; no zero-count
+      // inference is made for profiles whose review page cannot be verified.
+      const youMoreRosterUrl = "https://www.cityheaven.net/hiroshima/A3401/A340101/youmore/girllist/";
+      try {
+        const response = await fetch(youMoreRosterUrl, {
+          signal: AbortSignal.timeout(18000), redirect: "follow",
+          headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+            "accept": "text/html,application/xhtml+xml,*/*", "accept-language": "ja-JP,ja;q=0.9" }
+        });
+        if (!response.ok) throw new Error("youmore_roster_http_" + response.status);
+        const html = await response.text();
+        if (!/youmore\/girllist|とびきりかわいい専門/.test(html) || html.length < 10000)
+          throw new Error("youmore_roster_validation_failed");
+        const $roster = cheerio.load(html);
+        const discovered = new Map();
+        $roster('a[href*="girlid-"]').each((_, element) => {
+          const anchor = $roster(element);
+          let href = "";
+          try { href = new URL(anchor.attr("href"), youMoreRosterUrl).href; } catch {}
+          const id = href.match(/girlid-(\d+)/i)?.[1];
+          if (!id || !/cityheaven\.net$/i.test(new URL(href).hostname) ||
+              !/\/youmore\/girlid-\d+\/?$/i.test(new URL(href).pathname)) return;
+          const nameSources = [
+            anchor.text(), anchor.attr("aria-label"), anchor.attr("title"),
+            anchor.find("img").first().attr("alt")
+          ].filter(Boolean);
+          let name = nameSources.map(value => String(value).replace(/\s+/g, " ").trim())
+            .find(value => value.length >= 2 && value.length <= 40) || "";
+          if (!name) {
+            let node = anchor;
+            for (let depth = 0; depth < 5 && node.length; depth++, node = node.parent()) {
+              const context = node.text().replace(/\s+/g, " ").trim();
+              const match = context.match(/([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}々ー・]{2,14}(?:〖[^〗]{1,24}〗)?)\s*(?:\d{1,2}歳|T\d{3})/u);
+              if (match) { name = match[1].trim(); break; }
+            }
+          }
+          name = name.replace(/\s+/g, " ").trim();
+          if (!name || name.length > 40 || /口コミ|プロフィール|女の子|一覧/.test(name)) return;
+          if (!discovered.has(id)) discovered.set(id, { id, name, href });
+        });
+        let added = 0, alreadyPresent = 0;
+        for (const candidate of discovered.values()) {
+          const profileUrl = "https://www.cityheaven.net/hiroshima/A3401/A340101/youmore/girlid-" + candidate.id + "/";
+          const existingRecord = snapshot.records.find(record => {
+            const profile = getCityHeavenProfile(record);
+            return profile?.url.pathname.match(/girlid-(\d+)/i)?.[1] === candidate.id;
+          });
+          if (existingRecord) {
+            const existingStore = String(existingRecord.storeName || existingRecord.store ||
+              existingRecord.sources?.cityheaven_shop_rosters?.store || "").normalize("NFKC");
+            if (!existingStore || /You\s*:\s*More|You：More|とびきりかわいい専門/i.test(existingStore)) {
+              existingRecord.storeName = "とびきりかわいい専門～You:More～";
+              existingRecord.sources = existingRecord.sources && typeof existingRecord.sources === "object" ? existingRecord.sources : {};
+              existingRecord.sources.cityheaven_shop_rosters = {
+                ...(existingRecord.sources.cityheaven_shop_rosters || {}),
+                href: profileUrl, store: "とびきりかわいい専門～You:More～"
+              };
+            }
+            alreadyPresent++;
+            continue;
+          }
+          snapshot.records.push({
+            id: "manual:youmore:" + candidate.id, name: candidate.name,
+            industry: "deli", storeName: "とびきりかわいい専門～You:More～",
+            storeVerification: "official_cityheaven_roster", profile: profileUrl,
+            age: null, body: null, score: null, scoreEligible: false, scoreCoverage: 0,
+            sourceCount: 0, evaluatedSourceCount: 0, sourceScores: [], reviewCount: null,
+            discoverySources: ["cityheaven_official_roster"], discoveryCount: 1,
+            status: "CityHeaven公式プロフィール確認・口コミ件数を取得中",
+            sources: { cityheaven_shop_rosters: {
+              href: profileUrl, store: "とびきりかわいい専門～You:More～",
+              reviewCount: null, context: "CityHeaven公式You:More在籍一覧から本人プロフィールIDを取得"
+            } }
+          });
+          added++;
+        }
+        console.info(JSON.stringify({ event: "youmore_cityheaven_roster_discovered",
+          rosterUrl: youMoreRosterUrl, profilesFound: discovered.size, added, alreadyPresent }));
+      } catch (error) {
+        console.warn(JSON.stringify({ event: "youmore_cityheaven_roster_discovery_failed",
+          error: String(error?.message || error).slice(0, 180),
+          note: "You:Moreの未確認プロフィールは追加せず、既存データを保持" }));
+      }
       const targetsById = new Map();
       for (const record of snapshot.records) {
         const match = getCityHeavenProfile(record);
