@@ -1615,7 +1615,7 @@ const server = http.createServer(async (req, res) => {
       const aresMihoGirlId = "44717768";
       const aresMihoAlreadySaved = snapshot.records.some(record => {
         const profile = getCityHeavenProfile(record);
-        return profile?.url.pathname.match(/girlid-(\\d+)/i)?.[1] === aresMihoGirlId;
+        return profile?.url.pathname.match(/girlid-(\d+)/i)?.[1] === aresMihoGirlId;
       });
       if (!aresMihoAlreadySaved) {
         snapshot.records.push({
