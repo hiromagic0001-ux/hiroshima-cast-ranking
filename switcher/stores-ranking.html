@@ -230,7 +230,7 @@
   const generation=++renderGeneration;
   for(const controller of activeBoardControllers)controller.abort();
   activeBoardControllers.clear();boardCheckStarted=false;
-  const [__,castCache]=await Promise.all([loadBoardLinks(),loadSharedCastCache()]);
+  const [__,castCache]=await Promise.all([loadBoardLinks(),Promise.resolve(cached(CAST_KEY))]);
   if(generation!==renderGeneration)return;
   list.replaceChildren();
   const previous=new Map((data.previousWithin24h?data.previousRecords||[]:[]).map(x=>[String(x.href||""),x.reviewCount]));
@@ -551,12 +551,5 @@
  button.addEventListener("click",()=>{forceBoardRefresh=true;load(true);});
  officialReviewButton.addEventListener("click",refreshOfficialReviews);
  load(false);
- // Recheck rolling 24-hour Bakusai counts while the page remains visible.
- // The 10-minute per-thread cache prevents unnecessary repeated requests.
- setInterval(()=>{
-  if(document.visibilityState!=="visible"||button.disabled)return;
-  forceBoardRefresh=false;
-  load(false);
- },5*60*1000);
 })();
 </script></body></html>
