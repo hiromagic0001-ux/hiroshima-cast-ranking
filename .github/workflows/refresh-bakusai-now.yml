@@ -44,12 +44,34 @@ jobs:
           failed=0
           for thread in "${threads[@]}"; do
             echo "::group::${thread}"
-            if body=$(curl --fail --silent --show-error --max-time 45 --retry 3 --retry-all-errors --retry-connrefused --retry-delay 5 --retry-max-time 120 -G \
+            # Do not retry HTTP errors. A single source-side 403/429 is enough
+            # to pause the whole scan; repeating the other 14 requests only
+            # creates unnecessary traffic and cannot improve the result.
+            if response=$(curl --silent --show-error --max-time 45 -G \
               --data-urlencode "url=${thread}" \
               --data-urlencode "refresh=1" \
               --data-urlencode "window=24h" \
+              --write-out 
+\\n__HTTP_STATUS__%{http_code}' \
               "${API}"); then
+              http_status="${response##*__HTTP_STATUS__}"
+              body="${response%
+\\n'__HTTP_STATUS__*}"
               echo "${body}"
+              if [[ ! "${http_status}" =~ ^2 ]]; then
+                api_error=$(echo "${body}" | jq -r '.error // empty' 2>/dev/null || true)
+                detail=$(echo "${body}" | jq -r '.detail // empty' 2>/dev/null || true)
+                echo "stopped_on_http_error: status=${http_status} error=${api_error} detail=${detail}"
+                {
+                  echo "## 爆サイ24時間件数更新：取得を中断"
+                  echo "- HTTP status: ${http_status}"
+                  echo "- API error: ${api_error:-unknown}"
+                  echo "- Detail: ${detail:-none}"
+                  echo "- 処理済み: ${success}/${#threads[@]}店舗"
+                  echo "- 保存済み結果は変更していません。アクセス制限・HTTPエラー時は残りの掲示板へアクセスしません。"
+                } >> "$GITHUB_STEP_SUMMARY"
+                exit 1
+              fi
               if echo "${body}" | jq -e '.ok == true and .recent24Complete == true and .diagnostics.allPostsTimestamped == true and (.recent24Count | type == "number")' >/dev/null; then
                 success=$((success+1))
               else
@@ -57,11 +79,24 @@ jobs:
                 echo "not_fully_verified: recent24Complete / allPostsTimestamped / numeric recent24Count required"
               fi
             else
-              echo "request_failed"
-              failed=$((failed+1))
+              echo "request_failed: stopping scan to avoid repeated source requests"
+              {
+                echo "## 爆サイ24時間件数更新：通信エラーで中断"
+                echo "- 処理済み: ${success}/${#threads[@]}店舗"
+                echo "- 保存済み結果は変更していません。"
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 1
             fi
             echo "::endgroup::"
             sleep 12
           done
           echo "Refresh requests completed: success=${success}, failed_or_unverified=${failed}, configured_verified_threads=${#threads[@]}"
-          test "${success}" -eq "${#threads[@]}"
+          if [[ "${success}" -ne "${#threads[@]}" ]]; then
+            {
+              echo "## 爆サイ24時間件数更新：一部未確認"
+              echo "- 完全確認: ${success}/${#threads[@]}店舗"
+              echo "- 未確認または不完全: ${failed}店舗"
+              echo "- 不完全な件数を順位データとして保存していません。"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
