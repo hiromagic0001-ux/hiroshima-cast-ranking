@@ -403,7 +403,7 @@
    latest.textContent="最新書き込み："+(newest?new Date(newest).toLocaleString("ja-JP",{timeZone:"Asia/Tokyo"}):"日時未取得");
    state.textContent="掲示板確認："+(allVerified?"完了（"+boardUrls.length+"掲示板合算"+(results.every(v=>v?.cached===true)?"・サーバー24時間キャッシュ":"")+")":error?"一部取得失敗":"取得完了・日時データ不足");
    if(generation!==renderGeneration)return false;
-   if(allVerified)completedCards.add(card);updateBoardProgress();return true;
+   if(allVerified)completedCards.add(card);if(showBar)updateBoardProgress();return true;
   };
   const cachedCount=cards.filter(card=>{let u=[];try{u=JSON.parse(card.dataset.boardUrls||'[]');}catch{}if(!u.length&&card.dataset.boardUrl)u=[card.dataset.boardUrl];return !force&&u.length>0&&u.every(url=>{const saved=readBoardStatus(url);return saved?.recent24Complete===true&&Number.isFinite(saved.recent24Count);});}).length;
   for(const card of cards){let u=[];try{u=JSON.parse(card.dataset.boardUrls||'[]');}catch{}if(!u.length&&card.dataset.boardUrl)u=[card.dataset.boardUrl];if(!force&&u.length&&u.every(url=>{const saved=readBoardStatus(url);return saved?.recent24Complete===true&&Number.isFinite(saved.recent24Count);}))completedCards.add(card);}
