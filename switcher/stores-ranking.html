@@ -521,8 +521,8 @@
   showProgress({percent:2,stage:"APIへ接続中"});
   let pollTimer=null;
   try{
-   const saved=cached(STORE_KEY,true);
-   if(saved){await render(saved,force);status.textContent=(status.textContent||"保存済み店舗データを表示中")+"｜店舗データ保存日時："+new Date(saved.savedAt).toLocaleString("ja-JP");return;}
+   const cachedSnapshot=cached(STORE_KEY,true);
+   if(cachedSnapshot){await render(cachedSnapshot,force);status.textContent=(status.textContent||"保存済み店舗データを表示中")+"｜店舗データ保存日時："+new Date(cachedSnapshot.savedAt).toLocaleString("ja-JP");return;}
    if(!force)throw new Error("保存済みの店舗一覧がありません。爆サイの手動更新を実行してください。");
    status.textContent="CityHeaven店舗ランキングのみを取得しています…";
    let pollInFlight=false;
