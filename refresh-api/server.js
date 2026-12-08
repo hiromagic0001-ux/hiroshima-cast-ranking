@@ -1616,7 +1616,7 @@ const server = http.createServer(async (req, res) => {
       console.info(JSON.stringify({ event: "cityheaven_dedicated_review_refresh_started", targets: targets.length }));
       const rows = [];
       let nextIndex = 0;
-      const workers = Array.from({ length: Math.min(2, targets.length) }, async () => {
+      const workers = Array.from({ length: Math.min(4, targets.length) }, async () => {
         while (true) {
           const index = nextIndex++;
           if (index >= targets.length) return;
@@ -2661,7 +2661,7 @@ const server = http.createServer(async (req, res) => {
           const cityHeavenPhotoMatches = [];
           // Retry official review totals independently from profile-photo retrieval.
           // A slow/blocked portrait page must not prevent a cast's review count from being checked.
-          const reviewRetryTargets = uniqueStoreRoster.filter(record => record.reviewCount == null || record.reviewCount === "");
+          const reviewRetryTargets = []; // Official review totals are checked by the dedicated endpoint after the full roster snapshot is saved.
           console.info(JSON.stringify({ event: "cityheaven_review_retry_started",
             rosterCount: uniqueStoreRoster.length, retryTargets: reviewRetryTargets.length,
             stores: [...new Set(reviewRetryTargets.map(record => record.store))].length }));
