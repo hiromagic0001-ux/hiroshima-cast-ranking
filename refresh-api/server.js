@@ -1857,7 +1857,7 @@ const server = http.createServer(async (req, res) => {
               const path = candidate.pathname.toLowerCase();
               const officialPortrait = candidate.protocol === "https:" &&
                 (host === "img.cityheaven.net" || host === "img2.cityheaven.net") &&
-                /\\/img\\/girls?\\//.test(path) &&
+                /\/img\/girls?\//.test(path) &&
                 !/(?:logo|icon|badge|rank|movie|banner|shop)/i.test(path);
               if (officialPortrait) {
                 target.record.profileImageUrl = candidate.href;
