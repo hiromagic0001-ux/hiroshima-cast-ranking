@@ -127,13 +127,13 @@
     // Shared storage is the canonical server snapshot; never let a device
     // cache with a later client timestamp override its verified source data.
     try{localStorage.setItem(CAST_KEY,JSON.stringify(shared));}catch{}
-    castCacheDiagnostic="共有ストレージから最新データ"+shared.records.length+"件（公式口コミ数："+sharedRows+"件）を取得";
+    castCacheDiagnostic="共有ストレージから最新データ"+shared.records.length+"件（公式口コミ件数："+(sharedRows?sharedRows+"名を確認済み":"未取得・確認済み0名")+"）を取得";
     return shared;
    }
    castCacheDiagnostic="共有ストレージ応答："+response.status+" / "+String(data?.error||"新しいデータなし");
   }catch(error){castCacheDiagnostic="共有ストレージ接続失敗："+String(error?.message||error).slice(0,100);}
   if(local){
-   castCacheDiagnostic="共有データ未更新のため端末内データを暫定表示（公式口コミ数："+localRows+"件）";
+   castCacheDiagnostic="共有データ未更新のため端末内データを暫定表示（公式口コミ件数："+(localRows?localRows+"名を確認済み":"未取得・確認済み0名")+"）";
    return local;
   }
   try{
@@ -141,7 +141,8 @@
    const data=await response.json().catch(()=>null);
    if(response.ok&&Array.isArray(data?.records)&&data.records.length){
     const fallback={...data,savedAt:Date.now()};try{localStorage.setItem(CAST_KEY,JSON.stringify(fallback));}catch{}
-    castCacheDiagnostic="ランキングAPIから"+fallback.records.length+"件（公式口コミ数："+officialReviewRows(fallback)+"件）を取得";
+    const verifiedOfficialReviewCasts=officialReviewRows(fallback);
+    castCacheDiagnostic="ランキングAPIから"+fallback.records.length+"件（公式口コミ件数："+(verifiedOfficialReviewCasts?verifiedOfficialReviewCasts+"名を確認済み":"未取得・確認済み0名")+"）を取得";
     return fallback;
    }
    castCacheDiagnostic+=" / ランキングAPI："+response.status+" "+String(data?.error||"データなし");
@@ -325,7 +326,7 @@
    }
    list.append(card);
   });
-  castReviewStatus.textContent="公式HP口コミデータ："+officialReviewRows+"件／TOP3表示対象："+matchedStoreCount+"店舗・"+matchedCastCount+"名（爆サイの成否とは独立）";
+  castReviewStatus.textContent="公式HP口コミ件数を確認済み："+officialReviewRows+"名"+(officialReviewRows===0?"（未取得。口コミ0件という意味ではありません）":"")+"／TOP3表示対象："+matchedStoreCount+"店舗・"+matchedCastCount+"名（爆サイとは独立）";
   if(!(data.records||[]).some(shop=>!isExcludedStore(shop)))status.textContent="掲載対象の店舗データがありません。手動更新してください。";
   await checkBakusaiStatuses(forceBoardRefresh,generation);
   if(generation===renderGeneration)forceBoardRefresh=false;
