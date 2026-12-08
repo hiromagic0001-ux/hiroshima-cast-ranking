@@ -1,0 +1,42 @@
+name: Diagnose Bakusai access from GitHub runner
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/diagnose-bakusai-github-egress.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Make one ordinary public-page request
+        shell: bash
+        run: |
+          set -eu
+          url="https://bakusai.com/thr_res/acode=8/ctgid=103/bid=1886/tid=13486778/p=3/"
+          headers_file="$(mktemp)"
+          body_file="$(mktemp)"
+          status="$(curl --silent --show-error --location --max-time 20 \
+            --dump-header "$headers_file" --output "$body_file" \
+            --write-out '%{http_code}' "$url" || true)"
+          echo "HTTP_STATUS=$status"
+          for name in server cf-ray cf-mitigated content-type date; do
+            value="$(awk -v key="$name" 'BEGIN{IGNORECASE=1} tolower($1)==key ":" {sub(/^[^:]*:[[:space:]]*/, ""); gsub(/\r/, ""); val=$0} END{print val}' "$headers_file")"
+            if [ -n "$value" ]; then echo "$name=$value"; else echo "$name=(not present)"; fi
+          done
+          if grep -Eqi 'Just a moment|Performing security verification|challenges\.cloudflare\.com|Sorry, you have been blocked' "$body_file"; then
+            echo "BODY_CLASS=cloudflare_challenge_or_block_page"
+          elif [ "$status" = "200" ] && grep -Eqi 'thr_res|投稿|書き込み|レス' "$body_file"; then
+            echo "BODY_CLASS=page_content_candidate"
+          else
+            echo "BODY_CLASS=other_or_unrecognized"
+          fi
+          echo "BODY_BYTES=$(wc -c < "$body_file" | tr -d ' ')"
+          echo "No cookies, browser sessions, challenge solving, proxy, or retry were used."
+          rm -f "$headers_file" "$body_file"
