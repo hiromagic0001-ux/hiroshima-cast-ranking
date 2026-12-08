@@ -1774,8 +1774,22 @@ const server = http.createServer(async (req, res) => {
       const topThreeByStore = [...groups.entries()].map(([store, values]) => ({
         store, topThree: values.sort((a,b) => b.reviewCount - a.reviewCount).slice(0,3)
       }));
-      const photoTargets = topThreeByStore.flatMap(group => group.topThree)
-        .filter(target => !target.record.profileImageUrl);
+      // Recover photos for every verified CityHeaven roster profile, not only each store's top three.
+      // Identity is the official profile URL / girlid, never the display name.
+      const allPhotoTargets = snapshot.records.map(record => ({
+        record,
+        source: record?.sources?.cityheaven_shop_rosters,
+        href: String(record?.sources?.cityheaven_shop_rosters?.href || "")
+      })).filter(target => {
+        if (!target.source || !/^https:\/\/(?:www\.)?cityheaven\.net\//i.test(target.href)) return false;
+        let profilePath = "";
+        try { profilePath = new URL(target.href).pathname; } catch { return false; }
+        return /\/girlid-\d+\/?$/i.test(profilePath) &&
+          !(isVerifiedImageAsset(target.record.profileImageUrl) || isVerifiedImageAsset(target.source.imageUrl));
+      });
+      const offset = Math.max(0, Number(requestUrl.searchParams.get("offset")) || 0);
+      const limit = Math.min(20, Math.max(1, Number(requestUrl.searchParams.get("limit")) || 20));
+      const photoTargets = allPhotoTargets.slice(offset, offset + limit);
       let nextIndex = 0;
       let matched = 0;
       const workers = Array.from({ length: Math.min(4, photoTargets.length) }, async () => {
@@ -1842,10 +1856,13 @@ const server = http.createServer(async (req, res) => {
       }));
       console.info(JSON.stringify({ event: "cityheaven_top_three_photo_refresh_finished",
         stores: topThreeByStore.length, attempted: photoTargets.length, matched, failed: photoTargets.length - matched }));
-      return send(res, 200, { ok: true, mode: "cityheaven-top-three-photos-only",
-        stores: topThreeByStore.length, attempted: photoTargets.length, matched,
-        failed: photoTargets.length - matched, topThreeByStore: resultGroups,
-        note: "公式口コミ件数で確定した各店舗TOP3のプロフィール写真のみを補完。爆サイ店舗ランキングは変更しません。" }, origin);
+      return send(res, 200, { ok: true, mode: "cityheaven-photos-only",
+        stores: topThreeByStore.length, totalTargets: allPhotoTargets.length,
+        offset, attempted: photoTargets.length, matched,
+        failed: photoTargets.length - matched, nextOffset: offset + photoTargets.length,
+        done: offset + photoTargets.length >= allPhotoTargets.length,
+        topThreeByStore: resultGroups,
+        note: "CityHeaven公式在籍プロフィールの写真のみを本人IDで照合して補完。プロフィール・口コミ数・爆サイ店舗ランキングは変更しません。" }, origin);
     } catch (error) {
       console.error(JSON.stringify({ event: "cityheaven_top_three_photo_refresh_failed", error: String(error?.message || error) }));
       return send(res, 502, { ok: false, error: "cityheaven_top_three_photo_refresh_failed",
