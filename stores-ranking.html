@@ -227,7 +227,7 @@
  }
  const EXCLUDED_STORE_NAMES=["ぽっちゃりmateマシュマロ"];
  function isExcludedStore(shop){const name=String(shop?.name||"").normalize("NFKC").replace(/[\s　・☆★]/g,"").toLowerCase();return name.includes("ぽっちゃり")||name.includes("ポッチャリ".normalize("NFKC").toLowerCase())||EXCLUDED_STORE_NAMES.some(value=>name.includes(value.normalize("NFKC").replace(/[\s　・☆★]/g,"").toLowerCase()));}
- async function render(data,forceBoards=false){
+ async function render(data,forceBoards=false,showBoardProgress=true){
   const generation=++renderGeneration;
   for(const controller of activeBoardControllers)controller.abort();
   activeBoardControllers.clear();boardCheckStarted=false;
@@ -336,9 +336,9 @@
   });
   castReviewStatus.textContent="公式HP口コミ件数を確認済み："+officialReviewRows+"名"+(officialReviewRows===0?"（未取得。口コミ0件という意味ではありません）":"")+"／TOP3表示対象："+matchedStoreCount+"店舗・"+matchedCastCount+"名（爆サイとは独立）";
   if(!(data.records||[]).some(shop=>!isExcludedStore(shop)))status.textContent="掲載対象の店舗データがありません。手動更新してください。";
-  await checkBakusaiStatuses(forceBoards,generation);
+  await checkBakusaiStatuses(forceBoards,generation,showBoardProgress);
  }
- async function checkBakusaiStatuses(force=false,generation=renderGeneration){
+ async function checkBakusaiStatuses(force=false,generation=renderGeneration,showBar=true){
   if(generation!==renderGeneration)return;
   boardCheckStarted=true;
   const allCards=[...list.querySelectorAll(".store")];
@@ -351,9 +351,9 @@
   const updateBoardProgress=(stage="爆サイ24時間件数を確認中")=>{
    const completed=completedCards.size;
    const percent=total?Math.min(100,Math.floor((completed/total)*100)):100;
-   showProgress({percent,stage:stage+"："+completed+"/"+total+"店舗（リンク未設定："+noBoardLinkCount+"店舗）"});
+   if(showBar)showProgress({percent,stage:stage+"："+completed+"/"+total+"店舗（リンク未設定："+noBoardLinkCount+"店舗）"});
   };
-  updateBoardProgress();
+  if(showBar)updateBoardProgress();
   const check=async (card,index)=>{
    if(generation!==renderGeneration)return false;
    const count=card.querySelector(".bakusai-count"),latest=card.querySelector(".bakusai-latest"),state=card.querySelector(".bakusai-state");
@@ -407,7 +407,7 @@
   };
   const cachedCount=cards.filter(card=>{let u=[];try{u=JSON.parse(card.dataset.boardUrls||'[]');}catch{}if(!u.length&&card.dataset.boardUrl)u=[card.dataset.boardUrl];return !force&&u.length>0&&u.every(url=>{const saved=readBoardStatus(url);return saved?.recent24Complete===true&&Number.isFinite(saved.recent24Count);});}).length;
   for(const card of cards){let u=[];try{u=JSON.parse(card.dataset.boardUrls||'[]');}catch{}if(!u.length&&card.dataset.boardUrl)u=[card.dataset.boardUrl];if(!force&&u.length&&u.every(url=>{const saved=readBoardStatus(url);return saved?.recent24Complete===true&&Number.isFinite(saved.recent24Count);}))completedCards.add(card);}
-  updateBoardProgress("爆サイ24時間件数を確認中");
+  if(showBar)updateBoardProgress("爆サイ24時間件数を確認中");
   if(cachedCount===cards.length&&completedCards.size===total&&total>0){
    status.textContent="保存済みの24時間集計を表示中｜次回自動更新："+new Date(Math.max(...cards.map(card=>readBoardStatus(card.dataset.boardUrl)?.savedAt||0))+BOARD_STATUS_TTL).toLocaleString("ja-JP");
   }else{
@@ -455,14 +455,14 @@
   });
   if(blocked){
    status.textContent="爆サイ側のアクセス制限を検知。保存済み結果は保持し、残りの確認を中断しました。";
-   updateBoardProgress("アクセス制限により中断");
+   if(showBar)updateBoardProgress("アクセス制限により中断");
   }else if(total>0&&completedCards.size===total){
    const verifiedCount=cards.filter(card=>card.querySelector(".bakusai-count")?.dataset.verified==="1").length;
    status.textContent="爆サイ確認完了："+completedCards.size+"/"+total+"店舗を処理（有効件数："+verifiedCount+"店舗・掲示板リンク未設定："+noBoardLinkCount+"店舗は順位対象外）";
-   showProgress({percent:100,stage:"爆サイ確認完了："+completedCards.size+"/"+total+"店舗（有効件数が確認できた店舗のみ順位付け）"});
+   if(showBar)showProgress({percent:100,stage:"爆サイ確認完了："+completedCards.size+"/"+total+"店舗（有効件数が確認できた店舗のみ順位付け）"});
   }else{
    status.textContent="爆サイ確認未完了："+completedCards.size+"/"+cards.length+"店舗を確認。有効な24時間件数を確認できた店舗のみ完了に含めます。掲示板リンク未設定："+noBoardLinkCount+"店舗。 ";
-   updateBoardProgress("掲示板確認未完了");
+   if(showBar)updateBoardProgress("掲示板確認未完了");
   }
  }
  function updateOfficialCastCards(casts){
@@ -523,11 +523,11 @@
  }
  async function load(force=false){
   button.disabled=true;button.textContent="爆サイの24時間投稿件数を手動更新";
-  showProgress({percent:2,stage:"APIへ接続中"});
+  if(force)showProgress({percent:2,stage:"APIへ接続中"});
   let pollTimer=null;
   try{
    const cachedSnapshot=cached(STORE_KEY,true);
-   if(cachedSnapshot){await render(cachedSnapshot,force);status.textContent=(status.textContent||"保存済み店舗データを表示中")+"｜店舗データ保存日時："+new Date(cachedSnapshot.savedAt).toLocaleString("ja-JP");return;}
+   if(cachedSnapshot){await render(cachedSnapshot,force,force);status.textContent=(status.textContent||"保存済み店舗データを表示中")+"｜店舗データ保存日時："+new Date(cachedSnapshot.savedAt).toLocaleString("ja-JP");return;}
    if(!force)throw new Error("保存済みの店舗一覧がありません。爆サイの手動更新を実行してください。");
    status.textContent="CityHeaven店舗ランキングのみを取得しています…";
    let pollInFlight=false;
@@ -549,7 +549,7 @@
    await render(saved,force);
    // render() owns the final progress/status after all board checks finish.
    // Do not overwrite a blocked or incomplete 24-hour check with a false 100%.
-  }catch(error){if(boardCheckStarted){status.textContent="店舗データ取得に失敗しました。表示中の爆サイ確認結果を保持しています。";}else{const saved=cached(STORE_KEY);if(saved){try{await render(saved);status.textContent="最新取得に失敗。保存済み店舗データを表示中："+String(error.message||error);}catch(renderError){showProgress({percent:2,stage:"保存データ表示エラー"});status.textContent="店舗データは保存済みですが、画面表示に失敗："+String(renderError.message||renderError);}}else{showProgress({percent:0,stage:"取得失敗"});status.textContent="取得失敗："+String(error.message||error);}}}
+  }catch(error){if(boardCheckStarted){status.textContent="店舗データ取得に失敗しました。表示中の爆サイ確認結果を保持しています。";}else{const saved=cached(STORE_KEY);if(saved){try{await render(saved,false,false);status.textContent="最新取得に失敗。保存済み店舗データを表示中："+String(error.message||error);}catch(renderError){showProgress({percent:2,stage:"保存データ表示エラー"});status.textContent="店舗データは保存済みですが、画面表示に失敗："+String(renderError.message||renderError);}}else{showProgress({percent:0,stage:"取得失敗"});status.textContent="取得失敗："+String(error.message||error);}}}
   finally{if(pollTimer)clearInterval(pollTimer);button.disabled=false;button.textContent="爆サイの24時間投稿件数を手動更新";}
  }
  button.addEventListener("click",()=>{forceBoardRefresh=true;load(true);});
