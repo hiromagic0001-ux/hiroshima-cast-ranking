@@ -546,7 +546,7 @@
       const batchPhotoCache=await loadSharedCastCache();
       if(batchPhotoCache?.records)updateOfficialCastCards(batchPhotoCache.records);
      }
-     if(photoData.done||Number(photoData.attempted)===0){photoSummary.done=true;break;}
+     if(photoData.done){photoSummary.done=true;break;}
     }catch(photoError){photoSummary.error=String(photoError?.message||photoError);break;}
    }
    if(photoSummary.matched>0){
