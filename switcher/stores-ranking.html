@@ -28,7 +28,7 @@
  function writeBoardStatus(url,item){try{const all=JSON.parse(localStorage.getItem(BOARD_STATUS_KEY)||"{}");all[url]={...item,savedAt:Date.now()};localStorage.setItem(BOARD_STATUS_KEY,JSON.stringify(all));}catch{}}
  function showProgress(p){let n=Math.max(0,Math.min(100,Number(p?.percent)||0));let stage=p?.stage||"取得中";if(!String(stage).startsWith("爆サイ確認完了："))n=Math.min(95,n);progressStage.textContent=stage;progressPercent.textContent=n+"%";progressFill.style.width=n+"%";}
  const norm=v=>String(v||"").normalize("NFKC").replace(/[^\p{L}\p{N}]/gu,"").toLowerCase();
- function cached(key){try{const x=JSON.parse(localStorage.getItem(key)||"null");return x&&Number.isFinite(x.savedAt)&&Date.now()-x.savedAt<TTL?x:null;}catch{return null;}}
+ function cached(key,allowExpired=false){try{const x=JSON.parse(localStorage.getItem(key)||"null");return x&&Number.isFinite(x.savedAt)&&(allowExpired||Date.now()-x.savedAt<TTL)?x:null;}catch{return null;}}
  function storeAliases(value){
   const raw=String(value||"").normalize("NFKC");
   const brackets=raw.match(/[【［\[（(「『][^】］\]）)」』]+[】］\]）)」』]/g)||[];
@@ -230,7 +230,7 @@
   const generation=++renderGeneration;
   for(const controller of activeBoardControllers)controller.abort();
   activeBoardControllers.clear();boardCheckStarted=false;
-  const [__,castCache]=await Promise.all([loadBoardLinks(),Promise.resolve(cached(CAST_KEY))]);
+  const [__,castCache]=await Promise.all([loadBoardLinks(),Promise.resolve(cached(CAST_KEY,true))]);
   if(generation!==renderGeneration)return;
   list.replaceChildren();
   const previous=new Map((data.previousWithin24h?data.previousRecords||[]:[]).map(x=>[String(x.href||""),x.reviewCount]));
@@ -522,7 +522,7 @@
   showProgress({percent:2,stage:"APIへ接続中"});
   let pollTimer=null;
   try{
-   const saved=cached(STORE_KEY);
+   const saved=cached(STORE_KEY,true);
    if(saved){await render(saved);status.textContent=(status.textContent||"保存済み店舗データを表示中")+"｜店舗データ保存日時："+new Date(saved.savedAt).toLocaleString("ja-JP");return;}
    if(!force)throw new Error("保存済みの店舗一覧がありません。爆サイの手動更新を実行してください。");
    status.textContent="CityHeaven店舗ランキングのみを取得しています…";
