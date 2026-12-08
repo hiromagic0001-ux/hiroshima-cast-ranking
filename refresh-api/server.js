@@ -1608,6 +1608,33 @@ const server = http.createServer(async (req, res) => {
         }
         return null;
       };
+      // Ares official CityHeaven profile was independently matched to the official store roster.
+      // Keep it in the review-count snapshot (not in score/ranking inputs) so its
+      // individual official reviews can be counted by the same verified-only pipeline.
+      const aresMihoProfile = "https://www.cityheaven.net/hiroshima/A3401/A340101/ares_hiroshima/girlid-44717768/";
+      const aresMihoGirlId = "44717768";
+      const aresMihoAlreadySaved = snapshot.records.some(record => {
+        const profile = getCityHeavenProfile(record);
+        return profile?.url.pathname.match(/girlid-(\\d+)/i)?.[1] === aresMihoGirlId;
+      });
+      if (!aresMihoAlreadySaved) {
+        snapshot.records.push({
+          id: "manual:ares:miho:44717768", name: "みほ〖これぞ令和美女の極み〗",
+          industry: "deli", storeName: "Ares(アース)☆超恋人軍団☆広島最大級！！",
+          storeVerification: "official_cityheaven_profile", profile: aresMihoProfile,
+          age: 22, body: "T161・88(E)・58・86",
+          score: null, scoreEligible: false, scoreCoverage: 0, sourceCount: 0,
+          evaluatedSourceCount: 0, sourceScores: [], reviewCount: null,
+          discoverySources: ["cityheaven_official_profile"], discoveryCount: 1,
+          status: "公式プロフィール確認・口コミ件数を確認中",
+          sources: { cityheaven_shop_rosters: {
+            href: aresMihoProfile, store: "Ares(アース)☆超恋人軍団☆広島最大級！！",
+            reviewCount: null, context: "Ares公式在籍一覧とCityHeaven本人プロフィールを照合"
+          } }
+        });
+        console.info(JSON.stringify({ event: "cityheaven_official_profile_seed_added",
+          store: "Ares(アース)☆超恋人軍団☆広島最大級！！", name: "みほ", girlId: aresMihoGirlId }));
+      }
       const targetsById = new Map();
       for (const record of snapshot.records) {
         const match = getCityHeavenProfile(record);
