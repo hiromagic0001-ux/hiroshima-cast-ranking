@@ -424,12 +424,7 @@ const server = http.createServer(async (req, res) => {
         let bodyPreview = "";
         try {
           bodyPreview = (await response.clone().text())
-            .replace(/<script[\\s\\S]*?<\\/script>/gi, " ")
-            .replace(/<style[\\s\\S]*?<\\/style>/gi, " ")
             .replace(/<[^>]*>/g, " ")
-            .replace(/\\s+/g, " ")
-            .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, "[email]")
-            .replace(/(?:\\+?81[-\\s]?)?0\\d{1,4}[-\\s]?\\d{1,4}[-\\s]?\\d{3,4}/g, "[phone]")
             .slice(0, 240);
         } catch {}
         const diagnosticHeaders = {};
