@@ -1780,6 +1780,18 @@ const server = http.createServer(async (req, res) => {
     if (!storageUrl || !storageToken) return send(res, 503, { ok: false, error: "cast_storage_not_configured" }, origin);
     const headers = { authorization: "Bearer " + storageToken };
     try {
+      // Keep the photo-route validator local: the similarly named helper used by
+      // multi-source ranking is scoped to that route and is not visible here.
+      const isVerifiedImageAsset = value => {
+        try {
+          const url = new URL(value);
+          if (url.protocol !== "https:" || !/\\.(?:jpe?g|png|webp|gif|avif)$/i.test(url.pathname)) return false;
+          const host = url.hostname.toLowerCase();
+          const path = url.pathname.toLowerCase();
+          if (host === "img.cityheaven.net" || host === "img2.cityheaven.net") return /\\/img\\/girls?\\//.test(path);
+          return false;
+        } catch { return false; }
+      };
       const endpoint = new URL("/v1/data/casts", storageUrl);
       const response = await fetch(endpoint, { headers, signal: AbortSignal.timeout(15000) });
       if (!response.ok) throw new Error("cast_snapshot_read_http_" + response.status);
