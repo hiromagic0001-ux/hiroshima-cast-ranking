@@ -4208,8 +4208,10 @@ const server = http.createServer(async (req, res) => {
       scoring: { industry: "deli", minimumSources: 3, minimumCoverage: 60, weights: { delicon: 10, fuzoku_repeat: 30, fuzoku_reviews: 5, panecheck_reviews: 5, fucolle_casts: 20, cvnk_casts: 10, miss_heaven_2026: 20 }, excludedSources: { bestcast: "業種区分を確実に判定できないためデリヘルランキングから除外" }, policy: "CityHeaven公式ミスヘブン総選挙2026のユーザー投票結果を最重要の独立指標（20%）として採用し、店舗側が作成する掲載ランキングとは別種の評価として扱う。公式結果の個人順位のみを使用し、店舗順位はキャスト得点に使用しない。デリヘル所属が公式結果上で明示確認できるキャストだけをデリヘルページへ反映し、ソープ・エステを混在させない。その他にデリヘルリストの直近7日人気、風俗じゃぱんの店舗内リピート順位とキャスト別口コミ件数（同一媒体のため独立媒体数は1として扱う）、パネマジチェッカーのデリヘル口コミ件数、フーコレの広島デリヘル人気順位、CVNKのデリヘル口コミ件数を照合。CVNKは口コミ件数を媒体内順位に換算して使用し、編集部おすすめ等の評価は使用しない。各媒体内で百分位換算し、独立3媒体以上かつ配点カバー率60%以上を満たす場合のみ正式な総合点を算出。基準未満は総合順位対象外とし、取得済み媒体だけで重みを再正規化した部分点を表示しない。公開更新日が不明な媒体は不明と表示し、取得失敗や欠測を0件扱いしない。在籍一覧の口コミ件数は参考順位として使用し、リピート順位と同一媒体にまとめて独立媒体数を二重計上しない。口コミ件数のない在籍情報は候補発見・在籍確認専用。" },
       note: "取得できなかった媒体は欠測扱い。0件・未掲載と同一視せず、既存データへの書き込みは行わない。"
     };
-    multiSourceProgress = { active: false, completed: sources.length, total: sources.length, percent: 100,
-      stage: payload.ok ? "取得・照合・集計が完了" : "一部取得に失敗・確認完了", updatedAt: new Date().toISOString() };
+    // Persist the shared cast dataset before reporting 100% completion.
+    // The browser/workflow may start the official-review phase as soon as this
+    // progress flag reaches 100, so it must never race the D1 snapshot write.
+    let sharedCastDataSaved = false;
     // Persist the shared cast dataset from the API server itself. This must not
     // depend on a visitor opening the browser ranking page first.
     if (Array.isArray(payload.records) && payload.records.length) {
@@ -4238,6 +4240,7 @@ const server = http.createServer(async (req, res) => {
               console.log(JSON.stringify({ event: "cityheaven_review_count_ledger_read_failed", error: String(reviewCacheError?.message || reviewCacheError) }));
             }
             if (Number(existing.value?.savedAt) > Date.now()) {
+              sharedCastDataSaved = true;
               console.log(JSON.stringify({ event: "shared_cast_data_preserve_newer", existingSavedAt: existing.value.savedAt }));
             } else {
               // Never erase a previously verified CityHeaven review total merely because
@@ -4309,6 +4312,7 @@ const server = http.createServer(async (req, res) => {
               const saveResponse = await fetch(endpoint, { method: "PUT", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(sharedPayload), signal: AbortSignal.timeout(20000) });
               const saved = await saveResponse.json();
               if (!saveResponse.ok || !saved.ok) throw new Error(saved.error || ("storage_http_" + saveResponse.status));
+              sharedCastDataSaved = true;
               console.log(JSON.stringify({ event: "shared_cast_data_saved", records: sharedPayload.records.length, savedAt: sharedPayload.savedAt }));
             }
           } else {
@@ -4321,6 +4325,11 @@ const server = http.createServer(async (req, res) => {
         console.log(JSON.stringify({ event: "shared_cast_data_storage_not_configured" }));
       }
     }
+    payload.sharedCastDataSaved = sharedCastDataSaved;
+    multiSourceProgress = { active: false, completed: sources.length, total: sources.length,
+      percent: sharedCastDataSaved ? 100 : 99,
+      stage: sharedCastDataSaved ? "取得・照合・共有保存が完了" : "共有保存を確認できず・既存データを保持",
+      updatedAt: new Date().toISOString() };
     if (payload.ok) cachedMultiSourceRanking = { cachedAtMs: Date.now(), payload };
     multiSourcePartialRanking = null;
     return res.writableEnded ? undefined : send(res, payload.ok ? 200 : 502, payload, origin);
