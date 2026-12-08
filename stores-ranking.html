@@ -498,7 +498,7 @@
    tops.forEach((entry,index)=>{
     const cast=entry.cast,row=document.createElement("div");row.className="cast";
     const photoUrl=cast.profileImageUrl||cast.sources?.cityheaven_shop_rosters?.imageUrl;
-    if(photoUrl){const img=document.createElement("img");img.src=photoUrl;img.alt=cast.name+"のプロフィール写真";img.loading="lazy";img.referrerPolicy="no-referrer";img.onerror=()=>img.remove();row.append(img);}
+    if(photoUrl){const img=document.createElement("img");img.src=photoUrl;img.alt=cast.name+"のプロフィール写真";img.loading="lazy";img.onerror=()=>{img.remove();const photo=document.createElement("div");photo.className="cast-photo-missing";photo.textContent="写真を読み込めません";row.prepend(photo);};row.append(img);}
     else{const photo=document.createElement("div");photo.className="cast-photo-missing";photo.textContent="写真未取得";row.append(photo);}
     const info=document.createElement("div");info.className="castinfo";
     const profile=document.createElement("a");profile.href=cast.sources?.cityheaven_shop_rosters?.href||cast.profile;profile.target="_blank";profile.rel="noopener noreferrer";profile.textContent=(index+1)+"位 "+cast.name;
