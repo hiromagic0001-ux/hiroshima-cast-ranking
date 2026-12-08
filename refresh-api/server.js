@@ -4102,7 +4102,7 @@ const server = http.createServer(async (req, res) => {
     // This keeps the full candidate list intact while avoiding hundreds of redundant
     // profile-page requests on every ranking refresh.
     const profileTargets = output.filter(item =>
-      (!item.profileImageUrl || !item.storeName) &&
+      !item.storeName &&
       (item.profile || Object.values(item.sources || {}).some(record => record?.href))
     );
     const profileAlreadyComplete = output.length - profileTargets.length;
