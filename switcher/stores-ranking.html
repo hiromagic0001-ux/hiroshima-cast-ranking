@@ -6,7 +6,7 @@
 </style></head><body>
 <header><h1>広島市 店舗人気ランキング</h1><p>24時間でリセットされる口コミ件数を取得時点で比較した店舗ランキング</p></header>
 <nav><a class="navlink" href="/">キャストランキングへ ↗</a><a class="navlink" href="/stores.html#deli">店舗ホームページ一覧 ↗</a></nav>
-<main><div id="status" class="status">爆サイ店舗ランキング：保存済みデータを確認しています…</div><div id="cast-review-status" class="status">公式HP口コミデータ：爆サイとは独立して確認しています…</div><div class="progress-wrap" aria-live="polite"><div class="progress-meta"><span id="progress-stage">ページ読み込み中</span><strong id="progress-percent">1%</strong></div><div class="progress-track"><div id="progress-fill" class="progress-fill" style="width:1%"></div></div><div class="progress-note">取得・解析工程の進捗目安（通信量そのものの割合ではありません）</div></div><button id="refresh">店舗ランキングを手動更新</button><div id="list"></div></main>
+<main><div id="status" class="status">爆サイ店舗ランキング：保存済みデータを確認しています…</div><div id="cast-review-status" class="status">公式HP口コミデータ：爆サイとは独立して確認しています…</div><button id="official-review-refresh" type="button">公式口コミ・キャスト情報を手動再取得</button><div id="official-review-refresh-status" class="status">公式口コミの再取得は爆サイ店舗ランキングと別々に実行できます。</div><div class="progress-wrap" aria-live="polite"><div class="progress-meta"><span id="progress-stage">ページ読み込み中</span><strong id="progress-percent">1%</strong></div><div class="progress-track"><div id="progress-fill" class="progress-fill" style="width:1%"></div></div><div class="progress-note">取得・解析工程の進捗目安（通信量そのものの割合ではありません）</div></div><button id="refresh">店舗ランキングを手動更新</button><div id="list"></div></main>
 <script>
 (()=>{const s=document.getElementById("progress-stage"),p=document.getElementById("progress-percent"),f=document.getElementById("progress-fill");if(s&&p&&f){s.textContent="JavaScript起動確認";p.textContent="2%";f.style.width="2%";}window.addEventListener("error",e=>{const m=document.getElementById("status");if(m)m.textContent="画面スクリプトエラー："+String(e.message||"不明").slice(0,140);});})();
 </script>
@@ -19,7 +19,7 @@
  const TTL=24*60*60*1000;
  const BOARD_MANIFEST="/switcher/board-thread-manifest.json";
  let boardLinksByStore=null;
- const status=document.getElementById("status"),castReviewStatus=document.getElementById("cast-review-status"),list=document.getElementById("list"),button=document.getElementById("refresh");
+ const status=document.getElementById("status"),castReviewStatus=document.getElementById("cast-review-status"),list=document.getElementById("list"),button=document.getElementById("refresh"),officialReviewButton=document.getElementById("official-review-refresh"),officialReviewRefreshStatus=document.getElementById("official-review-refresh-status");
  const progressStage=document.getElementById("progress-stage"),progressPercent=document.getElementById("progress-percent"),progressFill=document.getElementById("progress-fill");
  let forceBoardRefresh=false,boardCheckStarted=false,renderGeneration=0;const activeBoardControllers=new Set()
  const BOARD_STATUS_KEY="hiroshima-cast-ranking:bakusai-24h-status:v1";
@@ -457,6 +457,40 @@
    updateBoardProgress("掲示板確認未完了");
   }
  }
+ async function refreshOfficialReviews(){
+  if(officialReviewButton.disabled)return;
+  officialReviewButton.disabled=true;
+  officialReviewButton.textContent="公式口コミ・キャスト情報を再取得中…";
+  officialReviewRefreshStatus.textContent="公式データ取得APIへ接続しています。爆サイ確認は開始しません。";
+  const base="https://hiroshima-cast-refresh-api.onrender.com";
+  let timer=null;
+  try{
+   let progressBusy=false;
+   timer=setInterval(async()=>{
+    if(progressBusy)return;progressBusy=true;
+    try{
+     const r=await fetch(base+"/api/casts/multi-source-ranking/progress",{cache:"no-store",mode:"cors",signal:AbortSignal.timeout(8000)});
+     if(r.ok){const p=await r.json();officialReviewRefreshStatus.textContent="公式データ取得中："+String(p.stage||"処理中")+"（"+String(p.percent??0)+"%）";}
+    }catch{}finally{progressBusy=false;}
+   },2000);
+   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),180000);
+   let response;
+   try{response=await fetch(base+"/api/casts/multi-source-ranking?refresh=1",{cache:"no-store",mode:"cors",signal:controller.signal});}
+   finally{clearTimeout(timeout);}
+   const data=await response.json().catch(()=>null);
+   if(!response.ok||!data?.ok||!Array.isArray(data.records))throw new Error(data?.error||"公式データを取得できませんでした（HTTP "+response.status+"）");
+   try{localStorage.setItem(CAST_KEY,JSON.stringify({...data,savedAt:Date.now()}));}catch{}
+   const count=officialReviewRows({...data,savedAt:Date.now()});
+   officialReviewRefreshStatus.textContent="公式データ取得APIの応答完了："+data.records.length+"件。公式口コミ件数を確認済み："+count+"名。口コミ0件ではなく未確認の場合は未取得として扱います。";
+   castReviewStatus.textContent="公式HP口コミ件数を確認済み："+count+"名（爆サイとは独立）";
+  }catch(error){
+   officialReviewRefreshStatus.textContent="公式データ再取得に失敗："+String(error?.name==="AbortError"?"APIの応答待ちがタイムアウトしました":error?.message||error)+"。保存済みデータは保持しています。";
+  }finally{
+   if(timer)clearInterval(timer);
+   officialReviewButton.disabled=false;
+   officialReviewButton.textContent="公式口コミ・キャスト情報を手動再取得";
+  }
+ }
  async function load(force=false){
   button.disabled=true;button.textContent="店舗ランキングを取得中…";
   showProgress({percent:2,stage:"APIへ接続中"});
@@ -487,6 +521,7 @@
   finally{if(pollTimer)clearInterval(pollTimer);button.disabled=false;button.textContent="店舗ランキングを手動更新";}
  }
  button.addEventListener("click",()=>{forceBoardRefresh=true;load(true);});
+ officialReviewButton.addEventListener("click",refreshOfficialReviews);
  load(false);
  // Recheck rolling 24-hour Bakusai counts while the page remains visible.
  // The 10-minute per-thread cache prevents unnecessary repeated requests.
