@@ -1724,6 +1724,115 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  // Fetch exact CityHeaven profile photos only for each store's verified review-count top three.
+  // This is separate from both Bakusai and the official review-count retrieval.
+  if (pathname === "/api/casts/cityheaven-top-three-photos" && req.method === "GET") {
+    if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);
+    const storageUrl = process.env.CAST_STORAGE_URL;
+    const storageToken = process.env.CAST_STORAGE_API_TOKEN;
+    if (!storageUrl || !storageToken) return send(res, 503, { ok: false, error: "cast_storage_not_configured" }, origin);
+    const headers = { authorization: "Bearer " + storageToken };
+    try {
+      const endpoint = new URL("/v1/data/casts", storageUrl);
+      const response = await fetch(endpoint, { headers, signal: AbortSignal.timeout(15000) });
+      if (!response.ok) throw new Error("cast_snapshot_read_http_" + response.status);
+      const stored = await response.json();
+      if (!stored.ok || !Array.isArray(stored.value?.records)) throw new Error("cast_snapshot_missing");
+      const snapshot = stored.value;
+      const groups = new Map();
+      for (const record of snapshot.records) {
+        const source = record?.sources?.cityheaven_shop_rosters;
+        const count = Number(source?.reviewCount);
+        const href = String(source?.href || "");
+        if (!source || source.reviewCount === null || source.reviewCount === undefined ||
+            source.reviewCount === "" || !Number.isFinite(count) || count < 0 || !href) continue;
+        const store = String(source.store || record.storeName || record.store || "").normalize("NFKC").trim();
+        if (!store) continue;
+        if (!groups.has(store)) groups.set(store, []);
+        groups.get(store).push({ record, source, store, reviewCount: count, href });
+      }
+      const topThreeByStore = [...groups.entries()].map(([store, values]) => ({
+        store, topThree: values.sort((a,b) => b.reviewCount - a.reviewCount).slice(0,3)
+      }));
+      const photoTargets = topThreeByStore.flatMap(group => group.topThree)
+        .filter(target => !target.record.profileImageUrl);
+      let nextIndex = 0;
+      let matched = 0;
+      const workers = Array.from({ length: Math.min(4, photoTargets.length) }, async () => {
+        while (true) {
+          const index = nextIndex++;
+          if (index >= photoTargets.length) return;
+          const target = photoTargets[index];
+          const girlId = target.href.match(/girlid-(\\d+)/i)?.[1];
+          if (!girlId) continue;
+          try {
+            const profileUrl = new URL(target.href);
+            profileUrl.pathname = profileUrl.pathname.replace(/(girlid-\\d+)(?:\\/movie)?\\/?$/i, "$1/");
+            profileUrl.search = "";
+            profileUrl.hash = "";
+            const detail = await fetchPage({ id: "cityheaven_top_three_profile_photo",
+              label: "CityHeaven店舗上位3名プロフィール写真", url: profileUrl.href, timeoutMs: 12000,
+              fallbackUrls: ["https://r.jina.ai/" + profileUrl.href] });
+            const rawImages = [];
+            const addRaw = value => {
+              const raw = String(value || "").trim();
+              if (!raw) return;
+              const entries = /srcset/i.test(raw) ? raw.split(",").map(part => part.trim().split(/\\s+/)[0]) : [raw];
+              for (const entry of entries) { try { rawImages.push(new URL(entry, detail.url || profileUrl.href).href); } catch {} }
+            };
+            detail.$("img,source").each((_, el) => {
+              const node = detail.$(el);
+              for (const attr of ["src","data-src","data-lazy-src","data-original","data-original-src","srcset","data-srcset"]) addRaw(node.attr(attr));
+            });
+            for (const key of ["og:image","twitter:image","twitter:image:src"])
+              addRaw(detail.$(`meta[property="${key}"],meta[name="${key}"]`).first().attr("content"));
+            const imageUrl = [...new Set(rawImages)].find(value => {
+              try {
+                const url = new URL(value), filename = url.pathname.split("/").pop() || "";
+                const filenameId = filename.match(/^gr(?:dr|pe|pb)0*(\\d+)/i)?.[1] || null;
+                return isVerifiedImageAsset(url.href) &&
+                  /^(?:img|img2)\\.cityheaven\\.net$/i.test(url.hostname) &&
+                  (url.pathname.toLowerCase().includes("/img/girls/") || url.pathname.toLowerCase().includes("/img/girl/")) &&
+                  filenameId === girlId;
+              } catch { return false; }
+            }) || null;
+            if (imageUrl) {
+              target.record.profileImageUrl = imageUrl;
+              target.source.imageUrl = imageUrl;
+              target.source.imageSource = "cityheaven_top_three_individual_profile_exact_id";
+              matched++;
+            }
+          } catch {}
+        }
+      });
+      await Promise.all(workers);
+      if (matched > 0) {
+        const savedAt = Date.now();
+        const save = await fetch(endpoint, { method: "PUT",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify({ ...snapshot, savedAt, checkedAt: new Date().toISOString(), records: snapshot.records }),
+          signal: AbortSignal.timeout(20000) });
+        const result = await save.json();
+        if (!save.ok || !result.ok) throw new Error("cast_snapshot_photo_write_failed");
+      }
+      const resultGroups = topThreeByStore.map(group => ({
+        store: group.store,
+        topThree: group.topThree.map(row => ({ name: row.record.name, reviewCount: row.reviewCount,
+          profileImageUrl: row.record.profileImageUrl || null, profile: row.href }))
+      }));
+      console.info(JSON.stringify({ event: "cityheaven_top_three_photo_refresh_finished",
+        stores: topThreeByStore.length, attempted: photoTargets.length, matched, failed: photoTargets.length - matched }));
+      return send(res, 200, { ok: true, mode: "cityheaven-top-three-photos-only",
+        stores: topThreeByStore.length, attempted: photoTargets.length, matched,
+        failed: photoTargets.length - matched, topThreeByStore: resultGroups,
+        note: "公式口コミ件数で確定した各店舗TOP3のプロフィール写真のみを補完。爆サイ店舗ランキングは変更しません。" }, origin);
+    } catch (error) {
+      console.error(JSON.stringify({ event: "cityheaven_top_three_photo_refresh_failed", error: String(error?.message || error) }));
+      return send(res, 502, { ok: false, error: "cityheaven_top_three_photo_refresh_failed",
+        detail: String(error?.message || error) }, origin);
+    }
+  }
+
   if (pathname === "/api/casts/multi-source-ranking/progress" && req.method === "GET") {
     if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);
     return send(res, 200, { ok: true, ...multiSourceProgress }, origin);
