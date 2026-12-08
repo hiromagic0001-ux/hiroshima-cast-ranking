@@ -3384,6 +3384,21 @@ const server = http.createServer(async (req, res) => {
             rows.sort((a, b) => Number(b.reviewCount) - Number(a.reviewCount));
             topThreePhotoTargets.push(...rows.slice(0, 3));
           }
+          // NATURAL「みずき♡」は口コミ件数の有無にかかわらず、本人確認済みCityHeaven girlidで公式プロフィール写真を取得する。
+          // 写メ日記や別キャストの画像は使わず、公式個人プロフィールURLから同一girlidのCDN画像だけを採用。
+          const mizukiNaturalProfile = uniqueStoreRoster.find(record =>
+            String(record.href || "").match(/girlid-(\d+)/i)?.[1] === "64650973" &&
+            /natural/i.test(String(record.store || "")) &&
+            String(record.name || "").normalize("NFKC").replace(/[♡♥\s　・]/g, "") === "みずき"
+          );
+          if (mizukiNaturalProfile &&
+              !topThreePhotoTargets.some(record => String(record.href || "").includes("girlid-64650973"))) {
+            topThreePhotoTargets.push(mizukiNaturalProfile);
+          }
+          console.info(JSON.stringify({ event: "cityheaven_mizuki_profile_photo_target",
+            found: Boolean(mizukiNaturalProfile),
+            profile: mizukiNaturalProfile?.href || null,
+            hasRosterPhoto: Boolean(mizukiNaturalProfile?.imageUrl) }));
           const topPhotoRows = await mapWithConcurrency(topThreePhotoTargets.filter(record => !record.imageUrl), 2, async record => {
             await new Promise(resolve => setTimeout(resolve, 500));
             const girlId = String(record.href || "").match(/girlid-(\d+)/i)?.[1];
