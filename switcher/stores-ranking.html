@@ -24,7 +24,7 @@
  let forceBoardRefresh=false,boardCheckStarted=false,renderGeneration=0;const activeBoardControllers=new Set()
  const BOARD_STATUS_KEY="hiroshima-cast-ranking:bakusai-24h-status:v1";
  const BOARD_STATUS_TTL=10*60*1000;
- function readBoardStatus(url){try{const all=JSON.parse(localStorage.getItem(BOARD_STATUS_KEY)||"{}");const item=all[url];if(!item||!Number.isFinite(item.savedAt))return null;const age=Date.now()-item.savedAt;if(age<0)return null;const valid=item.recent24Complete===true&&Number.isFinite(item.recent24Count);const blocked=/アクセスエラー|アクセス制限|一時停止|temporarily_blocked/i.test(String(item.error||""));if(valid)return age<BOARD_STATUS_TTL?item:null;if(blocked)return age<10*60*1000?item:null;return null;}catch{return null;}}
+ function readBoardStatus(url){try{const all=JSON.parse(localStorage.getItem(BOARD_STATUS_KEY)||"{}");const item=all[url];if(!item||!Number.isFinite(item.savedAt))return null;const age=Date.now()-item.savedAt;if(age<0)return null;const valid=item.recent24Complete===true&&Number.isFinite(item.recent24Count);const blocked=/アクセスエラー|アクセス制限|一時停止|temporarily_blocked/i.test(String(item.error||""));if(valid)return item;if(blocked)return item;return null;}catch{return null;}}
  function writeBoardStatus(url,item){try{const all=JSON.parse(localStorage.getItem(BOARD_STATUS_KEY)||"{}");all[url]={...item,savedAt:Date.now()};localStorage.setItem(BOARD_STATUS_KEY,JSON.stringify(all));}catch{}}
  function showProgress(p){let n=Math.max(0,Math.min(100,Number(p?.percent)||0));let stage=p?.stage||"取得中";if(!String(stage).startsWith("爆サイ確認完了："))n=Math.min(95,n);progressStage.textContent=stage;progressPercent.textContent=n+"%";progressFill.style.width=n+"%";}
  const norm=v=>String(v||"").normalize("NFKC").replace(/[^\p{L}\p{N}]/gu,"").toLowerCase();
@@ -361,6 +361,7 @@
    const storeName=card.querySelector(".storetitle")?.textContent||"店舗",startedAt=Date.now(),results=[];
    for(let n=0;n<boardUrls.length;n++){
     const boardUrl=boardUrls[n];let result=!force?readBoardStatus(boardUrl):null;
+    if(!result&&!force)result={recent24Complete:false,recent24Count:null,latestPostAt:null,error:"未取得（手動更新待ち）"};
     if(!result){
      state.textContent="掲示板確認："+(index+1)+"/"+cards.length+"店舗・掲示板"+(n+1)+"/"+boardUrls.length+"を確認中";
      status.textContent="爆サイ24時間件数を確認中："+(index+1)+"/"+cards.length+"店舗｜"+storeName+"（掲示板"+(n+1)+"/"+boardUrls.length+"）";
@@ -521,7 +522,9 @@
   showProgress({percent:2,stage:"APIへ接続中"});
   let pollTimer=null;
   try{
-   if(!force){const saved=cached(STORE_KEY);if(saved){await render(saved);status.textContent=(status.textContent||"店舗データ表示中")+"｜店舗データ保存日時："+new Date(saved.savedAt).toLocaleString("ja-JP");return;}}
+   const saved=cached(STORE_KEY);
+   if(saved){await render(saved);status.textContent=(status.textContent||"保存済み店舗データを表示中")+"｜店舗データ保存日時："+new Date(saved.savedAt).toLocaleString("ja-JP");return;}
+   if(!force)throw new Error("保存済みの店舗一覧がありません。爆サイの手動更新を実行してください。");
    status.textContent="CityHeaven店舗ランキングのみを取得しています…";
    let pollInFlight=false;
    const poll=async()=>{if(boardCheckStarted||pollInFlight)return;pollInFlight=true;try{const r=await fetch(API+"/progress",{cache:"no-store",mode:"cors",signal:AbortSignal.timeout(12000)});if(r.ok){const p=await r.json();if(boardCheckStarted)return;showProgress({...p,percent:Math.min(85,Number(p?.percent)||0),stage:"店舗データ取得："+(p?.stage||"処理中")});}}catch{}finally{pollInFlight=false;}};
