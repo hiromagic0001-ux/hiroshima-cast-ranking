@@ -4389,7 +4389,7 @@ const server = http.createServer(async (req, res) => {
                 try {
                   const url = new URL(String(value || ""));
                   if (url.protocol !== "https:") return null;
-                  const path = url.pathname.replace(/\\/movie\\/?$/i, "").replace(/\\/+$/, "") || "/";
+                  const path = url.pathname.replace(/\/movie\/?$/i, "").replace(/\/+$/, "") || "/";
                   return url.hostname.toLowerCase() + "|" + path;
                 } catch { return null; }
               };
