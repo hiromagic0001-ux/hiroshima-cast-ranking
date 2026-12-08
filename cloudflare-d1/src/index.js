@@ -1,6 +1,7 @@
 const ALLOWED_KEYS = new Set([
   "stores",
   "casts",
+  "cityheaven_review_counts",
   "source_status",
   "ranking_state",
   "refresh_status",
