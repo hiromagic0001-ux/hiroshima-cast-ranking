@@ -43,6 +43,13 @@
    const cleaned=part.replace(/(?:広島市?|広島店|本店|支店|グループ|GROUP|公式)/gi,"");
    const key=norm(cleaned).replace(/[-ー_]/g,"");
    if(key.length>=2)aliases.add(key);
+   // Shop display names often append promotional slogans after the real
+   // brand (e.g. "Ares☆超恋人軍団☆広島最大級"). Also index each
+   // meaningful segment so the official roster's short shop name can match.
+   for(const segment of cleaned.split(/[☆★～〜・|｜!！?？:：／/\s]+/)){
+    const token=norm(segment).replace(/[-ー_]/g,"");
+    if(token.length>=2&&!/(?:グループ|GROUP|公式|広島)/i.test(token))aliases.add(token);
+   }
   }
   return aliases;
  }
