@@ -977,7 +977,9 @@ const server = http.createServer(async (req, res) => {
         return send(res, 503, {
           ok: false,
           error: "bakusai_temporarily_blocked",
-          detail: "爆サイ側のアクセス制限を検知しました。保存済み結果を保持し、30分間は全掲示板の自動再取得を停止します。",
+          sourceStatus: /source_http_429/i.test(detail) ? 429 : 403,
+          blockedUrl: target.toString(),
+          detail: "爆サイ側がHTTP " + (/source_http_429/i.test(detail) ? "429" : "403") + "を返しました。保存済み結果を保持し、30分間は全掲示板の自動再取得を停止します。",
           retryAfterSeconds
         }, origin);
       }
