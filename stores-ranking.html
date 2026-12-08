@@ -537,6 +537,11 @@
      officialProgressStage.textContent="CityHeaven写真を照合中："+photoOffset+"/"+photoSummary.totalTargets+"名";
      officialProgressPercent.textContent=photoSummary.totalTargets?Math.floor(photoOffset/photoSummary.totalTargets*100)+"%":"100%";
      officialProgressFill.style.width=photoSummary.totalTargets?Math.floor(photoOffset/photoSummary.totalTargets*100)+"%":"100%";
+     // Reflect each saved photo batch immediately instead of waiting for all 291 targets.
+     if(Number(photoData.matched)>0){
+      const batchPhotoCache=await loadSharedCastCache();
+      if(batchPhotoCache?.records)updateOfficialCastCards(batchPhotoCache.records);
+     }
      if(photoData.done||Number(photoData.attempted)===0){photoSummary.done=true;break;}
     }catch(photoError){photoSummary.error=String(photoError?.message||photoError);break;}
    }
