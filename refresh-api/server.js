@@ -1692,6 +1692,37 @@ const server = http.createServer(async (req, res) => {
         console.info(JSON.stringify({ event: "cityheaven_official_profile_seed_added",
           store: "Ares(アース)☆超恋人軍団☆広島最大級！！", name: candidate.name, girlId: candidate.girlId }));
       }
+      // RUSH CityHeaven official roster profiles independently verified from the store page.
+      // Add only to the dedicated official-review snapshot; never to cast scoring inputs.
+      const rushOfficialReviewCandidates = [
+        { girlId: "50354138", name: "ーサアヤー", age: 25, body: "T158・88(G)・54・75" },
+        { girlId: "58297962", name: "ーソノー", age: 23, body: "T160・85(E)・54・81" },
+        { girlId: "53813734", name: "ーミウー", age: 24, body: "T167・84(E)・56・78" }
+      ];
+      for (const candidate of rushOfficialReviewCandidates) {
+        const profileUrl = "https://www.cityheaven.net/hiroshima/A3401/A340101/rush/girlid-" + candidate.girlId + "/";
+        const alreadySaved = snapshot.records.some(record => {
+          const profile = getCityHeavenProfile(record);
+          return profile?.url.pathname.match(/girlid-(\\d+)/i)?.[1] === candidate.girlId;
+        });
+        if (alreadySaved) continue;
+        snapshot.records.push({
+          id: "manual:rush:" + candidate.girlId, name: candidate.name,
+          industry: "deli", storeName: "RUSH (RUSH ラッシュグループ)",
+          storeVerification: "official_cityheaven_profile", profile: profileUrl,
+          age: candidate.age, body: candidate.body,
+          score: null, scoreEligible: false, scoreCoverage: 0, sourceCount: 0,
+          evaluatedSourceCount: 0, sourceScores: [], reviewCount: null,
+          discoverySources: ["cityheaven_official_profile"], discoveryCount: 1,
+          status: "公式プロフィール確認・口コミ件数を確認中",
+          sources: { cityheaven_shop_rosters: {
+            href: profileUrl, store: "RUSH (RUSH ラッシュグループ)",
+            reviewCount: null, context: "RUSH公式CityHeaven店舗ページと本人プロフィールを照合"
+          } }
+        });
+        console.info(JSON.stringify({ event: "cityheaven_official_profile_seed_added",
+          store: "RUSH (RUSH ラッシュグループ)", name: candidate.name, girlId: candidate.girlId }));
+      }
       const targetsById = new Map();
       for (const record of snapshot.records) {
         const match = getCityHeavenProfile(record);
