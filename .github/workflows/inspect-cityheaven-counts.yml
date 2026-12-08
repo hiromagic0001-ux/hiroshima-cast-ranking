@@ -15,8 +15,6 @@ jobs:
         run: |
           set -euo pipefail
           curl --fail --silent --show-error "https://hiroshima-cast-refresh-api.onrender.com/api/storage/data/casts" -o casts.json
-          curl --fail --silent --show-error "https://hiroshima-cast-refresh-api.onrender.com/api/stores/cityheaven-ranking" -o stores.json
-          jq '{storeRecords: (.records | length), stores: [.records[] | {name, href}]}' stores.json
           jq '{sourceStats: [.value.sourceStats[]? | {id, label, recordCount, recordsCount: ((.records // []) | length), sample: ((.records // [])[:2] | map({name, store, href, reviewCount}))}]}' casts.json
           jq '{
             totalRecords: (.value.records | length),
