@@ -1712,8 +1712,12 @@ const server = http.createServer(async (req, res) => {
             rows.push({ girlId: target.girlId, name: target.record.name, store: target.record.storeName || target.record.store || target.source.store || null,
               reviewCount: count, ok: true });
           } else {
+            const failureReason = String(failure || "review_count_unverified").slice(0, 180);
             rows.push({ girlId: target.girlId, name: target.record.name, store: target.record.storeName || target.record.store || target.source.store || null,
-              ok: false, reason: String(failure || "review_count_unverified").slice(0, 120) });
+              ok: false, reason: failureReason });
+            console.warn(JSON.stringify({ event: "cityheaven_review_count_profile_unverified",
+              girlId: target.girlId, name: String(target.record.name || "").slice(0, 80),
+              store: targetStoreName.slice(0, 100), reason: failureReason }));
           }
           activeReviewStores.delete(targetStoreName);
           completedReviewTargets++;
@@ -1754,9 +1758,15 @@ const server = http.createServer(async (req, res) => {
         store, topThree: values.sort((a,b) => b.reviewCount - a.reviewCount).slice(0,3)
       }));
       cityHeavenReviewProgress = { ...cityHeavenReviewProgress, active: false, completed: targets.length, total: targets.length, percent: 100, activeStores: [], stage: "CityHeaven公式口コミの取得完了", updatedAt: new Date().toISOString() };
+      const failureReasons = {};
+      for (const row of rows.filter(item => !item.ok)) {
+        const reason = String(row.reason || "unknown").split(":")[0].slice(0, 80);
+        failureReasons[reason] = (failureReasons[reason] || 0) + 1;
+      }
       console.info(JSON.stringify({ event: "cityheaven_dedicated_review_refresh_finished",
         attempted: targets.length, newlyChecked: pendingTargets.length, reused: targets.length - pendingTargets.length,
-        verified: verified.length, failed: rows.length - verified.length, storesWithVerifiedCounts: grouped.size }));
+        verified: verified.length, failed: rows.length - verified.length, failureReasons,
+        storesWithVerifiedCounts: grouped.size }));
       return send(res, verified.length ? 200 : 502, { ok: verified.length > 0,
         mode: "cityheaven-official-review-counts-only", attempted: targets.length,
         newlyChecked: pendingTargets.length, reused: targets.length - pendingTargets.length,
