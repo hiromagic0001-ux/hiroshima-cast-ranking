@@ -16,6 +16,8 @@ jobs:
         run: |
           set -euo pipefail
           API="https://hiroshima-cast-refresh-api.onrender.com"
+          # Allow the Render auto-deploy triggered by this commit to finish first.
+          sleep 60
           curl --fail --show-error --silent --location --max-time 300 "$API/api/casts/multi-source-ranking?refresh=1" -o ranking-response.json
           echo "Initial ranking request returned; waiting for the full roster refresh to finish."
           for attempt in $(seq 1 90); do
