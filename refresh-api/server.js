@@ -4051,10 +4051,25 @@ const server = http.createServer(async (req, res) => {
       if (storageUrl && storageToken) {
         try {
           const endpoint = new URL("/v1/data/casts", storageUrl);
+          const reviewCountsEndpoint = new URL("/v1/data/cityheaven_review_counts", storageUrl);
           const headers = { authorization: `Bearer ${storageToken}` };
           const existingResponse = await fetch(endpoint, { headers, signal: AbortSignal.timeout(15000) });
           if (existingResponse.ok) {
             const existing = await existingResponse.json();
+            const separatelyStoredOfficialCounts = new Map();
+            try {
+              const reviewCacheResponse = await fetch(reviewCountsEndpoint, { headers, signal: AbortSignal.timeout(12000) });
+              if (reviewCacheResponse.ok) {
+                const reviewCache = await reviewCacheResponse.json();
+                for (const row of Array.isArray(reviewCache.value?.records) ? reviewCache.value.records : []) {
+                  if (row?.profileKey && row.reviewCount !== null && row.reviewCount !== undefined && row.reviewCount !== "" && Number.isFinite(Number(row.reviewCount))) {
+                    separatelyStoredOfficialCounts.set(String(row.profileKey), { reviewCount: Number(row.reviewCount), reviewCountHref: row.reviewCountHref || null, reviewCountLastVerifiedAt: row.reviewCountLastVerifiedAt || null });
+                  }
+                }
+              }
+            } catch (reviewCacheError) {
+              console.log(JSON.stringify({ event: "cityheaven_review_count_ledger_read_failed", error: String(reviewCacheError?.message || reviewCacheError) }));
+            }
             if (Number(existing.value?.savedAt) > Date.now()) {
               console.log(JSON.stringify({ event: "shared_cast_data_preserve_newer", existingSavedAt: existing.value.savedAt }));
             } else {
@@ -4068,7 +4083,7 @@ const server = http.createServer(async (req, res) => {
                   return /(?:^|\.)cityheaven\.net$/i.test(url.hostname) && id ? "cityheaven:" + id : null;
                 } catch { return null; }
               };
-              const previousOfficialCounts = new Map();
+              const previousOfficialCounts = new Map(separatelyStoredOfficialCounts);
               for (const prior of Array.isArray(existing.value?.records) ? existing.value.records : []) {
                 const source = prior?.sources?.cityheaven_shop_rosters;
                 const count = Number(source?.reviewCount);
@@ -4096,6 +4111,10 @@ const server = http.createServer(async (req, res) => {
                   source.reviewCount = count;
                   source.reviewCountStale = false;
                   source.reviewCountLastVerifiedAt = payload.checkedAt || new Date().toISOString();
+                  if (key) previousOfficialCounts.set(key, {
+                    reviewCount: count, reviewCountHref: source.reviewCountHref || null,
+                    reviewCountLastVerifiedAt: source.reviewCountLastVerifiedAt
+                  });
                   currentOfficialCountRecords++;
                 } else if (key && previousOfficialCounts.has(key)) {
                   const prior = previousOfficialCounts.get(key);
@@ -4105,6 +4124,15 @@ const server = http.createServer(async (req, res) => {
                   source.reviewCountStale = true;
                   preservedOfficialCountRecords++;
                 }
+              }
+              if (previousOfficialCounts.size) {
+                try {
+                  const reviewLedger = { schemaVersion: 1, savedAt: Date.now(), records: [...previousOfficialCounts.entries()].map(([profileKey, value]) => ({ profileKey, reviewCount: value.reviewCount, reviewCountHref: value.reviewCountHref || null, reviewCountLastVerifiedAt: value.reviewCountLastVerifiedAt || null })) };
+                  const ledgerResponse = await fetch(reviewCountsEndpoint, { method: "PUT", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(reviewLedger), signal: AbortSignal.timeout(15000) });
+                  const ledgerResult = await ledgerResponse.json();
+                  if (!ledgerResponse.ok || !ledgerResult.ok) throw new Error(ledgerResult.error || ("review_ledger_http_" + ledgerResponse.status));
+                  console.log(JSON.stringify({ event: "cityheaven_review_count_ledger_saved", records: reviewLedger.records.length }));
+                } catch (ledgerError) { console.log(JSON.stringify({ event: "cityheaven_review_count_ledger_save_failed", error: String(ledgerError?.message || ledgerError) })); }
               }
               console.log(JSON.stringify({ event: "cityheaven_review_count_preservation",
                 currentVerifiedRecords: currentOfficialCountRecords,
