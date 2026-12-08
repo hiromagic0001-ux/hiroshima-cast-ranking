@@ -1774,6 +1774,14 @@ const server = http.createServer(async (req, res) => {
       const topThreeByStore = [...groups.entries()].map(([store, values]) => ({
         store, topThree: values.sort((a,b) => b.reviewCount - a.reviewCount).slice(0,3)
       }));
+      // Promote an already verified source-level photo URL to the root field used by cast cards.
+      // This restores display without another scrape and keeps exact official-source provenance.
+      for (const record of snapshot.records) {
+        const source = record?.sources?.cityheaven_shop_rosters;
+        if (!isVerifiedImageAsset(record?.profileImageUrl) && isVerifiedImageAsset(source?.imageUrl)) {
+          record.profileImageUrl = source.imageUrl;
+        }
+      }
       // Recover photos for every verified CityHeaven roster profile, not only each store's top three.
       // Identity is the official profile URL / girlid, never the display name.
       const allPhotoTargets = snapshot.records.map(record => ({
