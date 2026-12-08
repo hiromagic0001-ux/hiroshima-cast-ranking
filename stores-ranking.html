@@ -84,7 +84,7 @@
     // The Love Machine store card can carry a non-canonical landing URL.
     // Its official CityHeaven roster slug was verified from the live shop page.
     const normalizedShopName=String(shop.name||"").normalize("NFKC").replace(/[\s　・☆★【】［］\[\]（）()]/g,"").toLowerCase();
-    const knownCityHeavenSlug=normalizedShopName.includes("ラブマシーン")?"lovemachine":(normalizedShopName.includes("rush")||normalizedShopName.includes("ラッシュ"))?"rush":null;
+    const knownCityHeavenSlug=normalizedShopName.includes("ラブマシーン")?"lovemachine":(normalizedShopName.includes("rush")||normalizedShopName.includes("ラッシュ"))?"rush":normalizedShopName.includes("ポポロン")?"poporon":null;
     const castPath=castUrl.pathname.replace(/\/+$/,"");
     const cityHeavenHost=/(?:^|\.)cityheaven\.net$/i.test(castUrl.hostname);
     const exactShopPath=castPath.startsWith(shopPath+"/girlid-");
