@@ -103,8 +103,9 @@
    const previous=unique.get(identity);
    // Keep one row per official profile; if duplicate source records exist,
    // retain the most complete record without duplicating the same cast.
-   if(!previous||(!previous.cast.profileImageUrl&&cast.profileImageUrl)||
-      (previous.cast.profileImageUrl===cast.profileImageUrl&&String(cast.name||"").length>String(previous.cast.name||"").length)){
+   const hasPhoto=record=>Boolean(record?.profileImageUrl||record?.sources?.cityheaven_shop_rosters?.imageUrl);
+   if(!previous||(!hasPhoto(previous.cast)&&hasPhoto(cast))||
+      (hasPhoto(previous.cast)===hasPhoto(cast)&&String(cast.name||"").length>String(previous.cast.name||"").length)){
     unique.set(identity,entry);
    }
   }
