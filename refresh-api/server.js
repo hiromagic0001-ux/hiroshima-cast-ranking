@@ -418,7 +418,36 @@ const server = http.createServer(async (req, res) => {
         }
       }
       if (!response) throw lastError || new Error("source_fetch_failed");
-      if (!response.ok) throw new Error("source_http_" + response.status);
+      if (!response.ok) {
+        // Capture a small, sanitized diagnostic sample for the next naturally
+        // occurring source denial. Never retry or alter the request here.
+        let bodyPreview = "";
+        try {
+          bodyPreview = (await response.clone().text())
+            .replace(/<script[\\s\\S]*?<\\/script>/gi, " ")
+            .replace(/<style[\\s\\S]*?<\\/style>/gi, " ")
+            .replace(/<[^>]*>/g, " ")
+            .replace(/\\s+/g, " ")
+            .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, "[email]")
+            .replace(/(?:\\+?81[-\\s]?)?0\\d{1,4}[-\\s]?\\d{1,4}[-\\s]?\\d{3,4}/g, "[phone]")
+            .slice(0, 240);
+        } catch {}
+        const diagnosticHeaders = {};
+        for (const name of ["server", "via", "content-type", "date", "cf-ray", "x-request-id", "x-cache", "location"]) {
+          const value = response.headers.get(name);
+          if (value) diagnosticHeaders[name] = name === "location" ? value.split("?")[0] : value.slice(0, 160);
+        }
+        console.warn(JSON.stringify({
+          event: "bakusai_http_denial_diagnostic",
+          status: response.status,
+          requestedUrl: url,
+          finalUrl: response.url,
+          redirected: response.redirected,
+          headers: diagnosticHeaders,
+          bodyPreview
+        }));
+        throw new Error("source_http_" + response.status);
+      }
       const html = await response.text();
       if (html.length < 1000 || html.length > 5000000) throw new Error("unexpected_html_size");
       return html;
