@@ -495,10 +495,29 @@
   officialReviewButton.disabled=true;
   officialReviewButton.textContent="CityHeaven公式口コミを再取得中…";
   officialReviewRefreshStatus.textContent="CityHeaven公式キャスト口コミだけを取得しています。爆サイには接続しません。";
-  officialProgressStage.textContent="CityHeaven公式口コミを取得中…";officialProgressPercent.textContent="取得中";officialProgressFill.style.width="38%";officialProgressFill.classList.add("indeterminate");officialProgressFill.parentElement.removeAttribute("aria-valuenow");
+  officialProgressStage.textContent="CityHeaven公式口コミの取得準備中";officialProgressPercent.textContent="0%";officialProgressFill.style.width="0%";officialProgressFill.classList.remove("indeterminate");officialProgressFill.parentElement.setAttribute("aria-valuenow","0");
   const base="https://hiroshima-cast-refresh-api.onrender.com";
+  let cityProgressTimer=null,cityProgressPollBusy=false;
+  const pollCityHeavenProgress=async()=>{
+   if(cityProgressPollBusy)return;cityProgressPollBusy=true;
+   try{
+    const progressResponse=await fetch(base+"/api/casts/cityheaven-review-counts/progress",{cache:"no-store",mode:"cors",signal:AbortSignal.timeout(8000)});
+    const progress=await progressResponse.json().catch(()=>null);
+    if(progressResponse.ok&&progress?.ok){
+     const percent=Math.max(0,Math.min(100,Number(progress.percent)||0));
+     const stores=Array.isArray(progress.activeStores)?progress.activeStores.filter(Boolean):[];
+     officialProgressStage.textContent=stores.length?"アクセス中："+stores.join("、"):String(progress.stage||"CityHeaven公式口コミを確認中");
+     officialProgressPercent.textContent=percent+"%";
+     officialProgressFill.style.width=percent+"%";
+     officialProgressFill.parentElement.setAttribute("aria-valuenow",String(percent));
+    }
+   }catch{}finally{cityProgressPollBusy=false;}
+  };
+  void pollCityHeavenProgress();cityProgressTimer=setInterval(pollCityHeavenProgress,1000);
   try{
    const response=await fetch(base+"/api/casts/cityheaven-review-counts?refresh=1",{cache:"no-store",mode:"cors",signal:AbortSignal.timeout(240000)});
+   if(cityProgressTimer){clearInterval(cityProgressTimer);cityProgressTimer=null;}
+   void pollCityHeavenProgress();
    const data=await response.json().catch(()=>null);
    if(!data||!Number.isFinite(Number(data.attempted)))throw new Error(data?.detail||data?.error||"CityHeaven公式口コミAPIの応答を確認できません");
    // The official-review button also runs a separate, batched photo-only recovery.
@@ -538,6 +557,7 @@
   }catch(error){
    officialReviewRefreshStatus.textContent="CityHeaven公式口コミの再取得に失敗："+String(error?.name==="AbortError"?"APIの応答待ちがタイムアウトしました":error?.message||error)+"。爆サイ側の処理には影響せず、保存済みデータを保持しています。";
   }finally{
+   if(cityProgressTimer)clearInterval(cityProgressTimer);
    officialProgressFill.classList.remove("indeterminate");
    const completed=officialReviewRefreshStatus.textContent.includes("写真処理完了")||officialReviewRefreshStatus.textContent.includes("再取得完了");
    officialProgressStage.textContent=completed?"CityHeaven公式口コミ・写真の取得完了":"CityHeaven公式口コミ・写真の取得終了（未確認あり）";if(completed){officialProgressPercent.textContent="100%";officialProgressFill.style.width="100%";}officialProgressFill.parentElement.setAttribute("aria-valuenow",completed?"100":"0");
