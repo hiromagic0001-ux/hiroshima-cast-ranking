@@ -2494,10 +2494,10 @@ const server = http.createServer(async (req, res) => {
           const storeRosterAudit = [];
           // Fetch five shops per batch; log each batch so upstream stalls are visible.
           // Each shop is isolated: a slow shop must not discard successful roster results.
-          let cityHeavenRosterAccessLimited = false;
           for (let offset = 0; offset < records.length; offset += 2) {
-            if (cityHeavenRosterAccessLimited) break;
-            if (offset > 0) await new Promise(resolve => setTimeout(resolve, 750));
+            // A blocked shop page must not suppress checks for the other shops.
+            // Each shop is isolated and the Jina fallback is attempted by fetchPage.
+            if (offset > 0) await new Promise(resolve => setTimeout(resolve, 1500));
             const batch = records.slice(offset, offset + 2);
             console.info(JSON.stringify({ event: "cityheaven_shop_roster_batch_started",
               batch: Math.floor(offset / 2) + 1, batchCount: Math.ceil(records.length / 2),
@@ -2634,8 +2634,6 @@ const server = http.createServer(async (req, res) => {
                   photoDebug, records };
               } catch (error) {
                 const reason = String(error?.message || error);
-                if (/source_http_(?:403|429)|source_access_blocked|source_anti_bot_challenge/i.test(reason))
-                  cityHeavenRosterAccessLimited = true;
                 return { shop: shop.name, ok: false, error: reason.slice(0, 160), count: 0, records: [] };
               }
             }));
