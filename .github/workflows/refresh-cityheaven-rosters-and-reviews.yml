@@ -1,0 +1,43 @@
+name: Refresh CityHeaven rosters and official cast reviews
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/refresh-cityheaven-rosters-and-reviews.yml"
+permissions:
+  contents: read
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Refresh all source and CityHeaven shop rosters
+        shell: bash
+        run: |
+          set -euo pipefail
+          API="https://hiroshima-cast-refresh-api.onrender.com"
+          curl --fail --show-error --silent --location --max-time 300 "$API/api/casts/multi-source-ranking?refresh=1" -o ranking-response.json
+          echo "Initial ranking request returned; waiting for the full roster refresh to finish."
+          for attempt in $(seq 1 90); do
+            progress="$(curl --fail --silent --show-error --max-time 20 "$API/api/casts/multi-source-ranking/progress")"
+            active="$(jq -r '.active // false' <<<"$progress")"
+            percent="$(jq -r '.percent // 0' <<<"$progress")"
+            echo "Refresh progress: active=$active percent=$percent"
+            if [[ "$active" == "false" && "$percent" == "100" ]]; then
+              break
+            fi
+            sleep 8
+          done
+          if [[ "$active" != "false" || "$percent" != "100" ]]; then
+            echo "Full roster refresh did not reach a confirmed completion state."
+            exit 1
+          fi
+      - name: Refresh official CityHeaven cast review totals only
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --show-error --silent --location --max-time 600 \
+            "https://hiroshima-cast-refresh-api.onrender.com/api/casts/cityheaven-review-counts?refresh=1" \
+            -o official-review-result.json
+          jq '{mode, attempted, verified, unverified, storesWithTopThree: (.topThreeByStore | length),
+               topThreeByStore: [.topThreeByStore[] | {store, topThree: [.topThree[] | {name, reviewCount}]}]}' official-review-result.json
