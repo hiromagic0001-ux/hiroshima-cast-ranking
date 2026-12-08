@@ -1883,6 +1883,7 @@ const server = http.createServer(async (req, res) => {
       const photoTargets = allPhotoTargets.slice(offset, offset + limit);
       let nextIndex = 0;
       let matched = 0;
+      let alreadyPresent = 0;
       const workers = Array.from({ length: Math.min(4, photoTargets.length) }, async () => {
         while (true) {
           const index = nextIndex++;
@@ -1892,7 +1893,10 @@ const server = http.createServer(async (req, res) => {
           if (!girlId) continue;
           // Keep stable offsets while avoiding unnecessary network requests for
           // profiles that already have a verified official portrait.
-          if (isVerifiedImageAsset(target.record.profileImageUrl) || isVerifiedImageAsset(target.source?.imageUrl)) continue;
+          if (isVerifiedImageAsset(target.record.profileImageUrl) || isVerifiedImageAsset(target.source?.imageUrl)) {
+            alreadyPresent++;
+            continue;
+          }
           // A roster-card image is already tied to this exact profile href by the
           // official CityHeaven roster parser. Prefer that verified association
           // before scraping the detail page (which may hide lazy-loaded images).
@@ -1978,11 +1982,12 @@ const server = http.createServer(async (req, res) => {
           profileImageUrl: row.record.profileImageUrl || null, profile: row.href }))
       }));
       console.info(JSON.stringify({ event: "cityheaven_top_three_photo_refresh_finished",
-        stores: topThreeByStore.length, attempted: photoTargets.length, matched, failed: photoTargets.length - matched }));
+        stores: topThreeByStore.length, attempted: photoTargets.length - alreadyPresent, alreadyPresent, matched,
+        failed: photoTargets.length - alreadyPresent - matched }));
       return send(res, 200, { ok: true, mode: "cityheaven-photos-only",
         stores: topThreeByStore.length, totalTargets: allPhotoTargets.length,
-        offset, attempted: photoTargets.length, matched,
-        failed: photoTargets.length - matched, nextOffset: offset + photoTargets.length,
+        offset, attempted: photoTargets.length - alreadyPresent, alreadyPresent, matched,
+        failed: photoTargets.length - alreadyPresent - matched, nextOffset: offset + photoTargets.length,
         done: offset + photoTargets.length >= allPhotoTargets.length,
         topThreeByStore: resultGroups,
         note: "CityHeaven公式在籍プロフィールの写真のみを本人IDで照合して補完。プロフィール・口コミ数・爆サイ店舗ランキングは変更しません。" }, origin);
