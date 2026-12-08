@@ -383,12 +383,12 @@
       }
       if(!response)throw lastFetchError||new Error("通信に失敗しました");
       if(generation!==renderGeneration){clearInterval(heartbeat);return false;}
-      if(!response.ok||!data.ok)throw new Error(data.detail||data.error||"取得失敗");
+      if(!response.ok||!data.ok)throw new Error((data.sourceStatus?"HTTP "+data.sourceStatus+"：":"")+(data.detail||data.error||"取得失敗"));
       result={recent24Complete:data.recent24Complete===true,recent24Count:Number.isFinite(data.recent24Count)?data.recent24Count:null,latestPostAt:data.latestPostAt||null,cached:data.cached===true,error:null};writeBoardStatus(boardUrl,result);
      }catch(error){
       if(generation!==renderGeneration)return false;
       const message=String(error?.message||"取得エラー");result={recent24Complete:false,recent24Count:null,latestPostAt:null,error:message};writeBoardStatus(boardUrl,result);
-      if(/アクセスエラー|アクセス制限|一時停止/.test(message)){clearInterval(heartbeat);return false;}
+      if(/アクセスエラー|アクセス制限|一時停止|HTTP 403|HTTP 429/.test(message)){blockedStoreName=storeName;blockedSourceStatus=/HTTP 429/.test(message)?429:403;clearInterval(heartbeat);return false;}
      }finally{clearInterval(heartbeat);}
     }
     if(result)results.push(result);
@@ -413,7 +413,7 @@
   }else{
    status.textContent="爆サイ24時間件数を確認中："+cachedCount+"/"+total+"店舗は保存済み";
   }
-  let blocked=false,nextCardIndex=0;
+  let blocked=false,blockedStoreName=null,blockedSourceStatus=null,nextCardIndex=0;
   const worker=async()=>{
    while(generation===renderGeneration&&!blocked){
     const i=nextCardIndex++;if(i>=cards.length)return;
@@ -454,8 +454,8 @@
    list.append(card);
   });
   if(blocked){
-   status.textContent="爆サイ側のアクセス制限を検知。保存済み結果は保持し、残りの確認を中断しました。";
-   updateBoardProgress("アクセス制限により中断");
+   status.textContent="爆サイ側が"+(blockedStoreName||"最初の対象掲示板")+"への接続にHTTP "+(blockedSourceStatus||403)+"を返しました。確認できた保存済み結果は保持し、未確認の残り店舗は取得を中断しました。Cloudflare等のアクセス制限が解消するまで再試行しません。";
+   updateBoardProgress("HTTP "+(blockedSourceStatus||403)+"により中断");
   }else if(total>0&&completedCards.size===total){
    const verifiedCount=cards.filter(card=>card.querySelector(".bakusai-count")?.dataset.verified==="1").length;
    status.textContent="爆サイ確認完了："+completedCards.size+"/"+total+"店舗を処理（有効件数："+verifiedCount+"店舗・掲示板リンク未設定："+noBoardLinkCount+"店舗は順位対象外）";
