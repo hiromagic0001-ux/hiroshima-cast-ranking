@@ -411,7 +411,7 @@
      }catch(error){
       if(generation!==renderGeneration)return false;
       const message=String(error?.message||"取得エラー");result={recent24Complete:false,recent24Count:null,latestPostAt:null,error:message};writeBoardStatus(boardUrl,result);
-      if(/アクセスエラー|アクセス制限|一時停止|temporarily_blocked|source_http_403|source_http_429/i.test(message)){count.textContent="直近24時間の書き込み：未確認（爆サイ側アクセス制限）";latest.textContent="最新書き込み：未確認";state.textContent="掲示板確認：アクセス制限で中断";clearInterval(heartbeat);return false;}
+      if(/アクセスエラー|アクセス制限|一時停止|temporarily_blocked|source_http_403|source_http_429/i.test(message)){const savedAfterError=readBoardStatus(boardUrl);const previous=savedAfterError?.previousSuccessful;const previousTime=previous?.savedAt?new Date(previous.savedAt).toLocaleString("ja-JP"):"日時不明";count.textContent=previous&&Number.isFinite(previous.recent24Count)?"直近24時間の書き込み：最新未確認（アクセス制限）｜前回確認値："+previous.recent24Count+"件（"+previousTime+"）":"直近24時間の書き込み：未確認（爆サイ側アクセス制限）";latest.textContent=previous?.latestPostAt?"前回確認時の最新投稿："+new Date(previous.latestPostAt).toLocaleString("ja-JP",{timeZone:"Asia/Tokyo"}):"最新書き込み：未確認";state.textContent=previous?"掲示板確認：アクセス制限で中断（前回確認値を保存）":"掲示板確認：アクセス制限で中断";clearInterval(heartbeat);return false;}
      }finally{clearInterval(heartbeat);}
     }
     if(result)results.push(result);
