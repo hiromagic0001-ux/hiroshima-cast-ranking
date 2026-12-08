@@ -525,7 +525,7 @@
    if(!data||!Number.isFinite(Number(data.attempted)))throw new Error(data?.detail||data?.error||"CityHeaven公式口コミAPIの応答を確認できません");
    // The official-review button also runs a separate, batched photo-only recovery.
    // It never calls Bakusai and saves each batch before continuing.
-   let photoSummary={matched:0,attempted:0,totalTargets:0,failed:0,done:false,error:null};
+   let photoSummary={matched:0,attempted:0,alreadyPresent:0,totalTargets:0,failed:0,done:false,error:null};
    let photoOffset=0;
    for(let batch=0;batch<30;batch++){
     try{
@@ -534,6 +534,7 @@
      if(!photoResponse.ok||!photoData?.ok)throw new Error(photoData?.detail||photoData?.error||"写真再取得APIの応答エラー");
      photoSummary.totalTargets=Number(photoData.totalTargets)||0;
      photoSummary.attempted+=Number(photoData.attempted)||0;
+     photoSummary.alreadyPresent+=Number(photoData.alreadyPresent)||0;
      photoSummary.matched+=Number(photoData.matched)||0;
      photoSummary.failed+=Number(photoData.failed)||0;
      photoOffset=Number(photoData.nextOffset)||0;
@@ -557,7 +558,7 @@
     if(refreshed?.records)try{localStorage.setItem(CAST_KEY,JSON.stringify({...refreshed,savedAt:Date.now()}));}catch{}
     const result=updateOfficialCastCards(refreshed?.records||[]);
     castReviewStatus.textContent="CityHeaven公式口コミ件数を確認済み："+data.verified+"名／TOP3表示："+result.stores+"店舗・"+result.shown+"名（爆サイとは独立）";
-    officialReviewRefreshStatus.textContent="CityHeaven公式口コミ："+data.verified+"/"+data.attempted+"名を確認（未確認："+data.unverified+"名）。写真："+photoSummary.matched+"/"+photoSummary.attempted+"名を復旧／対象："+photoSummary.totalTargets+"名"+(photoSummary.error?"／写真取得エラー："+photoSummary.error:"")+(photoSummary.done?"。写真処理完了。":"。写真処理は途中で停止。")+"爆サイとは独立しています。"
+    officialReviewRefreshStatus.textContent="CityHeaven公式口コミ："+data.verified+"/"+data.attempted+"名を確認（未確認："+data.unverified+"名）。写真：新規復旧"+photoSummary.matched+"名／未取得対象"+photoSummary.attempted+"名／既存写真確認"+photoSummary.alreadyPresent+"名（全対象："+photoSummary.totalTargets+"名）"+(photoSummary.error?"／写真取得エラー："+photoSummary.error:"")+(photoSummary.done?"。写真処理完了。":"。写真処理は途中で停止。")+"爆サイとは独立しています。"
    }else{
     officialReviewRefreshStatus.textContent="公式口コミの新規確定："+data.verified+"名。写真："+photoSummary.matched+"/"+photoSummary.attempted+"名を復旧／対象："+photoSummary.totalTargets+"名"+(photoSummary.error?"／写真取得エラー："+photoSummary.error:"")+(photoSummary.done?"。写真処理完了。":"。写真処理は途中で停止。")+"爆サイとは独立しています。保存済みデータは保持しています。"
     castReviewStatus.textContent="CityHeaven公式口コミ件数：今回の確認で新規確定0名（未確認は0件扱いしません）";
