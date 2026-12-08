@@ -46,24 +46,25 @@ let bakusaiSettingsSnapshotAt = 0;
 let bakusaiSettingsLoadPromise = null;
 let bakusaiSettingsWriteChain = Promise.resolve();
 
-// Serialize outbound Bakusai page requests across simultaneous store checks.
-// A short spacing reduces bursts while keeping the 15-store scan practical.
+// Serialize outbound Bakusai requests and leave a conservative gap between
+// page loads. Do not immediately retry 429 responses: retrying from the same
+// server can amplify a source-side rate limit across the remaining stores.
 let bakusaiFetchQueue = Promise.resolve();
 let bakusaiLastFetchStartedAt = 0;
+const BAKUSAI_MIN_REQUEST_INTERVAL_MS = 5000;
 async function fetchBakusaiPage(url, headers, timeoutMs) {
   const request = bakusaiFetchQueue.then(async () => {
-    const waitMs = Math.max(0, 500 - (Date.now() - bakusaiLastFetchStartedAt));
+    const waitMs = Math.max(0, BAKUSAI_MIN_REQUEST_INTERVAL_MS - (Date.now() - bakusaiLastFetchStartedAt));
     if (waitMs > 0) await new Promise(resolve => setTimeout(resolve, waitMs));
     bakusaiLastFetchStartedAt = Date.now();
-    let response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), headers });
+    const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), headers });
     if (response.status === 429) {
       const retryAfter = Number(response.headers.get("retry-after"));
-      const backoffMs = Number.isFinite(retryAfter) && retryAfter > 0
-        ? Math.min(12000, Math.max(3000, retryAfter * 1000)) : 5000;
-      console.warn(JSON.stringify({ event: "bakusai_http_429_backoff", backoffMs }));
-      await new Promise(resolve => setTimeout(resolve, backoffMs));
-      bakusaiLastFetchStartedAt = Date.now();
-      response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), headers });
+      console.warn(JSON.stringify({
+        event: "bakusai_http_429_received",
+        retryAfterSeconds: Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null,
+        action: "no_immediate_retry"
+      }));
     }
     return response;
   });
@@ -934,9 +935,26 @@ const server = http.createServer(async (req, res) => {
       const detail = String(error?.message || error);
       const sourceAccessDenied = /source_http_(?:403|429)/i.test(detail);
       if (sourceAccessDenied) {
-        bakusaiAccessBlockedUntil = Date.now() + 10 * 60 * 1000;
-        console.warn(JSON.stringify({ event: "bakusai_source_access_denied", cacheId: persistentCacheId, url: target.toString(), detail, cooldownUntil: new Date(bakusaiAccessBlockedUntil).toISOString() }));
-        return send(res, 503, { ok: false, error: "bakusai_temporarily_blocked", detail: "爆サイ側のアクセス制限（取得元サーバーへのHTTP拒否）を検知しました。保存済み結果を保持し、10分間は自動再取得を一時停止します。", retryAfterSeconds: 600 }, origin);
+        // A source-side 403/429 is a signal to stop the whole scan, not to
+        // probe other threads. Keep the cooldown long enough to avoid a retry
+        // storm after the browser's per-request timeout/retry cycle.
+        const cooldownMs = 30 * 60 * 1000;
+        bakusaiAccessBlockedUntil = Math.max(bakusaiAccessBlockedUntil, Date.now() + cooldownMs);
+        const retryAfterSeconds = Math.ceil((bakusaiAccessBlockedUntil - Date.now()) / 1000);
+        console.warn(JSON.stringify({
+          event: "bakusai_source_access_denied",
+          cacheId: persistentCacheId,
+          url: target.toString(),
+          sourceStatus: /source_http_429/i.test(detail) ? 429 : 403,
+          detail,
+          cooldownUntil: new Date(bakusaiAccessBlockedUntil).toISOString()
+        }));
+        return send(res, 503, {
+          ok: false,
+          error: "bakusai_temporarily_blocked",
+          detail: "爆サイ側のアクセス制限を検知しました。保存済み結果を保持し、30分間は全掲示板の自動再取得を停止します。",
+          retryAfterSeconds
+        }, origin);
       }
       console.warn(JSON.stringify({ event: "bakusai_fetch_failed", cacheId: persistentCacheId, url: target.toString(), detail }));
       return send(res, 502, { ok: false, error: "bakusai_fetch_failed", detail }, origin);
