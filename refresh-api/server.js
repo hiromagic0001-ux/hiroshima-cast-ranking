@@ -1788,7 +1788,7 @@ const server = http.createServer(async (req, res) => {
           if (url.protocol !== "https:" || !/\\.(?:jpe?g|png|webp|gif|avif)$/i.test(url.pathname)) return false;
           const host = url.hostname.toLowerCase();
           const path = url.pathname.toLowerCase();
-          if (host === "img.cityheaven.net" || host === "img2.cityheaven.net") return /\\/img\\/girls?\\//.test(path);
+          if (host === "img.cityheaven.net" || host === "img2.cityheaven.net") return path.includes("/img/girls/") || path.includes("/img/girl/");
           return false;
         } catch { return false; }
       };
