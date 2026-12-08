@@ -1,0 +1,19 @@
+name: One-time CityHeaven official review refresh
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/refresh-cityheaven-once.yml"
+permissions:
+  contents: read
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Call dedicated CityHeaven review refresh API
+        run: |
+          set -euo pipefail
+          curl --fail --show-error --silent --location --max-time 240 \
+            "https://hiroshima-cast-refresh-api.onrender.com/api/casts/cityheaven-review-counts?refresh=1" \
+            | tee cityheaven-refresh-result.json
