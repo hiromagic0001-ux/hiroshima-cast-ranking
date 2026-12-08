@@ -2501,13 +2501,10 @@ const server = http.createServer(async (req, res) => {
             stores: [...new Set(reviewRetryTargets.map(record => record.store))].length }));
           // Review-page access is independent of shop-roster access. A blocked roster page
           // must never suppress direct checks of known individual cast review pages.
-          const reviewRetryAccessLimit = { blocked: false };
           const reviewRetryRows = await mapWithConcurrency(
             reviewRetryTargets,
             2,
             async record => {
-              if (reviewRetryAccessLimit.blocked)
-                return { record, ok: false, reason: "skipped_after_access_limit" };
               await new Promise(resolve => setTimeout(resolve, 500));
               const profileUrl = new URL(record.href);
               const girlId = profileUrl.pathname.match(/girlid-(\d+)/i)?.[1];
@@ -2541,7 +2538,6 @@ const server = http.createServer(async (req, res) => {
                 } catch (error) {
                   const reason = String(error?.message || error);
                   if (/source_http_(?:403|429)|source_access_blocked|source_anti_bot_challenge/i.test(reason)) {
-                    reviewRetryAccessLimit.blocked = true;
                     return { record, ok: false, reason: reason.slice(0, 140) };
                   }
                   if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 1800));
@@ -2596,7 +2592,7 @@ const server = http.createServer(async (req, res) => {
             rows.sort((a, b) => Number(b.reviewCount) - Number(a.reviewCount));
             topThreePhotoTargets.push(...rows.slice(0, 3));
           }
-          const topPhotoRows = reviewRetryAccessLimit.blocked ? [] : await mapWithConcurrency(topThreePhotoTargets.filter(record => !record.imageUrl), 2, async record => {
+          const topPhotoRows = await mapWithConcurrency(topThreePhotoTargets.filter(record => !record.imageUrl), 2, async record => {
             await new Promise(resolve => setTimeout(resolve, 500));
             const girlId = String(record.href || "").match(/girlid-(\d+)/i)?.[1];
             if (!girlId) return { record, imageUrl: null, reason: "profile_id_missing" };
