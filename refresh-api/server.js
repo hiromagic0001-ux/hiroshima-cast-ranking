@@ -689,33 +689,30 @@ const server = http.createServer(async (req, res) => {
       const fetchPage = async pageNo => {
         const pageUrl = new URL(baseThreadUrl.toString());
         pageUrl.pathname = pageUrl.pathname.replace(/\/$/, '') + (pageNo > 1 ? '/p=' + pageNo : '') + '/tp=1/';
-        let lastError = null;
-        const isRolling24h = requestUrl.searchParams.get("window") === "24h";
-        // Recent-page requests are the critical path for store ranking. Give
-        // Bakusai a realistic response window and one retry instead of failing
-        // the newest pages after a short 8-second timeout.
-        const maxAttempts = isRolling24h ? 3 : 2;
-        for (let attempt = 0; attempt < maxAttempts; attempt++) {
-          try {
-            if (attempt) await new Promise(resolve => setTimeout(resolve, isRolling24h ? 1800 * attempt : 900));
-            const pageHtml = await fetchHtml(pageUrl.toString(), isRolling24h ? 25000 : 12000);
-            parsePostsFromPage(pageHtml);
-            const page$ = cheerio.load(pageHtml);
-            const blockPostNos = page$('[id="res_block"]').map((_, el) => {
-              const matchBlock = page$(el).find('.res_rotundate').first().text().match(/#\s*(\d{1,4})/);
-              return matchBlock ? Number(matchBlock[1]) : null;
-            }).get().filter(value => Number.isInteger(value) && value > 0);
-            const articlePostNos = page$('.res_list_article[id^="res"]').map((_, el) => {
-              const matchArticle = (page$(el).attr('id') || '').match(/^res(\d{1,4})$/);
-              return matchArticle ? Number(matchArticle[1]) : null;
-            }).get().filter(value => Number.isInteger(value) && value > 0);
-            const pagePostNos = [...new Set([...blockPostNos, ...articlePostNos])];
-            return { page: pageNo, ok: true, parsed: pagePostNos.length, minPostNo: pagePostNos.length ? Math.min(...pagePostNos) : null, maxPostNo: pagePostNos.length ? Math.max(...pagePostNos) : null, retried: attempt > 0 };
-          } catch (error) {
-            lastError = error;
-          }
+        // fetchHtml already retries one genuine network timeout. Do not retry
+        // at this layer: in particular, never repeat an HTTP 403/429 challenge.
+        // A source denial must reach the route-level handler immediately so it
+        // can set the shared cooldown and stop the 15-store scan.
+        try {
+          const isRolling24h = requestUrl.searchParams.get("window") === "24h";
+          const pageHtml = await fetchHtml(pageUrl.toString(), isRolling24h ? 25000 : 12000);
+          parsePostsFromPage(pageHtml);
+          const page$ = cheerio.load(pageHtml);
+          const blockPostNos = page$('[id="res_block"]').map((_, el) => {
+            const matchBlock = page$(el).find('.res_rotundate').first().text().match(/#\s*(\d{1,4})/);
+            return matchBlock ? Number(matchBlock[1]) : null;
+          }).get().filter(value => Number.isInteger(value) && value > 0);
+          const articlePostNos = page$('.res_list_article[id^="res"]').map((_, el) => {
+            const matchArticle = (page$(el).attr('id') || '').match(/^res(\d{1,4})$/);
+            return matchArticle ? Number(matchArticle[1]) : null;
+          }).get().filter(value => Number.isInteger(value) && value > 0);
+          const pagePostNos = [...new Set([...blockPostNos, ...articlePostNos])];
+          return { page: pageNo, ok: true, parsed: pagePostNos.length, minPostNo: pagePostNos.length ? Math.min(...pagePostNos) : null, maxPostNo: pagePostNos.length ? Math.max(...pagePostNos) : null, retried: false };
+        } catch (error) {
+          const message = String(error?.message || error);
+          if (/source_http_(?:403|429)/i.test(message)) throw error;
+          return { page: pageNo, ok: false, error: message.slice(0, 120), retried: false };
         }
-        return { page: pageNo, ok: false, error: String(lastError?.message || lastError).slice(0, 120), retried: true };
       };
       const recent24Only = requestUrl.searchParams.get("window") === "24h";
       if (recent24Only || previousDayOnly) {
