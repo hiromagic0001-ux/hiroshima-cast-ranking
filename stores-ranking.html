@@ -232,8 +232,17 @@
   const generation=++renderGeneration;
   for(const controller of activeBoardControllers)controller.abort();
   activeBoardControllers.clear();boardCheckStarted=false;
-  const [__,sharedCastCache]=await Promise.all([loadBoardLinks(),loadSharedCastCache().catch(()=>null)]);const castCache=sharedCastCache?.records?sharedCastCache:cached(CAST_KEY,true);if(sharedCastCache?.records){try{localStorage.setItem(CAST_KEY,JSON.stringify({...sharedCastCache,savedAt:Date.now()}));}catch{}}
+  // Start Bakusai checks after board links load; CityHeaven cache refresh runs
+  // in the background so its latency cannot hold the independent board checks.
+  await loadBoardLinks();
+  const castCache=cached(CAST_KEY,true);
   if(generation!==renderGeneration)return;
+  void loadSharedCastCache().then(sharedCastCache=>{
+   if(generation!==renderGeneration||!sharedCastCache?.records)return;
+   updateOfficialCastCards(sharedCastCache.records);
+   const rows=sharedCastCache.records.filter(c=>{const n=c?.sources?.cityheaven_shop_rosters?.reviewCount;return n!==null&&n!==undefined&&n!==""&&Number.isFinite(Number(n))&&Number(n)>=0;}).length;
+   castReviewStatus.textContent="公式HP口コミ件数を確認済み："+rows+"名／TOP3表示を最新の共有データに更新（爆サイとは独立）";
+  }).catch(()=>{});
   list.replaceChildren();
   const previous=new Map((data.previousWithin24h?data.previousRecords||[]:[]).map(x=>[String(x.href||""),x.reviewCount]));
   const casts=castCache?.records||[];
