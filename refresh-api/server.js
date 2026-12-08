@@ -34,6 +34,7 @@ let cachedInspection = null;
 let rankingLinkAuditJob = null;
 let cachedMultiSourceRanking = null;
 let cachedCityHeavenStoreRanking = null;
+let cityHeavenReviewProgress = { active: false, completed: 0, total: 0, percent: 0, activeStores: [], stage: "未開始", updatedAt: new Date().toISOString() };
 let cityHeavenStoreRankingProgress = { active: false, percent: 0, stage: "未開始", updatedAt: new Date().toISOString() };
 let multiSourcePartialRanking = null;
 let multiSourceProgress = { active: false, completed: 0, total: 9, percent: 0, stage: "未開始", updatedAt: new Date().toISOString() };
@@ -1556,6 +1557,11 @@ const server = http.createServer(async (req, res) => {
       note: "診断専用。既存ランキングの公開・上書きは行いません。" }, origin);
   }
 
+  if (pathname === "/api/casts/cityheaven-review-counts/progress" && req.method === "GET") {
+    if (origin && !ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "origin_not_allowed" }, origin);
+    return send(res, 200, { ok: true, ...cityHeavenReviewProgress }, origin);
+  }
+
   // Dedicated CityHeaven cast-review refresh. This route reads the already-saved
   // cast roster and updates only official CityHeaven review-count fields; it never
   // calls or modifies the Bakusai store-ranking pipeline.
@@ -1632,6 +1638,11 @@ const server = http.createServer(async (req, res) => {
             reviewCount: Number(prior.reviewCount), ok: true, reused: true });
         } else pendingTargets.push(target);
       }
+      const activeReviewStores = new Set();
+      let completedReviewTargets = rows.length;
+      cityHeavenReviewProgress = { active: pendingTargets.length > 0, completed: completedReviewTargets, total: targets.length,
+        percent: targets.length ? Math.floor(completedReviewTargets / targets.length * 100) : 100,
+        activeStores: [], stage: pendingTargets.length ? "CityHeaven公式口コミを取得準備中" : "確認済みデータを再利用", updatedAt: new Date().toISOString() };
       console.info(JSON.stringify({ event: "cityheaven_dedicated_review_refresh_started",
         targets: targets.length, pending: pendingTargets.length, reused: rows.length }));
       let nextIndex = 0;
@@ -1640,6 +1651,12 @@ const server = http.createServer(async (req, res) => {
           const index = nextIndex++;
           if (index >= pendingTargets.length) return;
           const target = pendingTargets[index];
+          const targetStoreName = String(target.record.storeName || target.record.store || target.source.store || "店舗名未確認");
+          activeReviewStores.add(targetStoreName);
+          cityHeavenReviewProgress = { ...cityHeavenReviewProgress, active: true,
+            activeStores: [...activeReviewStores].slice(0, 12),
+            stage: "アクセス中：" + targetStoreName + "／" + String(target.record.name || "キャスト名未確認"),
+            updatedAt: new Date().toISOString() };
           const reviewUrl = new URL(target.profileUrl);
           reviewUrl.pathname = reviewUrl.pathname.replace(/girlid-\d+\/?$/i, "reviews/");
           reviewUrl.search = "";
@@ -1698,6 +1715,14 @@ const server = http.createServer(async (req, res) => {
             rows.push({ girlId: target.girlId, name: target.record.name, store: target.record.storeName || target.record.store || target.source.store || null,
               ok: false, reason: String(failure || "review_count_unverified").slice(0, 120) });
           }
+          activeReviewStores.delete(targetStoreName);
+          completedReviewTargets++;
+          cityHeavenReviewProgress = { ...cityHeavenReviewProgress, active: completedReviewTargets < targets.length,
+            completed: completedReviewTargets, total: targets.length,
+            percent: targets.length ? Math.min(99, Math.floor(completedReviewTargets / targets.length * 100)) : 100,
+            activeStores: [...activeReviewStores].slice(0, 12),
+            stage: "処理済み：" + completedReviewTargets + "/" + targets.length + "名",
+            updatedAt: new Date().toISOString() };
         }
       });
       await Promise.all(workers);
@@ -1728,6 +1753,7 @@ const server = http.createServer(async (req, res) => {
       const topThreeByStore = [...grouped.entries()].map(([store, values]) => ({
         store, topThree: values.sort((a,b) => b.reviewCount - a.reviewCount).slice(0,3)
       }));
+      cityHeavenReviewProgress = { ...cityHeavenReviewProgress, active: false, completed: targets.length, total: targets.length, percent: 100, activeStores: [], stage: "CityHeaven公式口コミの取得完了", updatedAt: new Date().toISOString() };
       console.info(JSON.stringify({ event: "cityheaven_dedicated_review_refresh_finished",
         attempted: targets.length, newlyChecked: pendingTargets.length, reused: targets.length - pendingTargets.length,
         verified: verified.length, failed: rows.length - verified.length, storesWithVerifiedCounts: grouped.size }));
@@ -1738,6 +1764,7 @@ const server = http.createServer(async (req, res) => {
         topThreeByStore, rows: rows.slice(0, 100),
         note: "CityHeaven公式キャスト別口コミ件数のみを更新。未確認は0件扱いせず、爆サイ店舗ランキングにはアクセス・変更しません。" }, origin);
     } catch (error) {
+      cityHeavenReviewProgress = { ...cityHeavenReviewProgress, active: false, activeStores: [], stage: "取得失敗：" + String(error?.message || error).slice(0, 100), updatedAt: new Date().toISOString() };
       console.error(JSON.stringify({ event: "cityheaven_dedicated_review_refresh_failed", error: String(error?.message || error) }));
       return send(res, 502, { ok: false, error: "cityheaven_review_refresh_failed",
         detail: String(error?.message || error), note: "既存データを保持し、口コミ数を未確認のままにしています。" }, origin);
