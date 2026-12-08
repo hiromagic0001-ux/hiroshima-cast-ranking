@@ -51,12 +51,10 @@ jobs:
               --data-urlencode "url=${thread}" \
               --data-urlencode "refresh=1" \
               --data-urlencode "window=24h" \
-              --write-out 
-\\n__HTTP_STATUS__%{http_code}' \
+              --write-out "__HTTP_STATUS__%{http_code}" \
               "${API}"); then
               http_status="${response##*__HTTP_STATUS__}"
-              body="${response%
-\\n'__HTTP_STATUS__*}"
+              body="${response%__HTTP_STATUS__*}"
               echo "${body}"
               if [[ ! "${http_status}" =~ ^2 ]]; then
                 api_error=$(echo "${body}" | jq -r '.error // empty' 2>/dev/null || true)
