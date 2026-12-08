@@ -1635,6 +1635,32 @@ const server = http.createServer(async (req, res) => {
         console.info(JSON.stringify({ event: "cityheaven_official_profile_seed_added",
           store: "Ares(アース)☆超恋人軍団☆広島最大級！！", name: "みほ", girlId: aresMihoGirlId }));
       }
+      // Ares official roster + CityHeaven individual page verified: Meruru (girlId 57326068).
+      // Add to the dedicated review snapshot only; do not alter score/ranking inputs.
+      const aresMeruruProfile = "https://www.cityheaven.net/hiroshima/A3401/A340101/ares_hiroshima/girlid-57326068/";
+      const aresMeruruGirlId = "57326068";
+      const aresMeruruAlreadySaved = snapshot.records.some(record => {
+        const profile = getCityHeavenProfile(record);
+        return profile?.url.pathname.match(/girlid-(\d+)/i)?.[1] === aresMeruruGirlId;
+      });
+      if (!aresMeruruAlreadySaved) {
+        snapshot.records.push({
+          id: "manual:ares:meruru:57326068", name: "めるる〖この可愛さ異常事態〗",
+          industry: "deli", storeName: "Ares(アース)☆超恋人軍団☆広島最大級！！",
+          storeVerification: "official_cityheaven_profile", profile: aresMeruruProfile,
+          age: 20, body: "T149・87(D)・56・85",
+          score: null, scoreEligible: false, scoreCoverage: 0, sourceCount: 0,
+          evaluatedSourceCount: 0, sourceScores: [], reviewCount: null,
+          discoverySources: ["cityheaven_official_profile"], discoveryCount: 1,
+          status: "公式プロフィール確認・口コミ件数を確認中",
+          sources: { cityheaven_shop_rosters: {
+            href: aresMeruruProfile, store: "Ares(アース)☆超恋人軍団☆広島最大級！！",
+            reviewCount: null, context: "Ares公式在籍一覧とCityHeaven本人プロフィール・個人口コミページを照合"
+          } }
+        });
+        console.info(JSON.stringify({ event: "cityheaven_official_profile_seed_added",
+          store: "Ares(アース)☆超恋人軍団☆広島最大級！！", name: "めるる", girlId: aresMeruruGirlId }));
+      }
       const targetsById = new Map();
       for (const record of snapshot.records) {
         const match = getCityHeavenProfile(record);
