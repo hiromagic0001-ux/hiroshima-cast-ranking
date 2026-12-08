@@ -1785,7 +1785,7 @@ const server = http.createServer(async (req, res) => {
       const isVerifiedImageAsset = value => {
         try {
           const url = new URL(value);
-          if (url.protocol !== "https:" || !/\\.(?:jpe?g|png|webp|gif|avif)$/i.test(url.pathname)) return false;
+          if (url.protocol !== "https:" || !/\.(?:jpe?g|png|webp|gif|avif)$/i.test(url.pathname)) return false;
           const host = url.hostname.toLowerCase();
           const path = url.pathname.toLowerCase();
           if (host === "img.cityheaven.net" || host === "img2.cityheaven.net") return path.includes("/img/girls/") || path.includes("/img/girl/");
