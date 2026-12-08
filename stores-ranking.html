@@ -81,8 +81,15 @@
    try{
     const shopUrl=new URL(shop.href),castUrl=new URL(profileUrl);
     const shopPath=shopUrl.pathname.replace(/\/+$/,"");
-    officialProfileMatchesShop=castUrl.hostname.toLowerCase().replace(/^www\./,"")===shopUrl.hostname.toLowerCase().replace(/^www\./,"")&&
-     castUrl.pathname.startsWith(shopPath+"/girlid-")&&/\/girlid-\d+\/?$/i.test(castUrl.pathname);
+    // The Love Machine store card can carry a non-canonical landing URL.
+    // Its official CityHeaven roster slug was verified from the live shop page.
+    const normalizedShopName=String(shop.name||"").normalize("NFKC").replace(/[\s　・☆★【】［］\[\]（）()]/g,"").toLowerCase();
+    const knownCityHeavenSlug=normalizedShopName.includes("ラブマシーン")?"lovemachine":null;
+    const castPath=castUrl.pathname.replace(/\/+$/,"");
+    const cityHeavenHost=/(?:^|\\.)cityheaven\\.net$/i.test(castUrl.hostname);
+    const exactShopPath=castPath.startsWith(shopPath+"/girlid-");
+    const verifiedKnownSlug=Boolean(knownCityHeavenSlug&&castPath.includes("/"+knownCityHeavenSlug+"/girlid-"));
+    officialProfileMatchesShop=cityHeavenHost&&(exactShopPath||verifiedKnownSlug)&&/\/girlid-\d+\/?$/i.test(castUrl.pathname);
    }catch{}
    const officialStoreMatch=official?.store
     ? [...storeAliases(official.store)].some(alias=>storeAliases(shop.name).has(alias))
