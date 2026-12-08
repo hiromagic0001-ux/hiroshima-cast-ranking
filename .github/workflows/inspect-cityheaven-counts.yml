@@ -1,0 +1,30 @@
+name: Inspect saved CityHeaven review counts
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/inspect-cityheaven-counts.yml"
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Summarize saved official review counts
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error "https://hiroshima-cast-refresh-api.onrender.com/api/storage/data/casts" -o casts.json
+          jq '{
+            totalRecords: (.value.records | length),
+            verifiedCount: ([.value.records[] | select(.sources.cityheaven_shop_rosters.reviewCount != null)] | length),
+            byStore: ([.value.records[]
+              | select(.sources.cityheaven_shop_rosters.reviewCount != null)
+              | {store: (.storeName // .store // .sources.cityheaven_shop_rosters.store // "店舗名未設定"),
+                 name, count: .sources.cityheaven_shop_rosters.reviewCount,
+                 officialProfile: .sources.cityheaven_shop_rosters.href}]
+              | sort_by(.store)
+              | group_by(.store)
+              | map({store: .[0].store, verified: length,
+                     topThree: (sort_by(-.count) | .[:3] | map({name, count, officialProfile}))}))
+          }' casts.json
