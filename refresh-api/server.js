@@ -1846,6 +1846,28 @@ const server = http.createServer(async (req, res) => {
           const target = photoTargets[index];
           const girlId = target.href.match(/girlid-(\d+)/i)?.[1];
           if (!girlId) continue;
+          // A roster-card image is already tied to this exact profile href by the
+          // official CityHeaven roster parser. Prefer that verified association
+          // before scraping the detail page (which may hide lazy-loaded images).
+          const rosterImage = String(target.source?.imageUrl || "").trim();
+          try {
+            if (rosterImage) {
+              const candidate = new URL(rosterImage);
+              const host = candidate.hostname.toLowerCase();
+              const path = candidate.pathname.toLowerCase();
+              const officialPortrait = candidate.protocol === "https:" &&
+                (host === "img.cityheaven.net" || host === "img2.cityheaven.net") &&
+                /\\/img\\/girls?\\//.test(path) &&
+                !/(?:logo|icon|badge|rank|movie|banner|shop)/i.test(path);
+              if (officialPortrait) {
+                target.record.profileImageUrl = candidate.href;
+                target.source.imageUrl = candidate.href;
+                target.source.imageSource = "cityheaven_official_roster_linked_portrait";
+                matched++;
+                continue;
+              }
+            }
+          } catch {}
           try {
             const profileUrl = new URL(target.href);
             profileUrl.pathname = profileUrl.pathname.replace(/(girlid-\d+)(?:\/movie)?\/?$/i, "$1/");
