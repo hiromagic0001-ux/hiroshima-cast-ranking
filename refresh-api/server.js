@@ -1857,10 +1857,12 @@ const server = http.createServer(async (req, res) => {
       }));
       // Promote an already verified source-level photo URL to the root field used by cast cards.
       // This restores display without another scrape and keeps exact official-source provenance.
+      let promoted = 0;
       for (const record of snapshot.records) {
         const source = record?.sources?.cityheaven_shop_rosters;
         if (!isVerifiedImageAsset(record?.profileImageUrl) && isVerifiedImageAsset(source?.imageUrl)) {
           record.profileImageUrl = source.imageUrl;
+          promoted++;
         }
       }
       // Recover photos for every verified CityHeaven roster profile, not only each store's top three.
@@ -1967,7 +1969,7 @@ const server = http.createServer(async (req, res) => {
         }
       });
       await Promise.all(workers);
-      if (matched > 0) {
+      if (matched > 0 || promoted > 0) {
         const savedAt = Date.now();
         const save = await fetch(endpoint, { method: "PUT",
           headers: { ...headers, "content-type": "application/json" },
@@ -1982,11 +1984,11 @@ const server = http.createServer(async (req, res) => {
           profileImageUrl: row.record.profileImageUrl || null, profile: row.href }))
       }));
       console.info(JSON.stringify({ event: "cityheaven_top_three_photo_refresh_finished",
-        stores: topThreeByStore.length, attempted: photoTargets.length - alreadyPresent, alreadyPresent, matched,
+        stores: topThreeByStore.length, attempted: photoTargets.length - alreadyPresent, alreadyPresent, matched, promoted,
         failed: photoTargets.length - alreadyPresent - matched }));
       return send(res, 200, { ok: true, mode: "cityheaven-photos-only",
         stores: topThreeByStore.length, totalTargets: allPhotoTargets.length,
-        offset, attempted: photoTargets.length - alreadyPresent, alreadyPresent, matched,
+        offset, attempted: photoTargets.length - alreadyPresent, alreadyPresent, matched, promoted,
         failed: photoTargets.length - alreadyPresent - matched, nextOffset: offset + photoTargets.length,
         done: offset + photoTargets.length >= allPhotoTargets.length,
         topThreeByStore: resultGroups,
