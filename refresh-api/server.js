@@ -1883,20 +1883,24 @@ const server = http.createServer(async (req, res) => {
               const entries = /srcset/i.test(raw) ? raw.split(",").map(part => part.trim().split(/\s+/)[0]) : [raw];
               for (const entry of entries) { try { rawImages.push(new URL(entry, detail.url || profileUrl.href).href); } catch {} }
             };
-            detail.$("img,source").each((_, el) => {
-              const node = detail.$(el);
-              for (const attr of ["src","data-src","data-lazy-src","data-original","data-original-src","srcset","data-srcset"]) addRaw(node.attr(attr));
-            });
+            // The page URL itself contains the verified girlid. CityHeaven's
+            // CDN filename is not guaranteed to repeat that ID, so do not reject
+            // a portrait solely because its asset filename uses an internal key.
+            // Prefer the page's canonical social image, then its own portrait elements.
             for (const key of ["og:image","twitter:image","twitter:image:src"])
               addRaw(detail.$(`meta[property="${key}"],meta[name="${key}"]`).first().attr("content"));
+            detail.$("img,source").each((_, el) => {
+              const node = detail.$(el);
+              for (const attr of ["src","data-src","data-lazy-src","data-original","data-original-src",
+                "data-image","data-srcset","srcset"]) addRaw(node.attr(attr));
+            });
             const imageUrl = [...new Set(rawImages)].find(value => {
               try {
-                const url = new URL(value), filename = url.pathname.split("/").pop() || "";
-                const filenameId = filename.match(/^gr(?:dr|pe|pb)0*(\d+)/i)?.[1] || null;
+                const url = new URL(value), path = url.pathname.toLowerCase();
                 return isVerifiedImageAsset(url.href) &&
                   /^(?:img|img2)\.cityheaven\.net$/i.test(url.hostname) &&
-                  (url.pathname.toLowerCase().includes("/img/girls/") || url.pathname.toLowerCase().includes("/img/girl/")) &&
-                  filenameId === girlId;
+                  /\/img\/girls?\//.test(path) &&
+                  !/(?:logo|icon|badge|rank|movie|banner|shop|noimage|dummy)/i.test(path);
               } catch { return false; }
             }) || null;
             if (imageUrl) {
