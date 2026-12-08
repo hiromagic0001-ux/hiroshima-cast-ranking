@@ -6,7 +6,7 @@
 </style></head><body>
 <header><h1>広島市 店舗人気ランキング</h1><p>24時間でリセットされる口コミ件数を取得時点で比較した店舗ランキング</p></header>
 <nav><a class="navlink" href="/">キャストランキングへ ↗</a><a class="navlink" href="/stores.html#deli">店舗ホームページ一覧 ↗</a></nav>
-<main><div id="status" class="status">保存済みデータを確認しています…</div><div class="progress-wrap" aria-live="polite"><div class="progress-meta"><span id="progress-stage">ページ読み込み中</span><strong id="progress-percent">1%</strong></div><div class="progress-track"><div id="progress-fill" class="progress-fill" style="width:1%"></div></div><div class="progress-note">取得・解析工程の進捗目安（通信量そのものの割合ではありません）</div></div><button id="refresh">店舗ランキングを手動更新</button><div id="list"></div></main>
+<main><div id="status" class="status">爆サイ店舗ランキング：保存済みデータを確認しています…</div><div id="cast-review-status" class="status">公式HP口コミデータ：爆サイとは独立して確認しています…</div><div class="progress-wrap" aria-live="polite"><div class="progress-meta"><span id="progress-stage">ページ読み込み中</span><strong id="progress-percent">1%</strong></div><div class="progress-track"><div id="progress-fill" class="progress-fill" style="width:1%"></div></div><div class="progress-note">取得・解析工程の進捗目安（通信量そのものの割合ではありません）</div></div><button id="refresh">店舗ランキングを手動更新</button><div id="list"></div></main>
 <script>
 (()=>{const s=document.getElementById("progress-stage"),p=document.getElementById("progress-percent"),f=document.getElementById("progress-fill");if(s&&p&&f){s.textContent="JavaScript起動確認";p.textContent="2%";f.style.width="2%";}window.addEventListener("error",e=>{const m=document.getElementById("status");if(m)m.textContent="画面スクリプトエラー："+String(e.message||"不明").slice(0,140);});})();
 </script>
@@ -19,7 +19,7 @@
  const TTL=24*60*60*1000;
  const BOARD_MANIFEST="/switcher/board-thread-manifest.json";
  let boardLinksByStore=null;
- const status=document.getElementById("status"),list=document.getElementById("list"),button=document.getElementById("refresh");
+ const status=document.getElementById("status"),castReviewStatus=document.getElementById("cast-review-status"),list=document.getElementById("list"),button=document.getElementById("refresh");
  const progressStage=document.getElementById("progress-stage"),progressPercent=document.getElementById("progress-percent"),progressFill=document.getElementById("progress-fill");
  let forceBoardRefresh=false,boardCheckStarted=false,renderGeneration=0;const activeBoardControllers=new Set()
  const BOARD_STATUS_KEY="hiroshima-cast-ranking:bakusai-24h-status:v1";
@@ -79,7 +79,7 @@
    const officialStoreMatch=official?.store
     ? [...storeAliases(official.store)].some(alias=>storeAliases(shop.name).has(alias))
     : false;
-   if(official?.store ? !officialStoreMatch : !officialProfileMatchesShop&&!castStoreMatches(cast,shop))continue;
+   if(!officialStoreMatch&&!officialProfileMatchesShop&&!castStoreMatches(cast,shop))continue;
    // Deduplicate by normalized cast name within each store, even when
    // duplicate roster rows point to different profile URLs.
    let identity=String(cast.name||"").normalize("NFKC").replace(/[^\p{L}\p{N}]/gu,"").toLocaleLowerCase("ja");
@@ -227,6 +227,7 @@
   list.replaceChildren();
   const previous=new Map((data.previousWithin24h?data.previousRecords||[]:[]).map(x=>[String(x.href||""),x.reviewCount]));
   const casts=castCache?.records||[];
+  const officialReviewRows=casts.filter(c=>{const n=c?.sources?.cityheaven_shop_rosters?.reviewCount;return n!==null&&n!==undefined&&n!==""&&Number.isFinite(Number(n))&&Number(n)>=0;}).length;
   const seenStores=new Set();
   const uniqueStores=(data.records||[]).filter(shop=>{
    if(isExcludedStore(shop))return false;
@@ -234,6 +235,8 @@
    if(seenStores.has(identity))return false;
    seenStores.add(identity);return true;
   });
+  let matchedStoreCount=0,matchedCastCount=0;
+  castReviewStatus.textContent="公式HP口コミデータ確認："+casts.length+"件のキャストデータ／公式口コミ数あり："+officialReviewRows+"件（爆サイとは独立）";
   uniqueStores.forEach((shop,visibleIndex)=>{
    const card=document.createElement("section");card.className="store";
    const head=document.createElement("div");head.className="storehead";
@@ -304,6 +307,7 @@
    }
    const topCandidates=popularFor(shop,casts),topSeen=new Set(),tops=[];for(const entry of topCandidates){const key=norm(entry.cast.name);if(!key||topSeen.has(key))continue;topSeen.add(key);tops.push(entry);if(tops.length===3)break;}
    if(tops.length){
+    matchedStoreCount++;matchedCastCount+=tops.length;
     const label=document.createElement("div");label.className="castheading";label.textContent="公式HP口コミ TOP "+tops.length;card.append(label);
     tops.forEach((entry,i)=>{
      const c=entry.cast,row=document.createElement("div");row.className="cast";
@@ -321,6 +325,7 @@
    }
    list.append(card);
   });
+  castReviewStatus.textContent="公式HP口コミデータ："+officialReviewRows+"件／TOP3表示対象："+matchedStoreCount+"店舗・"+matchedCastCount+"名（爆サイの成否とは独立）";
   if(!(data.records||[]).some(shop=>!isExcludedStore(shop)))status.textContent="掲載対象の店舗データがありません。手動更新してください。";
   await checkBakusaiStatuses(forceBoardRefresh,generation);
   if(generation===renderGeneration)forceBoardRefresh=false;
