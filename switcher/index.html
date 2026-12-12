@@ -20,7 +20,7 @@ footer{text-align:center;color:#8fa398;font-size:11px;margin-top:24px;line-heigh
 #lock{position:fixed;inset:0;z-index:10;background:radial-gradient(ellipse at top,#1a4638 0,#07100d 70%);display:flex;align-items:center;justify-content:center;padding:24px}
 #lock[hidden]{display:none}.lockbox{width:min(100%,390px);background:#14231d;border:1px solid #385447;border-radius:22px;padding:26px 22px;box-shadow:0 18px 55px #0009;text-align:center}
 .lockbox h2{font-size:22px;margin:0 0 8px}.lockbox p{font-size:13px;line-height:1.7;color:#c5d7cd;margin:0 0 18px}
-#pw{width:100%;padding:14px;border:1px solid #526b5e;border-radius:10px;background:#0c1714;color:white;font-size:17px;margin:0 0 12px}
+#pw,#loginPw{display:block;width:100%;padding:14px;border:1px solid #526b5e;border-radius:10px;background:#0c1714;color:white;font-size:17px;margin:0 0 12px}
 .action{width:100%;border:0;border-radius:10px;padding:14px;background:#a5e2bd;color:#10251b;font-weight:800;font-size:15px;margin:5px 0;cursor:pointer}
 .secondary{background:#253a30;color:#e9f4ed;border:1px solid #496454}.status{min-height:22px;color:#ffd9a8;font-size:12px;margin-top:10px;white-space:pre-wrap}
 .small{font-size:11px!important;color:#93a99b!important;margin-top:14px!important}
@@ -32,7 +32,7 @@ footer{text-align:center;color:#8fa398;font-size:11px;margin-top:24px;line-heigh
 <div id="lock">
  <div class="lockbox">
   <h2>広島キャスト ロック</h2>
-  <p id="lockText">本人確認をしてください。</p>
+  <p id="lockText">この端末のロックを解除してください。</p>
   <div id="setupArea" hidden>
    <input id="pw" type="password" autocomplete="new-password" placeholder="パスワードを設定（6文字以上）">
    <button class="action" id="savePw">パスワードを設定</button>
@@ -85,7 +85,8 @@ footer{text-align:center;color:#8fa398;font-size:11px;margin-top:24px;line-heigh
  const write=v=>localStorage.setItem(STORE,JSON.stringify(v));
  const say=t=>$("status").textContent=t;
  const show=id=>{["setupArea","loginArea","enrollArea"].forEach(x=>$(x).hidden=x!==id)};
- const unlock=()=>{$("lock").hidden=true};
+ const SESSION_KEY="hiroshimaCastUnlockedSession";
+ const unlock=()=>{try{sessionStorage.setItem(SESSION_KEY,"1")}catch{};$("lock").hidden=true};
  async function hashPassword(password,salt){
    const key=await crypto.subtle.importKey("raw",enc.encode(password),"PBKDF2",false,["deriveBits"]);
    const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt:unb64(salt),iterations:180000,hash:"SHA-256"},key,256);
@@ -95,7 +96,8 @@ footer{text-align:center;color:#8fa398;font-size:11px;margin-top:24px;line-heigh
    if(!window.isSecureContext||!crypto.subtle){$("lockText").textContent="この環境では安全な認証機能を利用できません。";show("setupArea");say("HTTPSのページを開いてください。");return}
    const data=read();
    if(!data||!data.passwordHash){$("lockText").textContent="初回設定です。まず、この端末で使うパスワードを決めてください。";show("setupArea");return}
-   $("lockText").textContent="広島キャストを開くには本人確認が必要です。";
+   try{if(sessionStorage.getItem(SESSION_KEY)==="1"){$("lock").hidden=true;return}}catch{}
+   $("lockText").textContent="広島キャストを開くには、この端末のロック解除が必要です。";
    show("loginArea");
    $("setupFaceBtn").hidden=!!(data.credentialId && data.publicKey);
    if(data.credentialId && data.publicKey){
@@ -167,7 +169,7 @@ footer{text-align:center;color:#8fa398;font-size:11px;margin-top:24px;line-heigh
      const actual=await hashPassword(password,data.salt);
      if(actual!==data.passwordHash){say("パスワードが違います。");return}
      $("loginPw").value="";
-     $("lockText").textContent="Face IDを登録します。iPhoneで本人確認してください。";
+     $("lockText").textContent="Face IDを登録します。iPhoneで確認してください。";
      show("enrollArea");
      say("");
    }catch(e){say("確認できませんでした。もう一度お試しください。")}
