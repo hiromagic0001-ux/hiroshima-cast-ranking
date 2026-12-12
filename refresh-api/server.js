@@ -27,7 +27,7 @@ function scheduleBackgroundRefresh(key, path) {
 
 const SOURCE_URL = "https://estama.jp/etc/ranking/therapist/3401/";
 const ALLOWED_ORIGIN = "https://hiroshima-cast-portal.onrender.com";
-const ALLOWED_ORIGINS = new Set([ALLOWED_ORIGIN, "https://hiroshima-cast-ranking.onrender.com", "https://hiroshima-mens-esthe.onrender.com", "https://hiroshima-soapland.onrender.com"]);
+const ALLOWED_ORIGINS = new Set([ALLOWED_ORIGIN, "https://hiroshima-cast-ranking.onrender.com", "https://hiroshima-mens-esthe.onrender.com", "https://hiroshima-soapland.onrender.com", "https://hiromagic0001-ux.github.io"]);
 let lastFetchAt = 0;
 let bakusaiAccessBlockedUntil = 0;
 let cachedInspection = null;
