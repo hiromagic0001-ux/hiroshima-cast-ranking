@@ -385,7 +385,7 @@ const STORE_KEY="hiroshima-cast-ranking:store-popularity:v1";
    let boardUrls=[];try{boardUrls=JSON.parse(card.dataset.boardUrls||"[]");}catch{}if(!boardUrls.length&&card.dataset.boardUrl)boardUrls=[card.dataset.boardUrl];
    const storeName=card.querySelector(".storetitle")?.textContent||"店舗",startedAt=Date.now(),results=[];
    for(let n=0;n<boardUrls.length;n++){
-    const boardUrl=boardUrls[n];let result=!force?readBoardStatus(boardUrl):null;
+    const boardUrl=boardUrls[n];let result=null;const snapTid0=(boardUrl.match(/tid=(\d+)/)||[])[1],snap0=BAKUSAI_SNAPSHOT[snapTid0];if(snap0&&Date.now()-Date.parse(BAKUSAI_SNAPSHOT_CHECKED_AT)<24*60*60*1000){result={recent24Complete:true,recent24Count:snap0[0],latestPostAt:snap0[1],cached:true,error:null};}else if(!force){result=readBoardStatus(boardUrl);}
     if(!result&&!force)result={recent24Complete:false,recent24Count:null,latestPostAt:null,error:"未取得（手動更新待ち）"};
     if(!result){
      state.textContent="掲示板確認："+(index+1)+"/"+cards.length+"店舗・掲示板"+(n+1)+"/"+boardUrls.length+"を確認中";
@@ -605,6 +605,7 @@ const STORE_KEY="hiroshima-cast-ranking:store-popularity:v1";
   try{
    const cachedSnapshot=cached(STORE_KEY,true);
    if(cachedSnapshot){await render(cachedSnapshot,force,force);status.textContent=(status.textContent||"保存済み店舗データを表示中")+"｜店舗データ保存日時："+new Date(cachedSnapshot.savedAt).toLocaleString("ja-JP");return;}
+   if(force&&STORE_SNAPSHOT.length){await render({records:STORE_SNAPSHOT,savedAt:Date.parse(BAKUSAI_SNAPSHOT_CHECKED_AT)},true,true);status.textContent="保存済み店舗データと爆サイ保存値を表示中（"+new Date(BAKUSAI_SNAPSHOT_CHECKED_AT).toLocaleString("ja-JP")+"確認）";return;}
    if(!force)throw new Error("保存済みの店舗一覧がありません。爆サイの手動更新を実行してください。");
    status.textContent="CityHeaven店舗ランキングのみを取得しています…";
    let pollInFlight=false;
